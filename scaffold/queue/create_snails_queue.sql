@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS snails_queue_jobs (
   finished_at datetime,
   attempts INTEGER NOT NULL DEFAULT 0,
   last_error TEXT,
+  -- framework message metadata (JSON), including trace propagation headers
+  metadata TEXT,
   created_at datetime NOT NULL,
   updated_at datetime NOT NULL
 );

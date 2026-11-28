@@ -350,6 +350,58 @@ class TracerTest < TestBase
     assert_equal true, message.include?("finished")
   end
 
+  # A span records links to spans in other traces, and a finished span refuses
+  # a late link.
+  def test_span_records_and_validates_links
+    span = build_span
+    span.add_link(
+      trace_id: TRACE_ID,
+      span_id: SPAN_ID,
+      attributes: { "messaging.operation" => "publish" }
+    )
+
+    links = span.links
+    assert_equal 1, links.length
+    assert_equal TRACE_ID, links[0]["trace_id"]
+    assert_equal SPAN_ID, links[0]["span_id"]
+    assert_equal "publish", links[0]["attributes"]["messaging.operation"]
+
+    links[0]["attributes"]["messaging.operation"] = "changed"
+    assert_equal "publish", span.links[0]["attributes"]["messaging.operation"]
+
+    span.finish
+    message = assert_argument_error(-> {
+      span.add_link(trace_id: TRACE_ID, span_id: SPAN_ID)
+    })
+    assert_equal true, message.include?("finished")
+
+    message = assert_argument_error(-> {
+      build_span.add_link(trace_id: ZERO_TRACE_ID, span_id: SPAN_ID)
+    })
+    assert_equal true, message.include?("all zero")
+
+    message = assert_argument_error(-> {
+      build_span.add_link(
+        trace_id: TRACE_ID,
+        span_id: SPAN_ID,
+        attributes: { "bad" => nil }
+      )
+    })
+    assert_equal true, message.include?("attribute")
+  end
+
+  # The job trace mode defaults to :link and accepts only :link or :child.
+  def test_job_trace_mode_defaults_to_link_and_validates_the_value
+    tracer = Snails::Tracer.new
+    assert_equal :link, tracer.job_trace_mode
+
+    tracer.job_trace_mode = :child
+    assert_equal :child, tracer.job_trace_mode
+
+    message = assert_argument_error(-> { tracer.job_trace_mode = :bogus })
+    assert_equal true, message.include?(":link or :child")
+  end
+
   # A finished span cannot be closed twice, so an ensure cannot move its end
   # time.
   def test_span_finish_is_idempotent
@@ -478,6 +530,8 @@ FixtureRunner.run(TracerTest, [
   "test_sampler_uses_the_trace_id_ratio",
   "test_flush_hands_finished_spans_to_the_transport",
   "test_span_records_attributes_events_and_status",
+  "test_span_records_and_validates_links",
+  "test_job_trace_mode_defaults_to_link_and_validates_the_value",
   "test_span_finish_is_idempotent",
   "test_span_rejects_invalid_ids_and_kinds",
   "test_span_rejects_invalid_attributes",

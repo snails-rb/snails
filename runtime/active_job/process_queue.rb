@@ -15,15 +15,17 @@ module ActiveJob
     # flush produces in one flush interval.
     MAX_PENDING = 1_000
 
-    # The queue: one entry per job — a Hash carrying the zero-argument proc and
+    # The queue: one entry per job — a Hash carrying the zero-argument proc,
     # its due time (`due_at`, epoch seconds; `enqueue` writes 0, `enqueue_at`
-    # the scheduled run time). Requests enqueue from their own threads and
-    # worker threads run the due jobs, so both ends run under a lock — and
-    # `drain` runs the due jobs OUTSIDE the lock, so a slow job never holds the
-    # queue against requests still enqueueing. One drain takes the whole due
-    # set, so several worker threads do not split a backlog; they can split
-    # jobs enqueued while another drain is running. Throughput parallelism
-    # lives in the DB adapter, which claims one row at a time.
+    # the scheduled run time), and the enqueue message metadata. Requests
+    # enqueue from their own threads and worker threads run the due jobs, so
+    # both ends run under a lock — and `drain` runs the due jobs OUTSIDE the
+    # lock, so a slow job never holds the queue against requests still
+    # enqueueing. One
+    # drain takes the whole due set, so several worker threads do not split a
+    # backlog; they can split jobs enqueued while another drain is running.
+    # Throughput parallelism lives in the DB adapter, which claims one row at a
+    # time.
     PENDING = []
     QUEUE_LOCK = Mutex.new
 
@@ -132,7 +134,7 @@ module ActiveJob
           started = Time.now
           begin
             Snails.logger.debug("job " + name + " started", event: "job.started")
-            Trace.perform(name, entry["job_id"], entry["attempt"], nil) do
+            Trace.perform(name, entry["job_id"], entry["attempt"], nil, entry["metadata"]) do
               entry["work"].call
             end
             ran = ran + 1
@@ -217,13 +219,15 @@ module ActiveJob
     # The overflow warning is written after the queue lock is released so a
     # slow local output cannot hold the queue against a drain.
     def self.add_pending(job_name, work, due_at)
+      metadata = Trace.current_trace_metadata
       queued = false
       QUEUE_LOCK.synchronize do
         if PENDING.length < MAX_PENDING
           NEXT_ID[0] = NEXT_ID[0] + 1
           PENDING << {
             "due_at" => due_at, "job_id" => NEXT_ID[0], "attempt" => 1,
-            "name" => job_name, "work" => work
+            "name" => job_name, "work" => work,
+            "metadata" => metadata
           }
           queued = true
         end

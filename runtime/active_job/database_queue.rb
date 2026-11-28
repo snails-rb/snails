@@ -1,5 +1,7 @@
 # The DB-backed queue adapter: jobs and occurrences travel as rows in the
 # queue tables, so queued work survives a restart and every process sees it.
+# An enqueue stores the current trace metadata in the row's message metadata,
+# so the run can link back to the enqueue span or continue its trace.
 #
 # Per-row transitions belong to `Snails::Queue::Job`; this adapter owns the
 # queue policy (the orphan window and delivery retry). Retention is an opt-in
@@ -61,8 +63,8 @@ module ActiveJob
     DELIVERY_MAX_DELAY_SECONDS = 600
 
     # enqueue a job due now: write one pending row and return. The body does
-    # not travel — the row carries the name and the payload, and a drain (this
-    # process or another) resolves them when the row is claimed.
+    # not travel — the row carries the name, payload, and message metadata, and
+    # a drain (this process or another) resolves them when the row is claimed.
     #
     # @param job_name [String] the job's name — the stored constant path
     # @param work [Proc] the job, closed over its arguments (unused
@@ -72,7 +74,10 @@ module ActiveJob
     # @return [void]
     def self.enqueue(job_name, work, payload)
       now = Time.now.utc
-      Snails::Queue::Job.enqueue!(job_name, payload, now, now)
+      Snails::Queue::Job.enqueue!(
+        job_name, payload, now, now,
+        metadata: Trace.current_trace_metadata
+      )
     end
 
     # enqueue a delayed one-off: the row waits in pending until a drain's clock
@@ -88,7 +93,10 @@ module ActiveJob
     # @return [void]
     def self.enqueue_at(job_name, work, payload, scheduled_at)
       now = Time.now.utc
-      Snails::Queue::Job.enqueue!(job_name, payload, scheduled_at, now)
+      Snails::Queue::Job.enqueue!(
+        job_name, payload, scheduled_at, now,
+        metadata: Trace.current_trace_metadata
+      )
     end
 
     # the recurring half: one row per (name, interval start), so several
@@ -107,10 +115,14 @@ module ActiveJob
     # @return [Boolean] true when this call queued the occurrence
     def self.enqueue_once(name, work, payload, scheduled_at)
       now = Time.now.utc
+      metadata = Trace.current_trace_metadata
       begin
         Sqlx::Base.transaction do
           Snails::Queue::Occurrence.insert!(name, scheduled_at, now)
-          Snails::Queue::Job.enqueue!(name, payload, scheduled_at, now)
+          Snails::Queue::Job.enqueue!(
+            name, payload, scheduled_at, now,
+            metadata: metadata
+          )
         end
         true
       rescue Sqlx::RecordNotUnique
@@ -193,7 +205,7 @@ module ActiveJob
       wait_ms = Trace.queue_wait_ms(job.scheduled_at, job.created_at, started)
       handler = nil
       begin
-        Trace.perform(name, job.id, job.attempts, wait_ms) do |span|
+        Trace.perform(name, job.id, job.attempts, wait_ms, job.metadata) do |span|
           begin
             handler = Object.const_get(name)
           rescue NameError => failure
@@ -222,6 +234,19 @@ module ActiveJob
       end
     end
 
+    # Decode the raw claim row's metadata. The JSON codec normally decodes it
+    # when building a Job, but the payload-unreadable path still works from the
+    # raw row. Bad metadata is treated as absent so a tracing defect does not
+    # hide the delivery failure.
+    def self.metadata_from_row(row)
+      value = row["metadata"]
+      return nil if value.nil?
+
+      Sqlx::Json.decode(value)
+    rescue ArgumentError
+      nil
+    end
+
     # Build the Job record from one claimed row. A payload JSON that cannot be
     # decoded is a delivery failure: the row is running, the body never ran,
     # and the id, name, and attempts are still in hand. The row returns to
@@ -237,7 +262,7 @@ module ActiveJob
         name = row["name"].to_s
         Snails::Logger::Context.begin_job(name, row["id"], row["attempts"])
         begin
-          Trace.perform(name, row["id"], row["attempts"], nil) do |span|
+          Trace.perform(name, row["id"], row["attempts"], nil, metadata_from_row(row)) do |span|
             Trace.record_failure(span, failure)
             record_delivery_failure(row["id"], name, row["attempts"],
                                     payload_unreadable_error(failure), Time.now, failure)
@@ -351,7 +376,7 @@ module ActiveJob
     private_class_method :release_orphaned!,
                          :perform_claimed, :job_from_claimed_row, :record_delivery_failure, :delivery_delay,
                          :handler_not_found_error, :payload_unreadable_error,
-                         :log_job_finished, :log_job_failed, :log_job_deferred, :elapsed_ms
+                         :metadata_from_row, :log_job_finished, :log_job_failed, :log_job_deferred, :elapsed_ms
 
     # Advisory on this runtime: spinel accepts `private_constant` but does not
     # block an outside read. It marks these as core-internal, not app API.

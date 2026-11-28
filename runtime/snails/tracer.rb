@@ -28,6 +28,13 @@ module Snails
     # a span picks one when it starts and keeps it until finish.
     KINDS = [:internal, :server, :client, :producer, :consumer]
 
+    # The ways a job run can relate to the span that enqueued it. `:link`
+    # starts a new trace and links to the enqueue span; `:child` continues the
+    # enqueue span's trace.
+    JOB_TRACE_MODES = [:link, :child]
+
+    private_constant :JOB_TRACE_MODES
+
     # The trace schema version the encoder writes into the resource. A field
     # rename or removal bumps it; an additive field does not.
     TRACE_SCHEMA_VERSION = 1
@@ -49,6 +56,7 @@ module Snails
       @sample_rate = nil
       @sampler = nil
       @db_query_text = false
+      @job_trace_mode = nil
     end
 
     # the object that receives finished span batches, or nil when tracing is
@@ -92,6 +100,32 @@ module Snails
       end
 
       @db_query_text = value
+    end
+
+    # how a job run connects to the enqueue span. `:link` (the default) starts
+    # a new trace and links to the enqueue span, so a long wait or retry does
+    # not extend the request trace. `:child` continues the enqueue span's
+    # trace instead.
+    #
+    # @return [Symbol] `:link` or `:child`
+    def job_trace_mode
+      return :link if @job_trace_mode.nil?
+
+      @job_trace_mode
+    end
+
+    # set how a job run connects to the enqueue span. The change applies to
+    # job runs started later.
+    #
+    # @param value [Symbol] `:link` or `:child`
+    # @raise [ArgumentError] value is not `:link` or `:child`
+    # @return [Symbol] the assigned mode
+    def job_trace_mode=(value)
+      if !JOB_TRACE_MODES.include?(value)
+        raise ArgumentError, "Snails.tracer.job_trace_mode expects :link or :child"
+      end
+
+      @job_trace_mode = value
     end
 
     # whether a transport is set. Framework instrumentation reads this before

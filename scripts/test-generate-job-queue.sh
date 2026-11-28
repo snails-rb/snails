@@ -73,6 +73,7 @@ chk "one migration was written" "$(printf '%s\n' "$APP"/db/migrate/*_create_snai
 chk "migration has a UTC timestamp version" "$(basename "$migration" | grep -c '^[0-9]\{14\}_create_snails_queue\.sql$')" "1"
 chk "migration bytes are the shipped template" "$(cmp -s "$migration" "$TEMPLATE" && echo same || echo differ)" "same"
 chk "schema dump carries the queue tables" "$(grep -c 'CREATE TABLE.*snails_queue_jobs\|CREATE TABLE.*snails_queue_occurrences' "$APP/db/schema.sql")" "2"
+chk "schema dump carries metadata" "$(grep -ci 'metadata text' "$APP/db/schema.sql")" "1"
 
 # The generated history must reproduce the generated schema dump — the
 # schema contract's own gate over the generator's two writes.
@@ -122,6 +123,7 @@ if pg_scratch_available; then
   chk "pg schema dump carries the sequence" "$(grep -c 'CREATE SEQUENCE snails_queue_jobs_id_seq' "$PGAPP/db/schema.sql")" "1"
   chk "pg schema dump wires the default to it" "$(grep -c "nextval('snails_queue_jobs_id_seq'" "$PGAPP/db/schema.sql")" "1"
   chk "pg schema dump carries no sqlite DDL" "$(grep -c 'AUTOINCREMENT' "$PGAPP/db/schema.sql")" "0"
+  chk "pg schema dump carries metadata" "$(grep -ci 'metadata text' "$PGAPP/db/schema.sql")" "1"
   # The generated history must reproduce the generated schema dump — on pg
   # too (the same gate as the sqlite app below).
   out="$("$CLI" migrate verify --app "$PGAPP" 2>&1)"; code=$?
@@ -190,6 +192,7 @@ if pg_scratch_available; then
   psql "$PG_TARGET" -q -v ON_ERROR_STOP=1 -f "$pg_migration" >/dev/null 2>&1; code=$?
   chk "pg template applies cleanly" "$code" "0"
   chk "pg queue table exists" "$(psql "$PG_TARGET" -tAc "SELECT count(*) FROM information_schema.tables WHERE table_name='snails_queue_jobs';")" "1"
+  chk "pg queue table has metadata" "$(psql "$PG_TARGET" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name='snails_queue_jobs' AND column_name='metadata';")" "1"
   chk "pg ledger table exists" "$(psql "$PG_TARGET" -tAc "SELECT count(*) FROM information_schema.tables WHERE table_name='snails_queue_occurrences';")" "1"
   chk "pg prune index exists" "$(psql "$PG_TARGET" -tAc "SELECT count(*) FROM pg_indexes WHERE tablename='snails_queue_jobs' AND indexname='index_snails_queue_jobs_on_status_and_finished_at';")" "1"
   chk "pg jobs id is a sequence default" "$(psql "$PG_TARGET" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name='snails_queue_jobs' AND column_name='id' AND is_identity='YES' OR table_name='snails_queue_jobs' AND column_name='id' AND column_default LIKE 'nextval%';")" "1"

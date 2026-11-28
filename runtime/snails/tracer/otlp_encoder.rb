@@ -62,6 +62,8 @@ module Snails
         out["attributes"] = attributes(span.attributes)
         events = span.events
         out["events"] = events_json(events) unless events.empty?
+        links = span.links
+        out["links"] = links_json(links) unless links.empty?
         out["status"] = status_json(span)
         out
       end
@@ -73,6 +75,18 @@ module Snails
             "timeUnixNano" => time_unix_nano(event["time"]),
             "name" => event["name"],
             "attributes" => attributes(event["attributes"])
+          }
+        end
+        out
+      end
+
+      def self.links_json(links)
+        out = []
+        links.each do |link|
+          out << {
+            "traceId" => link["trace_id"],
+            "spanId" => link["span_id"],
+            "attributes" => attributes(link["attributes"])
           }
         end
         out
@@ -136,7 +150,7 @@ module Snails
         end
       end
 
-      private_class_method :span_json, :events_json, :status_json
+      private_class_method :span_json, :events_json, :links_json, :status_json
       private_class_method :attributes, :any_value, :time_unix_nano
       private_class_method :kind_code, :status_code
     end

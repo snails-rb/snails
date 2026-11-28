@@ -12,10 +12,11 @@ module Snails
       attr_reader finished_at: Time?
       attr_reader attempts: Integer
       attr_reader last_error: String?
+      attr_reader metadata: Hash[String, untyped]?
       attr_reader created_at: Time?
       attr_reader updated_at: Time?
 
-      def self.enqueue!: (String name, untyped? payload, Time scheduled_at, Time now) -> void
+      def self.enqueue!: (String name, untyped? payload, Time scheduled_at, Time now, ?metadata: Hash[String, untyped]?) -> void
       def self.claim_due_row: (Time now) -> Hash[String, untyped]?
       def self.claim_due: (Time now) -> Snails::Queue::Job?
       def self.mark_succeeded!: (untyped id, Time now) -> void
