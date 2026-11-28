@@ -3,7 +3,7 @@
 # Cases run against a live server (`APP_BASE_URL`), one fresh instance each.
 # Put app cases beside this file; in a bundle process only the selected file's
 # class is defined (`Snails::Harness.file_selected?`).
-require_relative "../boot"
+require_relative "support/test_helper"
 
 if Snails::Harness.file_selected?
   class UpSmokeTest < Snails::Harness::IntegrationTest

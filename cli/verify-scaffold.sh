@@ -17,7 +17,7 @@
 #      chain's last require)
 #   1b. no app-level boot.rb exists; the boot chain is core-owned at
 #      snails-core/boot.rb and must be present in the vendored core. A
-#      harness target boot that still requires the retired app boot is
+#      test target helper that still requires the retired app boot is
 #      named too.
 #   2. the core-default require-all files, config/application.rb,
 #      config/environment.rb, and the app's database configuration
@@ -115,7 +115,7 @@ fi
 # 1b. the boot entry is core-owned: the app root carries no boot.rb, and
 #     the vendored core carries snails-core/boot.rb. The boot entry selects
 #     the app-owned config/boot.rb profile; its target profile file is
-#     core-owned. A harness boot that still names the retired app boot is
+#     core-owned. A test helper that still names the retired app boot is
 #     a stale require (the file is gone).
 boot_rb="$app_root/boot.rb"
 if [[ -e $boot_rb ]]; then
@@ -139,10 +139,18 @@ elif grep -q '^require_relative "\.\./config/boot"$' "$boot_entry"; then
     fi
   fi
 fi
-harness_boot="$app_root/harness/boot.rb"
-if [[ -f $harness_boot ]] && grep -q '^require_relative "\.\./boot"$' "$harness_boot"; then
-  errors+=("harness/boot.rb: requires the retired app boot — change it to require_relative \"../$SNAILS_VENDOR_DIR/boot\"")
+if [[ -e "$app_root/harness" ]]; then
+  errors+=("harness/: retired test layout — move the cases to test/ and the support to test/support/; run: $sync_command after the move")
 fi
+test_helper="$app_root/test/support/test_helper.rb"
+if [[ ! -f $test_helper ]]; then
+  errors+=("test/support/test_helper.rb: missing (the test target helper) — run: $sync_command to seed")
+elif grep -q '^require_relative "\.\./boot"$' "$test_helper"; then
+  errors+=("test/support/test_helper.rb: requires the retired app boot — change it to require_relative \"../../$SNAILS_VENDOR_DIR/boot\"")
+fi
+for rel in test/up_test.rb test/up_test.rb.expected test/support/test.env; do
+  [[ -f "$app_root/$rel" ]] || errors+=("$rel: test target file missing — run: $sync_command to seed")
+done
 
 # 2. the core-default require-all files: the core boot chain requires them
 #    all.

@@ -1,6 +1,6 @@
 # Your App's Structure
 
-A fresh project is small. Most of the tree is setup you touch once. The day-to-day folders are `app/`, `config/`, and `harness/test/`.
+A fresh project is small. Most of the tree is setup you touch once. The day-to-day folders are `app/`, `config/`, and `test/`.
 
 ```text
 .
@@ -36,12 +36,12 @@ A fresh project is small. Most of the tree is setup you touch once. The day-to-d
 │   ├── models.rb
 │   ├── route_helpers.rb
 │   └── services.rb
-├── harness
-│   ├── boot.rb
-│   ├── test
-│   │   ├── up_test.rb
-│   │   └── up_test.rb.expected
-│   └── test.env
+├── test
+│   ├── support
+│   │   ├── test_helper.rb
+│   │   └── test.env
+│   ├── up_test.rb
+│   └── up_test.rb.expected
 ├── main.rb
 ├── pins.toml
 └── spin.toml
@@ -51,7 +51,7 @@ A fresh project is small. Most of the tree is setup you touch once. The day-to-d
 
 - `app/` holds your controllers, models, forms, mailers, jobs, services, helpers, and shared lib classes. `app/` starts empty. `--scaffold` fills it with the posts-and-comments demo app. `app/services/` is for plain classes that wrap a domain operation. `app/helpers/` is for modules shared by controllers. `app/lib/` is for shared modules and plain classes. All three load automatically and have no framework base class.
 - `config/` defines the app. `routes.rb` is the route table. `application.rb` holds values, `environment.rb` holds mode-dependent wiring, and `database.rb` selects the adapter. `boot.rb` and `codegen.rb` decide what loads.
-- `harness/test/` holds plain Ruby case files, each with a `.expected` sibling. `bin/test` runs them against a real server.
+- `test/` holds plain Ruby case files, each with a `.expected` sibling, plus `test/support/test_helper.rb` and `test/support/test.env`. `bin/test` runs them against a real server.
 
 ## The files that tie the app together
 
@@ -70,7 +70,7 @@ A fresh project is small. Most of the tree is setup you touch once. The day-to-d
 
 `gen/model_columns.rb` is a stub in a fresh project until a schema exists. The first build tells you to run `snails migrate dump` when a model needs it.
 
-`harness/build/` is also generated and gitignored. It holds the compiled test bundle and the schema loader cache.
+`test/build/` is also generated and gitignored. It holds the compiled test bundle.
 
 The demo app adds `db/` with its baseline migration. After `snails migrate load`, it looks like this:
 

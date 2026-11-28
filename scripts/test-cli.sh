@@ -127,14 +127,14 @@ SB_BIN="$WORK/server-build-bin"
 SB_DEP="$WORK/server-build-dep"
 server_build_reset() {
   rm -rf "$SB" "$SB_BIN"
-  mkdir -p "$SB/bin" "$SB/app" "$SB/harness/test" "$SB/build/bin" "$SB_BIN"
+  mkdir -p "$SB/bin" "$SB/app" "$SB/test" "$SB/build/bin" "$SB_BIN"
   printf '[package]\nname="sb"\n' > "$SB/spin.toml"
   printf 'puts 1\n' > "$SB/bin/sb.rb"
   printf 'puts 1\n' > "$SB/app/model.rb"
-  printf 'puts 1\n' > "$SB/harness/test/sb_test.rb"
+  printf 'puts 1\n' > "$SB/test/sb_test.rb"
   printf 'release' > "$SB/build/bin/.sb.mode"
   printf 'puts 1\n' > "$SB_DEP"
-  touch -t 202601010000 "$SB/bin/sb.rb" "$SB/app/model.rb" "$SB/harness/test/sb_test.rb" "$SB/spin.toml" "$SB_DEP"
+  touch -t 202601010000 "$SB/bin/sb.rb" "$SB/app/model.rb" "$SB/test/sb_test.rb" "$SB/spin.toml" "$SB_DEP"
   touch -t 202601020000 "$SB/build/bin/sb" "$SB/build/bin/.sb.mode"
   chmod +x "$SB/build/bin/sb"
   cat > "$SB_BIN/spin" <<'SH'
@@ -155,9 +155,9 @@ server_build_check() {
 server_build_reset
 server_build_check
 chk "server build is current when no input changed" $? 0
-touch -t 202601030000 "$SB/harness/test/sb_test.rb"
+touch -t 202601030000 "$SB/test/sb_test.rb"
 server_build_check
-chk "server build is current when only harness sources changed" $? 0
+chk "server build is current when only test sources changed" $? 0
 touch -t 202601030000 "$SB/app/model.rb"
 server_build_check
 chk "a server source change forces a build" $? 1
@@ -218,6 +218,11 @@ module Snails
   end
 end
 RB
+  mkdir -p "$1/test/support"
+  cp "$ROOT/scaffold/test/support/test_helper.rb" "$1/test/support/test_helper.rb"
+  cp "$ROOT/scaffold/test/support/test.env" "$1/test/support/test.env"
+  cp "$ROOT/scaffold/test/up_test.rb" "$1/test/up_test.rb"
+  cp "$ROOT/scaffold/test/up_test.rb.expected" "$1/test/up_test.rb.expected"
 }
 
 # 1. help, version, unknown command, and project-command hints
@@ -334,8 +339,8 @@ chk "gen-require-all resolves from the app root" $? 0
 mkdir -p bare/config
 printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > bare/config/database.rb
 (cd bare && bash "$CLI" harness test) >/dev/null 2>harness-resolve.err
-chk "harness resolves before checking for harness/" $? 1
-grep -q "no harness/ under $WORK/bare" harness-resolve.err
+chk "harness resolves before checking for test/" $? 1
+grep -q "no test/ under $WORK/bare" harness-resolve.err
 chk "harness resolution reaches the app root" $? 0
 (cd "$WORK" && bash "$CLI" verify-scaffold) >/dev/null 2>outside.err
 chk "outside any app root refuses" $? 2
@@ -628,7 +633,7 @@ grep -q "\[snails\] core synced" new.err
 chk "the nested sync progress stays on stderr" $? 0
 if grep -q "$SNAILS_VENDOR_DIR" new.err; then internal_path=1; else internal_path=0; fi
 chk "the default progress hides internal paths" "$internal_path" 0
-[[ -f newapp/main.rb && ! -e newapp/boot.rb && -f newapp/$SNAILS_VENDOR_DIR/boot.rb && -f newapp/$SNAILS_VENDOR_DIR/boot/all.rb && -f newapp/config/boot.rb && -f newapp/pins.toml && -f newapp/bin/newapp.rb && -f newapp/bin/test && -f newapp/bin/dev && ! -e newapp/cli/gen-require-all.sh && -f newapp/.gitignore && -f newapp/.env.sample && -f newapp/harness/test.env && ! -e newapp/harness/run && ! -e newapp/harness/dev && ! -e newapp/harness/spin-test.rb && ! -e newapp/harness/spin-test.sh && ! -e newapp/harness/toolchain.sh ]]
+[[ -f newapp/main.rb && ! -e newapp/boot.rb && -f newapp/$SNAILS_VENDOR_DIR/boot.rb && -f newapp/$SNAILS_VENDOR_DIR/boot/all.rb && -f newapp/config/boot.rb && -f newapp/pins.toml && -f newapp/bin/newapp.rb && -f newapp/bin/test && -f newapp/bin/dev && ! -e newapp/cli/gen-require-all.sh && -f newapp/.gitignore && -f newapp/.env.sample && -f newapp/test/support/test.env && -f newapp/test/support/test_helper.rb && -f newapp/test/up_test.rb && ! -e newapp/harness && ! -e newapp/test/run && ! -e newapp/test/dev && ! -e newapp/test/spin-test.rb && ! -e newapp/test/spin-test.sh && ! -e newapp/test/toolchain.sh ]]
 chk "new writes expected files (no app boot, no runner copies)" $? 0
 grep -q '^# SNAILS_ENV=' newapp/.env.sample && grep -q '^# SECRET_KEY_BASE=' newapp/.env.sample
 chk "the environment sample documents the framework variables" $? 0
@@ -638,9 +643,9 @@ grep -Fq "require_relative \"$SNAILS_VENDOR_DIR/boot\"" newapp/main.rb
 chk "the entry requires the vendored core boot" $? 0
 grep -q 'Snails::Main.start' newapp/main.rb
 chk "the entry starts Snails::Main" $? 0
-grep -Fq "require_relative \"../$SNAILS_VENDOR_DIR/boot\"" newapp/harness/boot.rb
-chk "the harness target reuses the core boot" $? 0
-grep -q '^SNAILS_ENV=test$' newapp/harness/test.env
+grep -Fq "require_relative \"../../$SNAILS_VENDOR_DIR/boot\"" newapp/test/support/test_helper.rb
+chk "the test target reuses the core boot" $? 0
+grep -q '^SNAILS_ENV=test$' newapp/test/support/test.env
 chk "the seeded test.env puts the gate server in test mode" $? 0
 cmp -s "$MAIN" newapp/main.rb
 chk "new stamps the canonical main.rb entry" $? 0
@@ -802,7 +807,7 @@ bash "$CLI" new newfull --scaffold >/dev/null 2>&1
 chk "new --scaffold scaffolds project" $? 0
 [[ -d newfull/storage ]]
 chk "new --scaffold creates the sqlite storage directory" $? 0
-[[ -f newfull/app/models/post.rb && -f newfull/app/models/comment.rb && -f newfull/app/forms/post_form.rb && -f newfull/app/controllers/api/posts_controller.rb && -f newfull/app/controllers/api/posts_controller.rbs && -f newfull/app/controllers/api/comments_controller.rb && -f newfull/app/controllers/api/comments_controller.rbs && -f newfull/harness/test/posts_test.rb && -f newfull/harness/test/posts_test.rb.expected && -f newfull/harness/test/comments_test.rb && -f newfull/harness/test/comments_test.rb.expected && -f newfull/harness/test/post_form_test.rb && -f newfull/harness/test/post_form_test.rb.expected && -f newfull/harness/test/adapter_test.rb && -f newfull/harness/test/adapter_test.rb.expected ]]
+[[ -f newfull/app/models/post.rb && -f newfull/app/models/comment.rb && -f newfull/app/forms/post_form.rb && -f newfull/app/controllers/api/posts_controller.rb && -f newfull/app/controllers/api/posts_controller.rbs && -f newfull/app/controllers/api/comments_controller.rb && -f newfull/app/controllers/api/comments_controller.rbs && -f newfull/test/posts_test.rb && -f newfull/test/posts_test.rb.expected && -f newfull/test/comments_test.rb && -f newfull/test/comments_test.rb.expected && -f newfull/test/post_form_test.rb && -f newfull/test/post_form_test.rb.expected && -f newfull/test/adapter_test.rb && -f newfull/test/adapter_test.rb.expected ]]
 chk "new --scaffold writes the full template" $? 0
 cmp -s "$MAIN" newfull/main.rb
 chk "new --scaffold keeps the canonical main.rb entry" $? 0
@@ -1727,7 +1732,7 @@ chk "gen-route-helpers usage error" $? 2
 
 # 15. harness — the app-target runners are CLI engines (no app-side
 #     copy): usage covers both subcommands, an unknown subcommand and a
-#     missing app_root are refused, and an app without harness/ fails
+#     missing app_root are refused, and an app without test/ fails
 #     loudly instead of running something else.
 bash "$CLI" harness >/dev/null 2>&1
 chk "harness without a subcommand prints help" $? 0
@@ -1736,9 +1741,9 @@ chk "harness refuses an unknown subcommand" $? 2
 bash "$CLI" harness test >/dev/null 2>&1
 chk "harness test without a resolvable app_root" $? 2
 bash "$CLI" harness test ghapp >/dev/null 2>&1
-chk "harness test without harness/ fails loudly" $? 1
+chk "harness test without test/ fails loudly" $? 1
 bash "$CLI" harness dev ghapp >/dev/null 2>&1
-chk "harness dev without harness/ fails loudly" $? 1
+chk "harness dev without test/ fails loudly" $? 1
 bash "$CLI" help 2>&1 | grep -q '^  build-image'
 chk "overview lists build-image" $? 0
 bash "$CLI" help 2>&1 | grep -q '^  build-binary'
@@ -1775,7 +1780,7 @@ echo "unknown command: $1" >&2
 exit 2
 SH
 chmod +x "$OLDCLI"
-mkdir -p oldcli-app/harness
+mkdir -p oldcli-app/test
 cat > oldcli-app/pins.toml <<CONF
 SPINEL_REV="1d26ef6"
 SNALS_REV="$PIN_REV"

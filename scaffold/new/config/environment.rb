@@ -60,7 +60,7 @@ ActiveJob.queue_adapter = ActiveJob::ProcessQueue
 
 # Mail delivery — register a provider here, or CaptureMethod to collect
 # without sending. A delivery with nothing registered raises.
-# In test mode the harness captures deliveries into tmp/mail-capture.jsonl
+# In test mode the test target captures deliveries into tmp/mail-capture.jsonl
 # instead of sending.
 # ActionMailer::Base.delivery_method = MyProvider
 ActionMailer::Base.delivery_method = ActionMailer::DeliveryLog if Snails.env.test?

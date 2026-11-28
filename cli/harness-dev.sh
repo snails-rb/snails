@@ -5,12 +5,12 @@
 # app tree carries no copy of this script (a seeded copy drifts; the
 # generated bin/dev wrapper hands off here). The gate engine
 # (`snails harness test`) is the throwaway counterpart: it uses the same
-# build and adapter-selection steps but a one-shot database, test.env, the
+# build and adapter-selection steps but a one-shot database, test/support/test.env, the
 # harness bundle, and teardown. This runner only serves, and its databases
 # persist across boots.
 #
 # usage: snails harness dev <app_root> [--force] [--skip-build] [--fresh] [--verbose] [-- <binary args>]
-#   <app_root>    spin root — the directory holding harness/
+#   <app_root>    spin root
 #   --force       serve even when snails-core/ does not match its declared
 #                 source (SNALS_SOURCE), e.g. a hand-edited vendored copy
 #                 or an unreachable pin; step 1 says so in one line
@@ -66,9 +66,9 @@
 # the pinned toolchain on PATH — materializing it through the snails CLI when
 # the project copy under the pins file's directory is missing or stale.
 #
-# `harness/dev.env` (KEY=val), when present, is exported into the server
+# `config/dev.env` (KEY=val), when present, is exported into the server
 # environment as the app's development settings. Its test counterpart is
-# test.env, which is server-only and test-only; this engine never sources it.
+# test/support/test.env, which is server-only and test-only; this engine never sources it.
 # The server runs in the foreground: its output goes to the terminal and
 # is appended to the app tree's tmp/development.log (the tmp/ is
 # gitignored, so the log is local state, never source). Ctrl-C stops the
@@ -97,11 +97,11 @@ source "$ENGINE_DIR/pins.sh"
 }
 APP_ROOT="$(cd "$1" && pwd)"
 shift
-[[ -d "$APP_ROOT/harness" ]] || {
-  echo "[snails] no harness/ under $APP_ROOT — the app target is seeded by 'snails sync' on scaffold trees" >&2
+[[ ! -e "$APP_ROOT/harness" ]] || {
+  echo "[snails] harness/ is retired — move the test support and cases to $APP_ROOT/test/ before running the dev server" >&2
   exit 1
 }
-HARNESS_DIR="$APP_ROOT/harness"
+DEV_ENV="$APP_ROOT/config/dev.env"
 SPIN_ROOT="${SPINEL_SRC:-$APP_ROOT}"
 PORT="${PORT:-3000}"
 
@@ -344,15 +344,15 @@ fi
 # 5. Serve in the foreground. The port must be free first: a foreign
 #    listener would take the client's requests. dev.env, when present,
 #    holds the app's development settings, exported into this server
-#    environment (test.env belongs to the gate and is never sourced here).
+#    environment (test/support/test.env belongs to the gate and is never sourced here).
 if (echo > /dev/tcp/127.0.0.1/"$PORT") 2>/dev/null; then
   echo "[snails] port $PORT is already in use" >&2
   exit 1
 fi
-if [[ -f "$HARNESS_DIR/dev.env" ]]; then
+if [[ -f "$DEV_ENV" ]]; then
   set -a
   # shellcheck source=/dev/null
-  source "$HARNESS_DIR/dev.env"
+  source "$DEV_ENV"
   set +a
 fi
 echo "[snails] serving $NAME on http://127.0.0.1:$PORT"

@@ -240,7 +240,7 @@ if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
     echo "[snails] config/database.rb seeded: require_relative \"../$SNAILS_VENDOR_DIR/database/$backend\" — app-owned; edit it to switch adapters" >&2
   fi
 
-  # Harness target (the test program that shares the core boot chain) — a core
+  # Test target (the test program that shares the core boot chain) — a core
   # default, created once from the scaffold when missing. Contents are
   # app-owned afterwards (sync never rewrites the directory). Gives every
   # app a runnable /up smoke; the app grows its own cases under test/.
@@ -248,11 +248,15 @@ if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
   # The runners are NOT seeded: they are CLI engines in the core engine
   # tree (`snails harness test|dev`), and the generated bin/test and bin/dev
   # wrappers hand off there. A copy in the app tree would drift from the
-  # engine, so this directory seeds the harness boot and the case skeleton
+  # engine, so this directory seeds the test helper, env, and case skeleton
   # only.
-  if [[ ! -d "$APP_ROOT/harness" ]]; then
-    cp -R "$SNAILS_ROOT/scaffold/harness" "$APP_ROOT/harness"
-    created_from_scaffold "$APP_ROOT/harness"
+  if [[ -e "$APP_ROOT/harness" ]]; then
+    echo "[snails] harness/ is retired — move the cases to test/ and the support to test/support/; sync stopped" >&2
+    exit 1
+  fi
+  if [[ ! -d "$APP_ROOT/test" ]]; then
+    cp -R "$SNAILS_ROOT/scaffold/test" "$APP_ROOT/test"
+    created_from_scaffold "$APP_ROOT/test"
   fi
   # The contract check's success line is its own result (verify-scaffold is
   # also a standalone command). Inside a sync it is one step, and the CLI's

@@ -53,10 +53,10 @@ No. There's no server-rendered view layer or asset pipeline. Every controller re
 ### How do I run one test file?
 
 ```sh
-bin/test -- harness/test/posts_test.rb
+bin/test -- test/posts_test.rb
 ```
 
-The path is under `harness/`. An unknown path fails with a clear error rather than widening to the whole suite (see [Testing](24-testing.md)).
+The path is under `test/`. An unknown path fails with a clear error rather than widening to the whole suite (see [Testing](24-testing.md)).
 
 ### Why is `params[:id]` nil?
 

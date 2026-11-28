@@ -5,7 +5,7 @@ require_relative "harness_runner"
 # request, job, process, and app events with their context, fields, and
 # resource attributes. It is not an OTLP batch; the transport is P1.
 class LoggerGoldenTest < TestBase
-  FILE = "logging/golden.json"
+  FILE = "../logging/golden.json"
 
   def assert_equal(expected, actual)
     raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual

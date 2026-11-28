@@ -531,7 +531,7 @@ help_harness_runner() {
 Usage: snails harness test [<app_root>] [--force] [--verbose] [-- <case>...]
 
 Internal test gate used by bin/test. Builds the app, boots it on a spare
-port, and runs the harness cases. Unknown case names fail; they never
+port, and runs the test cases. Unknown case names fail; they never
 widen to the whole suite.
 HELP
       ;;
@@ -1842,8 +1842,8 @@ cmd_new() {
   cmd_sync "$dir" >/dev/null
 
   # --scaffold: overlay the full API-mode template (posts + nested
-  # comments JSON resources, harness CRUD cases) — after sync, so the
-  # harness skeleton (boot.rb and the /up case) is seeded first and
+  # comments JSON resources, test CRUD cases) — after sync, so the
+  # test target (test_helper.rb and the /up case) is seeded first and
   # the template only contributes its own case files there. It redefines
   # the minimal files it needs (main.rb, config/routes.rb, gen/models.rb,
   # gen/controllers.rb), so its versions win. `new` stamps the adapter's
@@ -2249,7 +2249,7 @@ cmd_install_shim() {
 # harness — the app-target runners live in the core engine tree as CLI
 # engines (cli/harness-test.sh, cli/harness-dev.sh): the app
 # tree carries no copy of them (a seeded copy drifts). <app_root> is the
-# spin root — the directory holding harness/.
+# spin root — the directory holding test/.
 cmd_harness() {
   local action="${1:-}"
   case "$action" in
@@ -2271,8 +2271,16 @@ cmd_harness() {
     # An explicit argument may be the repository root of a src/ layout.
     app_root="$(app_root_for "$app_root")"
   fi
-  [[ -d "$app_root/harness" ]] || {
-    echo "[snails] no harness/ under $app_root — 'snails sync' seeds the app target in a scaffold tree" >&2
+  [[ -d "$app_root/test" ]] || {
+    if [[ -d "$app_root/harness/test" ]]; then
+      echo "[snails] harness/test is retired — move the cases to $app_root/test/ before running the gate" >&2
+    else
+      echo "[snails] no test/ under $app_root — 'snails sync' seeds the app target in a scaffold tree" >&2
+    fi
+    exit 1
+  }
+  [[ ! -e "$app_root/harness" ]] || {
+    echo "[snails] harness/ is retired — move the test support and cases to $app_root/test/ before running the gate" >&2
     exit 1
   }
   local engine="$SNAILS_ROOT/cli/harness-${action}.sh"

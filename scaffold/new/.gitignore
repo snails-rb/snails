@@ -1,11 +1,10 @@
 # Build and run artifacts — generated, not source.
 /build/
-/harness/build/
+/test/build/
 /tmp/
 
 # Local state: the sqlite DB the gate and server boot with.
 /storage/
-/harness/storage/
 
 # Local environment overrides — copy .env.sample here; never commit real values.
 /.env

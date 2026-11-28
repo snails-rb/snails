@@ -14,7 +14,7 @@ build/*
 !build/image-context
 tmp
 storage
-harness
+test
 deploy
 compose*.yml
 .env

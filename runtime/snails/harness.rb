@@ -84,7 +84,7 @@ module Snails
     end
 
     # The mail capture sink, relative to this target's cwd: the runner
-    # executes cases in `harness/`, directly under the spin root, so this
+    # executes cases in `test/`, directly under the spin root, so this
     # resolves to the root's `tmp/mail-capture.jsonl` — the file the
     # server's DeliveryLog writes in test mode from the same anchor. The test
     # runner empties the file before boot, so it holds one run's deliveries;

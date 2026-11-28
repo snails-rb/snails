@@ -126,7 +126,10 @@ trap 'rm -rf "$LOCK"' EXIT
 # Mirror the sources, keeping each file's mtime (what spinel's cache
 # reads). Everything but the cache (build/) and the generated require
 # lists (gen/) is replaced, so files dropped upstream do not linger.
-find "$WORK" -mindepth 1 -maxdepth 1 ! -name build ! -name gen -exec rm -rf {} +
+find "$WORK" -mindepth 1 -maxdepth 1 ! -name build ! -name gen ! -name test -exec rm -rf {} +
+if [[ -d "$WORK/test" ]]; then
+  find "$WORK/test" -mindepth 1 -maxdepth 1 ! -name build -exec rm -rf {} +
+fi
 cp -a "$ROOT/harness/fixture/." "$WORK/"
 cp -a "$ROOT/runtime" "$WORK/$SNAILS_VENDOR_DIR"
 

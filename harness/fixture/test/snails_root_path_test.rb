@@ -28,9 +28,9 @@ class SnailsRootPathTest < TestBase
   end
 
   # to_path is the implicit conversion File methods look for (cwd is the
-  # harness dir, so test_helper.rb sits under the root).
+  # test dir, so test_helper.rb sits under support/).
   def test_to_path_is_accepted_by_file_methods
-    assert_equal true, File.exist?(Snails.root.join("test", "test_helper.rb"))
+    assert_equal true, File.exist?(Snails.root.join("support", "test_helper.rb"))
   end
 end
 

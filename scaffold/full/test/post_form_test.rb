@@ -1,6 +1,6 @@
 # Post form validation — the scaffold's PostForm at the input boundary,
 # exercised directly and through the posts JSON resource.
-require_relative "../boot"
+require_relative "support/test_helper"
 
 if Snails::Harness.file_selected?
   class PostFormTest < Snails::Harness::IntegrationTest

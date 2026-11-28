@@ -1,11 +1,11 @@
 #!/bin/bash
-# Harness bundle runner — compile the whole harness target once and run
+# Test bundle runner — compile the whole test target once and run
 # each case file in its own process, diffing stdout against that file's
 # `.expected` snapshot.
 #
 # spinel has no per-file incremental build: `spin test` recompiles the
 # whole app graph for every test file. This bundles every
-# harness/test/**/*_test.rb into one entry point, compiles it once, and
+# test/**/*_test.rb into one entry point, compiles it once, and
 # dispatches by ENV index — the per-file snapshot contract and process
 # isolation stay intact.
 #
@@ -16,18 +16,16 @@
 # release builds.
 #
 # The gate lives in each case file (`Snails::Harness.file_selected?`). For a
-# single file, `cd <spin_root> && spin test harness/test/<file>` still
-# works — the harness has no manifest of its own, so it builds from the
-# spin root and shares the app's spin.toml.
+# single file, `cd <spin_root> && spin test test/<file>` works — the test
+# target has no manifest of its own, so it builds from the spin root and
+# shares the app's spin.toml.
 #
 # The gate engine (`snails harness test`) invokes this from the core
 # engine tree — the app tree carries no copy of it.
 #
-# usage: bash cli/spin-test.sh <harness_dir> [--no-cache] [<case file>...]
-#   <harness_dir>  the app target's directory (holds test/); the spin
-#                  root comes from $SPIN_ROOT when the engine set it
-#                  (SPINEL_SRC override), else the harness's parent
-#   <case file>    run only these case files; a path under the harness dir
+# usage: bash cli/spin-test.sh <app_root> [--no-cache] [<case file>...]
+#   <app_root>    the spin root; test cases live under <app_root>/test
+#   <case file>    run only these case files; a path under the test dir
 #                  or the spin root (no globbing, no basename matching —
 #                  an unknown name fails). Omitted = the whole suite.
 set -euo pipefail
@@ -68,22 +66,22 @@ normalize_path() {
   printf '%s\n' "${result:-/}"
 }
 
-usage="usage: bash cli/spin-test.sh <harness_dir> [--no-cache] [<case file>...]"
+usage="usage: bash cli/spin-test.sh <app_root> [--no-cache] [<case file>...]"
 (( $# > 0 )) || die "$usage"
 [[ -n $1 ]] || die "$usage"
-HARNESS="$(normalize_path "$1")"
+APP_ROOT="$(normalize_path "$1")"
 shift
 SPIN_ROOT="${SPIN_ROOT:-}"
 if [[ -n $SPIN_ROOT ]]; then
   SPIN_ROOT="$(normalize_path "$SPIN_ROOT")"
 else
-  SPIN_ROOT="$(normalize_path "$HARNESS/..")"
+  SPIN_ROOT="$APP_ROOT"
 fi
 # The app-tree core dir is owned by cli/vendor-dir.sh; the CLI exports it.
 # The literal fallback keeps a direct invocation of this runner working.
 VENDOR_DIR="${SNAILS_VENDOR_DIR:-snails-core}"
-TEST_DIR="$HARNESS/test"
-BUILD_DIR="$HARNESS/build"
+TEST_ROOT="$APP_ROOT/test"
+BUILD_DIR="$TEST_ROOT/build"
 BUILD_TEST="$BUILD_DIR/test"
 ENTRY="$BUILD_DIR/spin_test_bundle.rb"
 BUNDLE="$BUILD_TEST/spin_test_bundle"
@@ -91,9 +89,10 @@ SPINEL="${SPINEL:-spinel}"
 RUNNER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
 [[ -d $SPIN_ROOT ]] || die "spin root not found: $SPIN_ROOT"
+[[ -d $TEST_ROOT ]] || die "test dir not found: $TEST_ROOT"
 
 # The snails CLI is located without hardcoding a local path: the CLI that set
-# SNAILS_CLI (the one invoking the harness engine) is authoritative;
+# SNAILS_CLI (the one invoking the test engine) is authoritative;
 # otherwise SNAILS_DIR (the checkout), otherwise `snails` on PATH. Both core
 # assembly and the require-all generator are CLI engines.
 snails_cli() {
@@ -125,17 +124,17 @@ fi
 # are skipped, and the list is byte-sorted (the same contract as the
 # previous runner, so selection and the entry order do not drift).
 tests=()
-if [[ -d $TEST_DIR ]]; then
+if [[ -d $TEST_ROOT ]]; then
   while IFS= read -r path; do
     tests+=("$path")
-  done < <(find "$TEST_DIR" -mindepth 1 \
+  done < <(find "$TEST_ROOT" -mindepth 1 \
     \( -name '.*' -prune \) -o \
     \( -type f -name '*_test.rb' -print \) | LC_ALL=C sort)
 fi
-(( ${#tests[@]} > 0 )) || die "no test files: $TEST_DIR/**/*_test.rb"
+(( ${#tests[@]} > 0 )) || die "no test files: $TEST_ROOT/**/*_test.rb"
 
 # Resolve one case-file selector against the compiled set. A selector is a
-# path: absolute, or relative to the harness dir or the spin root. There is
+# path: absolute, or relative to the test dir or the spin root. There is
 # no globbing and no basename matching (two directories can contain files
 # with the same basename), so an unknown name stops the run and lists what
 # exists; a typo can never quietly run more than the caller asked for.
@@ -150,7 +149,7 @@ resolve_case_file() {
   if [[ $name == /* ]]; then
     candidates+=("$(normalize_path "$name")")
   else
-    candidates+=("$(normalize_path "$HARNESS/$name")")
+    candidates+=("$(normalize_path "$TEST_ROOT/$name")")
     candidates+=("$(normalize_path "$SPIN_ROOT/$name")")
   fi
   for candidate in "${candidates[@]}"; do
@@ -162,9 +161,9 @@ resolve_case_file() {
     done
   done
   printf '[snails] no such case file: %s\n' "$name" >&2
-  printf '[snails] case files (a path under the harness dir or the spin root):\n' >&2
+  printf '[snails] case files (a path under the test dir or the spin root):\n' >&2
   for test_path in "${tests[@]}"; do
-    printf '[snails]   %s\n' "${test_path#"$HARNESS"/}" >&2
+    printf '[snails]   %s\n' "${test_path#"$TEST_ROOT"/}" >&2
   done
   return 1
 }
@@ -207,10 +206,10 @@ fi
 #    invalidate the cache boundary below.
 entry="# generated by cli/spin-test.sh — do not edit"$'\n'
 entry+=$'\n'
-entry+='require_relative "../boot"'$'\n'
+entry+='require_relative "../support/test_helper"'$'\n'
 i=0
 for path in "${tests[@]}"; do
-  rel="${path#"$HARNESS"/}"
+  rel="${path#"$TEST_ROOT"/}"
   entry+="\$spin_test_file = $i"$'\n'
   entry+="require_relative \"../$rel\""$'\n'
   i=$(( i + 1 ))
@@ -221,7 +220,7 @@ if [[ ! -f $ENTRY ]] || ! printf '%s' "$entry" | cmp -s - "$ENTRY"; then
 fi
 
 # 2. Compile flags are owned by the pinned spinel (`spin flags`). The
-#    harness has no manifest of its own — it compiles from the SPIN ROOT
+#    test target has no manifest of its own — it compiles from the SPIN ROOT
 #    so it SHARES the app's spin.toml (deps, allocator): one manifest for
 #    the app and its test target. cwd is the spin root here.
 # shellcheck disable=SC2016
@@ -267,7 +266,7 @@ fi
 # 4. Run and diff per file. Each file gets a fresh process, and the
 #    comparison uses stdout, the snapshot contract. stderr is forwarded as
 #    diagnostics (a failure diff should not hide it), so a trace or a warning
-#    never changes what a snapshot compares. cwd is the harness dir, where
+#    never changes what a snapshot compares. cwd is the test dir, where
 #    cases read their files by relative path, like a single `spin test`.
 #    `selected` keeps the entry's own index per file (a filtered run still
 #    dispatches through the same gate).
@@ -286,7 +285,7 @@ for i in ${selected[@]+"${selected[@]}"}; do
   expected="$path.expected"
   [[ -f $expected ]] || die "snapshot missing: $expected"
 
-  if ( cd "$HARNESS" && SPIN_TEST_BUNDLE=1 SPIN_TEST_INDEX="$i" "$BUNDLE" ) >"$actual"; then
+  if ( cd "$TEST_ROOT" && SPIN_TEST_BUNDLE=1 SPIN_TEST_INDEX="$i" "$BUNDLE" ) >"$actual"; then
     :
   fi
   if cmp -s "$expected" "$actual"; then
