@@ -21,8 +21,7 @@
 #          generated, and built into records). The same app carries the runner/dev
 #          contracts — pin gate, port guard, test.env port guard, case
 #          selection, sqlite dev DB, pending migrations, --fresh, stale
-#          core — and the legacy-layout guard. The destructive steps
-#          run last.
+#          core. The destructive steps run last.
 #   pg   — the --scaffold template on the pg adapter: the adapter's ONE
 #          canary (pg boot, BIGSERIAL DDL, CRUD, dev contract).
 #
@@ -244,8 +243,8 @@ canary_demo() {
   # to live in the bare canary (pin gate, port guard, case selection, sqlite
   # dev DB, pending migrations, --fresh, stale core) and a model declared
   # under a namespace, so the scan spec, the column generator, and the
-  # compiled attach are all exercised. The legacy-layout and stale-core
-  # proofs are destructive, so they run last.
+  # compiled attach are all exercised. The stale-core proof is destructive,
+  # so it runs last.
   local APP="$WORK/demo"
   echo "[test-new] generating $APP (--scaffold, default adapter)"
   "$ROOT/bin/snails" new "$APP" --scaffold >/dev/null
