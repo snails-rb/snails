@@ -50,10 +50,10 @@ module Tep
           while i < workers
             pid = Sock.sphttp_fork
             if pid == 0
-              # The child owns the logger and tracer the fork copied: the
-              # parent's buffered records/spans would be sent by every child,
-              # and the inherited locks may be held by a thread that does not
-              # exist here. Before the first record/span, so nothing is dropped.
+              # After a fork the child owns its logger and tracer state: the
+              # parent's buffered records and spans must not be sent by every
+              # child, and the inherited locks may belong to a thread that does
+              # not exist here. Called before the first record or span.
               Snails.logger.after_fork
               Snails.tracer.after_fork
               run_connection(sfd)

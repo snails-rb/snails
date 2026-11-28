@@ -12,10 +12,10 @@ module ActiveJob
   module Trace
     # @api internal
     # Run one enqueue inside a producer span. The span becomes a child of the
-    # request or job span that enqueues it. A delivery job is left alone, and
-    # tracing off or a sampled-out trace yields the block without a span.
+    # request or job span that enqueues it. Delivery jobs are skipped, and
+    # tracing off or an unsampled trace yields the block without a span.
     #
-    # @param job_name [String] the job's dispatch key
+    # @param job_name [String] the job's name
     # @yield the adapter enqueue call
     # @yieldreturn [Object] the adapter's return value
     # @return [Object] the block's return value
@@ -43,11 +43,11 @@ module ActiveJob
     end
 
     # @api internal
-    # Run one job body inside a consumer span. A job run starts a new trace in
-    # this stage; job context propagation is a later stage. The span carries
-    # the queue wait for the database adapter when it has one.
+    # Run one job body inside a consumer span. A job run currently starts its
+    # own trace; job context propagation is not implemented yet. The span
+    # includes the queue wait for the database adapter when it has one.
     #
-    # @param job_name [String] the job's dispatch key
+    # @param job_name [String] the job's name
     # @param id [Integer, nil] the stored job id
     # @param attempt [Integer, nil] the attempt number
     # @param wait_ms [Float, nil] time from the row's run time to this start
@@ -58,8 +58,8 @@ module ActiveJob
       return yield(nil) unless Snails.tracer.enabled?
       return yield(nil) if delivery_job?(job_name)
 
-      # A job run is its own trace in this stage; clear any context a previous
-      # unit left on the worker thread before starting the root.
+      # Clear any context the previous job left on the worker thread before
+      # starting the trace.
       Snails::Tracer::Context.end_trace
       span = Snails.tracer.start_span(
         job_name + " process",
@@ -81,13 +81,13 @@ module ActiveJob
 
     # @api internal
     # Record a failure on the consumer span before the queue records the row.
-    # A nil span (tracing off, a sampled-out trace, or an excluded delivery
-    # job) is left alone.
+    # A nil span (tracing off, an unsampled trace, or an excluded delivery job)
+    # is left alone.
     #
     # @param span [Snails::Tracer::Span, nil] the consumer span
     # @param failure [Exception] the delivery or body failure
     # @return [void]
-    def self.record_error(span, failure)
+    def self.record_failure(span, failure)
       return if span.nil?
 
       span.record_exception(failure)
@@ -131,8 +131,8 @@ module ActiveJob
       attributes
     end
 
-    # A delivery job writes spans or logs itself; instrumenting its enqueue or
-    # run would create a feedback loop.
+    # Delivery jobs carry the trace or log pipeline itself, so an automatic
+    # span around their enqueue or run is skipped.
     def self.delivery_job?(job_name)
       return true if job_name == Snails::LogDeliveryJob.name
 

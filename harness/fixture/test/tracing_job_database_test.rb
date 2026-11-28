@@ -125,7 +125,7 @@ class JobTraceDatabaseTest < TestBase
     assert_equal "boom", consumer.events[0]["attributes"]["exception.message"]
   end
 
-  # A missing handler is a delivery failure, but the run unit failed, so the
+  # A missing handler is a delivery failure, but the run failed, so the
   # consumer span is error too.
   def test_database_handler_not_found_is_a_consumer_error
     insert_row("MissingJobTraceClass", nil, Time.now.utc)

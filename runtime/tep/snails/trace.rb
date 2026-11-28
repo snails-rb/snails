@@ -68,8 +68,8 @@ module Tep
     end
 
     # @api internal
-    # Close the request span's status: 2xx/3xx are ok, 4xx stay unset as
-    # client errors, and 5xx are error.
+    # Set the request span's status from the response: 2xx/3xx are ok, 4xx stay
+    # unset as client errors, and 5xx are error.
     #
     # @param span [Snails::Tracer::Span, nil] the request span
     # @param status [Integer] the response status
@@ -89,7 +89,7 @@ module Tep
 
     # @api internal
     # Finish the request span and clear the thread's trace context. A nil span
-    # still clears an inbound context from a sampled-out trace.
+    # still clears an inbound context from an unsampled trace.
     #
     # @param span [Snails::Tracer::Span, nil] the request span
     # @return [void]

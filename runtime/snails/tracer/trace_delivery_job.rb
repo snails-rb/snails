@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# the HTTP half of trace delivery. The OTLP transport encodes a batch and
+# The HTTP half of trace delivery. The OTLP transport encodes a batch and
 # enqueues this job; the job posts the batch and reports a failure locally. The
 # queue writes this job's `job.*` records like any other; automatic job spans
 # exclude it (`ActiveJob::Trace.delivery_job?`), so the trace delivery cannot
@@ -8,9 +8,9 @@
 module Snails
   class TraceDeliveryJob < ActiveJob::Base
     # post one encoded OTLP batch. The transport is read at run time so a
-    # swapped transport is honored; a missing transport or a network/HTTP
-    # failure is written locally and, for a real failure, raised to the queue so
-    # the row records it.
+    # swapped transport takes effect; if none is configured, the job reports the
+    # skip locally. A network or HTTP failure is reported locally and then
+    # raised to the queue so the row records it.
     #
     # @param body [Hash] the OTLP traces JSON structure
     # @return [void]

@@ -2,8 +2,7 @@
 
 # The trace context belonging to one request or one job on this thread: the
 # active span stack and the inbound trace values. The tracer reads it to pick
-# a parent and a trace id; the request and job boundaries will set and clear
-# it.
+# a parent and a trace id; the request and job boundaries set and clear it.
 #
 # The stack is per thread because a request runs on one green thread. An
 # inbound `traceparent` becomes the stored trace; when no span is active, a
@@ -34,7 +33,7 @@ module Snails
         update_logger_trace_fields(span)
       end
 
-      # Remove the span from the stack wherever it sits. A span finished out of
+      # Remove the span from the stack wherever it is. A span finished out of
       # order closes without closing the spans started after it.
       #
       # @api internal
@@ -55,8 +54,8 @@ module Snails
         end
       end
 
-      # Start an inbound trace. The request boundary will call it after reading
-      # a valid W3C `traceparent`; a broken or missing header does not call it,
+      # Start an inbound trace. The request boundary calls it after reading a
+      # valid W3C `traceparent`; a broken or missing header does not call it,
       # so the tracer starts a new trace. The stack is reset because an inbound
       # trace begins a new request scope.
       #
@@ -88,7 +87,7 @@ module Snails
       end
 
       # Clear the span stack and the inbound trace values. A request or job
-      # boundary will call it at the end of its scope so a reused worker thread
+      # boundary calls it at the end of its scope so a reused worker thread
       # cannot inherit the previous request or job's trace.
       #
       # @api internal
@@ -152,10 +151,10 @@ module Snails
 
       def self.validate_trace_id(value)
         if !value.is_a?(String) || !Tracer::TRACE_ID_PATTERN.match?(value)
-          raise ArgumentError, "inbound trace_id expects 32 lowercase hex characters"
+          raise ArgumentError, "inbound trace id expects 32 lowercase hex characters"
         end
         if value == Tracer::ZERO_TRACE_ID
-          raise ArgumentError, "inbound trace_id must not be all zero"
+          raise ArgumentError, "inbound trace id must not be all zero"
         end
       end
 

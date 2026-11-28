@@ -5,17 +5,18 @@
 # entry.
 module ActiveJob
   module Launcher
-    # run the scheduler and the drain loops on new threads of THIS process,
-    # registering the logger and tracer periodic flushes on that scheduler first
-    # (`Snails.logger.register_flush` and `Snails.tracer.register_flush`), so the
-    # callbacks exist before the loop iterates the registry. The servers call it once per server process,
-    # from their connection loop — after any prefork, so every child drains the
-    # queue its requests enqueue to. A thread started before the fork would not
-    # exist in the children: fork carries only the forking thread. The scheduler
-    # and the drain loops are separate loops so a slow job cannot delay a
-    # periodic callback. `WORKER_CONCURRENCY` decides the worker thread count,
-    # one by default: throughput and FIFO order stay unchanged unless the app
-    # opts in.
+    # run the scheduler and the drain loops on new threads of this process,
+    # registering the logger's and tracer's periodic flushes on that scheduler
+    # first (`Snails.logger.register_flush` and
+    # `Snails.tracer.register_flush`), so the callbacks exist before the loop
+    # iterates the registry. The servers
+    # call it once per server process, from their connection loop — after any
+    # prefork, so every child drains the queue its requests enqueue to. A thread
+    # started before the fork would not exist in the children: fork carries
+    # only the forking thread. The scheduler and the drain loops are separate
+    # loops so a slow job cannot delay a periodic callback.
+    # `WORKER_CONCURRENCY` decides the worker thread count, one by default:
+    # throughput and FIFO order stay unchanged unless the app opts in.
     #
     # @return [void]
     def self.start

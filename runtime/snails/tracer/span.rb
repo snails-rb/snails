@@ -5,7 +5,7 @@
 # current on its thread, and is removed when it finishes.
 #
 # The span name is low-cardinality; values belong in attributes. Attribute
-# values are limited to the scalar types OTLP JSON carries in this stage.
+# values are limited to the scalar types OTLP JSON supports.
 module Snails
   class Tracer
     class Span
@@ -59,10 +59,10 @@ module Snails
       end
 
       # whether this span is still open and records its fields. A finished
-      # span answers false, and a no-op span answers false for its whole
+      # span returns false, and a no-op span returns false for its entire
       # lifetime; every setter on either does nothing or raises.
       #
-      # @return [Boolean] true while the span retains what it is given
+      # @return [Boolean] true while the span retains the values it is given
       def recording?
         !@finished
       end
@@ -82,8 +82,8 @@ module Snails
         copy_attributes(@attributes)
       end
 
-      # the span's links. Job context propagation is a later stage, so a span
-      # in this stage has none.
+      # the span's links. Job context propagation is not implemented yet, so
+      # every span has an empty link list.
       #
       # @return [Array<Hash{String => Object}>] an empty link list
       def links
@@ -118,8 +118,8 @@ module Snails
       end
 
       # add one attribute. The value types are the scalar types OTLP JSON
-      # carries in this stage; an unsupported value raises rather than
-      # dropping the attribute.
+      # supports; an unsupported value raises rather than dropping the
+      # attribute.
       #
       # @param key [String] the attribute name
       # @param value [String, Integer, Float, Boolean] the attribute value
@@ -163,8 +163,8 @@ module Snails
       end
 
       # set the OTel status. A message is developer-facing and valid only with
-      # `:error`; OTel ignores a description on `:ok` and `:unset`, and taking
-      # one here would store a value the wire drops.
+      # `:error`; OTel ignores a description on `:ok` and `:unset`, so taking
+      # one here would store a value OTLP drops.
       #
       # @param status [Symbol] one of `:unset`, `:ok`, `:error`
       # @param message [String, nil] the status message, only with `:error`
@@ -234,7 +234,7 @@ module Snails
         @tracer.record_span(self) unless @tracer.nil?
       end
 
-      # Reject a change after finish with one message shape.
+      # Reject any change after finish with one error message format.
       def ensure_open(what)
         if @finished
           raise ArgumentError, "span is finished; cannot change " + what
@@ -257,19 +257,19 @@ module Snails
 
       def validate_trace_id(value)
         if !value.is_a?(String) || !Tracer::TRACE_ID_PATTERN.match?(value)
-          raise ArgumentError, "span trace_id expects 32 lowercase hex characters"
+          raise ArgumentError, "span trace id expects 32 lowercase hex characters"
         end
         if value == Tracer::ZERO_TRACE_ID
-          raise ArgumentError, "span trace_id must not be all zero"
+          raise ArgumentError, "span trace id must not be all zero"
         end
       end
 
       def validate_span_id(value)
         if !value.is_a?(String) || !Tracer::SPAN_ID_PATTERN.match?(value)
-          raise ArgumentError, "span span_id expects 16 lowercase hex characters"
+          raise ArgumentError, "span id expects 16 lowercase hex characters"
         end
         if value == Tracer::ZERO_SPAN_ID
-          raise ArgumentError, "span span_id must not be all zero"
+          raise ArgumentError, "span id must not be all zero"
         end
       end
 

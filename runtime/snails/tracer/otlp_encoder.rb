@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # The OTLP/HTTP JSON encoder for one trace batch: resourceSpans → scopeSpans →
-# spans. The transport owns the HTTP call; this file owns the wire shape and
-# the enum/hex/nano conversions.
+# spans. The transport owns the HTTP call; this file owns the JSON structure
+# and the enum, hex id, and nanosecond conversions.
 #
 # The status message is only emitted with `:error`; the span model rejects a
 # message on any other status.
@@ -27,7 +27,7 @@ module Snails
       #
       # @api internal
       # @param spans [Array<Span>] the finished spans
-      # @param resource [Hash{String => Object}] the resource attribute bag
+      # @param resource [Hash{String => Object}] the resource attributes
       # @param scope_version [String] the tracer scope version
       # @return [Hash{String => Object}] the OTLP traces JSON structure
       def self.encode(spans, resource, scope_version)
@@ -95,8 +95,8 @@ module Snails
         out
       end
 
-      # OTLP AnyValue: strings, ints, doubles, and booleans. nil is omitted so
-      # the receiver never has to interpret a null attribute.
+      # OTLP AnyValue: strings, integers, doubles, and booleans. nil is omitted
+      # so the receiver never has to interpret a null attribute.
       def self.any_value(value)
         if value.is_a?(String)
           { "stringValue" => value }

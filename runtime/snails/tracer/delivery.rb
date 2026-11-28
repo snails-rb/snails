@@ -54,14 +54,14 @@ module Snails
       # replace the span destination. The contract is `deliver(spans)` with an
       # Array of `Span`; nil turns tracing off for spans started later. The
       # value is checked here so a typo fails where it is written, not in the
-      # delivery stage.
+      # delivery path.
       #
-      # @param value [untyped] an object answering `deliver`, or nil
+      # @param value [untyped] an object that responds to `deliver`, or nil
       # @raise [ArgumentError] value is neither nil nor transport-like
       # @return [untyped] the assigned transport
       def transport=(value)
         if !value.nil? && !value.respond_to?(:deliver)
-          raise ArgumentError, "Snails.tracer.transport expects an object answering deliver, got " + value.class.name
+          raise ArgumentError, "Snails.tracer.transport expects an object that responds to deliver, got " + value.class.name
         end
 
         @transport = value
@@ -121,7 +121,7 @@ module Snails
       # deliver the current buffer now, even when it is not full. The periodic
       # scheduler calls it every `FLUSH_INTERVAL_SECONDS`; a shutting-down
       # process may call it once more. With no transport the buffer is dropped:
-      # keeping the spans would send them to a transport configured later.
+      # keeping the spans would let a transport configured later send old spans.
       #
       # @return [Exception, nil] the dropped batch, or nil on success or with
       #   no transport configured
