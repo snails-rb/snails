@@ -42,6 +42,7 @@ class JobTraceTest < TestBase
     Snails.tracer.transport = nil
     Snails.tracer.flush
     Snails.tracer.sample_rate = 1.0
+    Snails.tracer.job_trace_mode = :link
     ActiveJob::EXECUTORS.clear
     ActiveJob.register_executor
     ActiveJob.queue_adapter = ActiveJob::ProcessQueue
@@ -135,6 +136,9 @@ class JobTraceTest < TestBase
     assert_equal :ok, consumer.status
     assert_equal false, producer.trace_id == consumer.trace_id
     assert_equal nil, consumer.parent_span_id
+    assert_equal 1, consumer.links.length
+    assert_equal producer.trace_id, consumer.links[0]["trace_id"]
+    assert_equal producer.span_id, consumer.links[0]["span_id"]
     attributes = consumer.attributes
     assert_equal "snails", attributes["messaging.system"]
     assert_equal "JobTraceSinkJob", attributes["messaging.destination.name"]
@@ -144,6 +148,25 @@ class JobTraceTest < TestBase
     assert_equal 1, attributes["snails.job.attempt"]
     assert_equal nil, attributes["snails.queue.wait_ms"]
     assert_equal [3], JobTraceSink::RAN
+  end
+
+  # In child mode the consumer span continues the enqueue span's trace and
+  # parents to the producer span instead of linking to it.
+  def test_drain_child_mode_continues_the_enqueue_trace
+    Snails.tracer.job_trace_mode = :child
+    capture = enable_tracing
+    ActiveJob.enqueue(JobTraceSinkJob, { "n" => 4 })
+    ActiveJob::ProcessQueue.drain
+    spans = flush_spans(capture)
+
+    producer = find_span(spans, "JobTraceSinkJob publish")
+    consumer = find_span(spans, "JobTraceSinkJob process")
+    assert_equal false, producer.nil?
+    assert_equal false, consumer.nil?
+    assert_equal producer.trace_id, consumer.trace_id
+    assert_equal producer.span_id, consumer.parent_span_id
+    assert_equal 0, consumer.links.length
+    assert_equal [4], JobTraceSink::RAN
   end
 
   # A raising body becomes an error status and an exception event before the
@@ -188,6 +211,7 @@ FixtureRunner.run(JobTraceTest, [
   "test_schedule_creates_a_producer_span",
   "test_enqueue_skips_a_delivery_job",
   "test_drain_creates_a_consumer_span",
+  "test_drain_child_mode_continues_the_enqueue_trace",
   "test_job_exception_is_a_consumer_error",
   "test_drain_skips_a_delivery_job",
   "test_drain_skips_a_trace_delivery_job"

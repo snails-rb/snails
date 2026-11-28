@@ -14,12 +14,15 @@ module Snails
     @sample_rate: Float?
     @sampler: Snails::Tracer::Sampler?
     @db_query_text: bool
+    @job_trace_mode: Symbol?
 
     def initialize: () -> void
     def transport: () -> untyped
     def transport=: (untyped value) -> untyped
     def db_query_text: () -> bool
     def db_query_text=: (bool value) -> bool
+    def job_trace_mode: () -> Symbol
+    def job_trace_mode=: (Symbol value) -> Symbol
     def enabled?: () -> bool
     def sample_rate: () -> Float
     def sample_rate=: (Float | Integer value) -> Float

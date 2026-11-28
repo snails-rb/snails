@@ -51,6 +51,7 @@ module Snails
         @end_time = nil
         @attributes = {}
         @events = []
+        @links = []
         @status = :unset
         @status_message = nil
         @finished = false
@@ -82,12 +83,19 @@ module Snails
         copy_attributes(@attributes)
       end
 
-      # the span's links. Job context propagation is not implemented yet, so
-      # every span has an empty link list.
+      # the span's links as copies, so a reader cannot change a finished span.
       #
-      # @return [Array<Hash{String => Object}>] an empty link list
+      # @return [Array<Hash{String => Object}>] the recorded links
       def links
-        []
+        out = []
+        @links.each do |link|
+          out.push({
+            "trace_id" => link["trace_id"],
+            "span_id" => link["span_id"],
+            "attributes" => copy_attributes(link["attributes"])
+          })
+        end
+        out
       end
 
       # the span's events as copies, so a reader cannot change a finished span.
@@ -103,6 +111,37 @@ module Snails
           })
         end
         out
+      end
+
+      # add a link to another span, for example the enqueue span that started
+      # a job run in a new trace. An explicit link keeps that relationship
+      # without making the new span part of the other trace.
+      #
+      # @param trace_id [String] the linked span's trace id
+      # @param span_id [String] the linked span's span id
+      # @param attributes [Hash{String => Object}] link attributes
+      # @raise [ArgumentError] the span is finished, an id is malformed, or an
+      #   attribute is unsupported
+      # @return [void]
+      def add_link(trace_id:, span_id:, attributes: {})
+        ensure_open("link")
+        validate_trace_id(trace_id)
+        validate_span_id(span_id)
+        if !attributes.is_a?(Hash)
+          raise ArgumentError, "span link attributes expect a Hash"
+        end
+
+        copied = {}
+        attributes.each do |key, value|
+          validate_attribute_key(key)
+          validate_attribute_value(key, value)
+          copied[key] = value
+        end
+        @links.push({
+          "trace_id" => trace_id,
+          "span_id" => span_id,
+          "attributes" => copied
+        })
       end
 
       # change the name after a start-time guess, for example once a route

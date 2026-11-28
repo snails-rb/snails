@@ -511,6 +511,22 @@ class DatabaseQueueAdapterTest < TestBase
     assert_equal 0, scalar("SELECT COUNT(*) FROM snails_queue_jobs WHERE status = 'running'")
   end
 
+  # An app that already has the queue adds message metadata with an ALTER
+  # migration. The model reads the new column after that migration.
+  def test_an_existing_queue_schema_can_add_the_metadata_column
+    path = "scaffold/queue/create_snails_queue.sql"
+    path += ".pg" if TestDatabase.pg?
+    old_ddl = File.read(path).gsub(
+      "  -- framework message metadata (JSON), including trace propagation headers\n  metadata TEXT,\n",
+      ""
+    )
+    TestDatabase.drop_tables!("snails_queue_jobs", "snails_queue_occurrences")
+    TestDatabase.exec(old_ddl)
+    TestDatabase.exec("ALTER TABLE snails_queue_jobs ADD COLUMN metadata TEXT")
+
+    assert_equal true, table_columns("snails_queue_jobs").include?("metadata")
+  end
+
   # The shipped DDL template and the hand-written model declarations
   # are two halves of one contract: the template is what generate
   # writes into an app, the declarations are what builds its rows —
@@ -581,6 +597,7 @@ FixtureRunner.run(DatabaseQueueAdapterTest, [
   "test_one_off_schedules_are_not_deduplicated",
   "test_a_full_batch_keeps_the_next_drain_due",
   "test_concurrent_worker_threads_share_the_queue_without_double_claiming",
+  "test_an_existing_queue_schema_can_add_the_metadata_column",
   "test_the_template_and_the_model_declare_the_same_columns",
   "test_a_full_row_is_built_from_the_declarations",
   "test_perform_claimed_is_private"

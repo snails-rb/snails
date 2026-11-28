@@ -44,6 +44,7 @@ class JobTraceDatabaseTest < TestBase
     Snails.tracer.transport = nil
     Snails.tracer.flush
     Snails.tracer.sample_rate = 1.0
+    Snails.tracer.job_trace_mode = :link
     TestDatabase.configure!("tracing_job_database")
     TestDatabase.load_queue_schema!
     ActiveJob::EXECUTORS.clear
@@ -109,6 +110,25 @@ class JobTraceDatabaseTest < TestBase
     assert_equal [1], JobTraceDbSink::RAN
   end
 
+  # An enqueued row stores the producer context, so the run links back to the
+  # exact enqueue span.
+  def test_database_consumer_links_the_enqueue_span
+    capture = enable_tracing
+    ActiveJob.enqueue(JobTraceDbSinkJob, { "n" => 6 })
+    ActiveJob::DatabaseQueue.drain
+    spans = flush_spans(capture)
+
+    producer = find_span(spans, "JobTraceDbSinkJob publish")
+    consumer = find_span(spans, "JobTraceDbSinkJob process")
+    assert_equal false, producer.nil?
+    assert_equal false, consumer.nil?
+    assert_equal false, producer.trace_id == consumer.trace_id
+    assert_equal 1, consumer.links.length
+    assert_equal producer.trace_id, consumer.links[0]["trace_id"]
+    assert_equal producer.span_id, consumer.links[0]["span_id"]
+    assert_equal [6], JobTraceDbSink::RAN
+  end
+
   # A raising body closes the consumer span as error and leaves an exception
   # event before the row is marked failed.
   def test_database_body_exception_is_a_consumer_error
@@ -169,6 +189,7 @@ end
 
 FixtureRunner.run(JobTraceDatabaseTest, [
   "test_database_consumer_carries_the_row_wait",
+  "test_database_consumer_links_the_enqueue_span",
   "test_database_body_exception_is_a_consumer_error",
   "test_database_handler_not_found_is_a_consumer_error",
   "test_database_payload_unreadable_is_a_consumer_error",

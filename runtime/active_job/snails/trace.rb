@@ -43,29 +43,43 @@ module ActiveJob
     end
 
     # @api internal
-    # Run one job body inside a consumer span. A job run currently starts its
-    # own trace; job context propagation is not implemented yet. The span
-    # includes the queue wait for the database adapter when it has one.
+    # Run one job body inside a consumer span. When the job carries the enqueue
+    # trace context, `Snails.tracer.job_trace_mode` decides whether the run
+    # links to the enqueue span or continues its trace. The span includes the
+    # queue wait for the database adapter when it has one.
     #
     # @param job_name [String] the job's name
     # @param id [Integer, nil] the stored job id
     # @param attempt [Integer, nil] the attempt number
     # @param wait_ms [Float, nil] time from the row's run time to this start
+    # @param metadata [Hash{String => untyped}, nil] the job message metadata
     # @yieldparam span [Snails::Tracer::Span, nil] the consumer span, or nil
     # @yieldreturn [Object] the block's return value
     # @return [Object] the block's return value
-    def self.perform(job_name, id, attempt, wait_ms)
+    def self.perform(job_name, id, attempt, wait_ms, metadata = nil)
       return yield(nil) unless Snails.tracer.enabled?
       return yield(nil) if delivery_job?(job_name)
 
-      # Clear any context the previous job left on the worker thread before
-      # starting the trace.
-      Snails::Tracer::Context.end_trace
+      context = trace_context_from_metadata(metadata)
+      mode = Snails.tracer.job_trace_mode
+      if !context.nil? && mode == :child
+        Snails::Tracer::Context.begin_trace(
+          context["trace_id"],
+          context["parent_span_id"],
+          context["sampled"],
+          context["tracestate"]
+        )
+      else
+        Snails::Tracer::Context.end_trace
+      end
       span = Snails.tracer.start_span(
         job_name + " process",
         kind: :consumer,
         attributes: perform_attributes(job_name, id, attempt, wait_ms)
       )
+      if !context.nil? && mode == :link && !span.nil?
+        span.add_link(trace_id: context["trace_id"], span_id: context["parent_span_id"])
+      end
       begin
         result = yield(span)
         span.set_status(:ok) if !span.nil? && span.status == :unset
@@ -91,6 +105,25 @@ module ActiveJob
       return if span.nil?
 
       span.record_exception(failure)
+    end
+
+    # The trace metadata to store with a queued job: `traceparent` and
+    # optional `tracestate`, or nil when no span is current. A queue adapter
+    # calls this while the producer span is current and stores the result in
+    # the job's metadata.
+    #
+    # @api internal
+    # @return [Hash{String => untyped}, nil] the W3C trace metadata
+    def self.current_trace_metadata
+      span = Snails.tracer.current_span
+      return nil if span.nil?
+
+      metadata = { "traceparent" => Snails.tracer.traceparent }
+      tracestate = Snails::Tracer::Context.tracestate
+      if !tracestate.nil? && !tracestate.empty?
+        metadata["tracestate"] = tracestate
+      end
+      metadata
     end
 
     # @api internal
@@ -131,6 +164,24 @@ module ActiveJob
       attributes
     end
 
+    # Read the W3C trace context from job message metadata. A missing,
+    # malformed, or incomplete value returns nil, so a row with bad
+    # observability metadata still runs as a new trace instead of failing the
+    # job.
+    def self.trace_context_from_metadata(metadata)
+      return nil if !metadata.is_a?(Hash)
+      traceparent = metadata["traceparent"]
+      return nil if !traceparent.is_a?(String)
+
+      parsed = Snails::Tracer::Propagation.parse_traceparent(traceparent)
+      return nil if parsed.nil?
+      tracestate = metadata["tracestate"]
+      return nil if !tracestate.nil? && !tracestate.is_a?(String)
+
+      parsed["tracestate"] = tracestate
+      parsed
+    end
+
     # Delivery jobs carry the trace or log pipeline itself, so an automatic
     # span around their enqueue or run is skipped.
     def self.delivery_job?(job_name)
@@ -140,5 +191,6 @@ module ActiveJob
     end
 
     private_class_method :publish_attributes, :perform_attributes, :delivery_job?
+    private_class_method :trace_context_from_metadata
   end
 end

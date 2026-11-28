@@ -10,6 +10,7 @@ module Snails
       @end_time: Time?
       @attributes: Hash[String, untyped]
       @events: Array[Hash[String, untyped]]
+      @links: Array[Hash[String, untyped]]
       @status: Symbol
       @status_message: String?
       @finished: bool
@@ -30,6 +31,7 @@ module Snails
       def finished?: () -> bool
       def attributes: () -> Hash[String, untyped]
       def links: () -> Array[Hash[String, untyped]]
+      def add_link: (trace_id: String, span_id: String, ?attributes: Hash[String, untyped]) -> void
       def events: () -> Array[Hash[String, untyped]]
       def set_name: (String name) -> String
       def set_attribute: (String key, untyped value) -> untyped

@@ -16,7 +16,7 @@ module Snails
       # joins it in one place; the harness contract test compares it with
       # the template's `PRAGMA table_info`, and the declared type
       # exceptions below must stay inside it.
-      COLUMNS = %w[id name payload status scheduled_at started_at finished_at attempts last_error created_at updated_at].each { |column| define_method(column) { read_attribute(column) } }
+      COLUMNS = %w[id name payload status scheduled_at started_at finished_at attempts last_error metadata created_at updated_at].each { |column| define_method(column) { read_attribute(column) } }
 
       def self.only_columns = COLUMNS.map { |c| c.to_sym }
 
@@ -25,11 +25,13 @@ module Snails
       # replaces the default wholesale, so the pair is spelled again.
       def self.datetime_columns = %w[scheduled_at started_at finished_at created_at updated_at]
 
-      # `payload` stores JSON as text — the DDL column type is TEXT, and
-      # DDL alone cannot say "JSON" — so the codec pair is a declaration
-      # here: write entries encode at the entry, the default `from_row`
-      # decodes, and callers only ever see the logical value.
-      def self.json_columns = %w[payload]
+      # `payload` and `metadata` store JSON as text — the DDL column type is
+      # TEXT, and DDL alone cannot say "JSON" — so the codec pair is a
+      # declaration here: write entries encode at the entry, the default
+      # `from_row` decodes, and callers only ever see the logical value.
+      # `metadata` is framework-owned message metadata, such as trace
+      # propagation headers.
+      def self.json_columns = %w[payload metadata]
 
       # write one pending row. The payload is the logical value — the write entry
       # encodes the declared JSON column before it reaches the database.
@@ -41,10 +43,13 @@ module Snails
       #   plain enqueue, the run time for a delayed one, the interval's
       #   start for a recurring occurrence
       # @param now [Time] the created/updated timestamp for the row
+      # @param metadata [Hash{String => Object}, nil] framework-owned message
+      #   metadata, such as trace propagation headers
       # @return [void]
-      def self.enqueue!(name, payload, scheduled_at, now)
+      def self.enqueue!(name, payload, scheduled_at, now, metadata: nil)
         create!({ name: name, payload: payload, status: "pending",
-                  scheduled_at: scheduled_at, created_at: now, updated_at: now })
+                  scheduled_at: scheduled_at, metadata: metadata,
+                  created_at: now, updated_at: now })
       end
 
       # atomically claim the oldest pending row whose time has come and return
@@ -61,8 +66,8 @@ module Snails
       #
       # @param now [Time] the claim clock — rows scheduled after it stay
       # @return [Hash{String => Object}, nil] the claimed row's projected
-      #   columns (`id`, `name`, `payload`, `attempts`, `created_at`,
-      #   `scheduled_at`), nil when nothing is due
+      #   columns (`id`, `name`, `payload`, `attempts`, `metadata`,
+      #   `created_at`, `scheduled_at`), nil when nothing is due
       def self.claim_due_row(now)
         rows = Sqlx::Base.write("UPDATE " + table_name +
                                 " SET status = 'running', started_at = ?" +
@@ -71,7 +76,7 @@ module Snails
                                 " WHERE status = 'pending' AND scheduled_at <= ?" +
                                 " ORDER BY id LIMIT 1)" +
                                 " AND status = 'pending'" +
-                                " RETURNING id, name, payload, attempts, created_at, scheduled_at",
+                                " RETURNING id, name, payload, attempts, metadata, created_at, scheduled_at",
                                 [ now, now, now ])
         return nil if rows.length == 0
         rows[0]
