@@ -5,9 +5,6 @@
 # the app never branches on nil.
 module Snails
   class Tracer
-    # The span an app receives when tracing is off or a new trace is not
-    # sampled. Every operation does nothing, so `in_span` can yield a span
-    # unconditionally; the app never branches on nil.
     class NoopSpan
       # @api internal
       # @param name [String] the requested span name
@@ -67,7 +64,7 @@ module Snails
         nil
       end
 
-      # @return [Hash{String => Object}] an empty attribute bag
+      # @return [Hash{String => Object}] no attributes
       def attributes
         {}
       end

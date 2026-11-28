@@ -9,9 +9,9 @@
 # by the adapter never reaches the wire.
 module Sqlx
   module Trace
-    # The SQL words a span name may carry. An unknown first word (a statement
+    # The SQL words a span name may contain. An unknown first word (a statement
     # that is not SQL, or a dialect extension) becomes UNKNOWN, so a value or a
-    # typo never lands in a low-cardinality name.
+    # typo never appears in a low-cardinality name.
     KNOWN_OPERATIONS = "SELECT INSERT UPDATE DELETE CREATE ALTER DROP PRAGMA WITH REPLACE TRUNCATE EXPLAIN VACUUM ATTACH DETACH BEGIN COMMIT ROLLBACK".split(" ")
 
     # Run one statement inside a DB span. Tracing off or a trace that is not
@@ -160,9 +160,9 @@ module Sqlx
       false
     end
 
-    # The identifier after a keyword or operation. A quoted name keeps its
-    # inside text; an unquoted name stops at whitespace, a paren, comma, or
-    # semicolon.
+    # The identifier after a keyword or operation. A quoted name keeps the text
+    # between its quotes; an unquoted name stops at whitespace, a parenthesis,
+    # comma, or semicolon.
     def self.collection_token(text, from)
       i = skip_space(text, from)
       return "" if i >= text.length

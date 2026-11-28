@@ -75,7 +75,7 @@ class JobTraceTest < TestBase
   end
 
   # An enqueue is one producer span with the messaging attributes and the job
-  # key; the job stays queued.
+  # name; the job stays queued.
   def test_enqueue_creates_a_producer_span
     capture = enable_tracing
     ActiveJob.enqueue(JobTraceSinkJob, { "n" => 1 })
@@ -109,8 +109,8 @@ class JobTraceTest < TestBase
     ActiveJob::ProcessQueue::PENDING.clear
   end
 
-  # The log delivery job is not a producer span; its work would feed the
-  # delivery loop its own span belongs to.
+  # The log delivery job gets no producer span; it is framework delivery work,
+  # not app work.
   def test_enqueue_skips_a_delivery_job
     capture = enable_tracing
     ActiveJob.enqueue(Snails::LogDeliveryJob, {})
@@ -120,7 +120,7 @@ class JobTraceTest < TestBase
   end
 
   # A drain creates a consumer span for the body; the producer span and the
-  # consumer span are separate traces in this stage.
+  # consumer span are currently separate traces.
   def test_drain_creates_a_consumer_span
     capture = enable_tracing
     ActiveJob.enqueue(JobTraceSinkJob, { "n" => 3 })

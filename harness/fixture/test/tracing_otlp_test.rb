@@ -2,8 +2,8 @@ require_relative "test_helper"
 require_relative "harness_runner"
 
 # The OTLP traces encoder and the shared HTTP transport paths. The golden file
-# is the wire reference for resource/scope/span fields, enum integers, hex ids,
-# and nanosecond timestamps.
+# is the reference for the OTLP JSON: resource and scope fields, span fields,
+# enum integers, hex ids, and nanosecond timestamps.
 class TracingOtlpTest < TestBase
   GOLDEN = "tracing/otlp_traces_golden.json"
   TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
@@ -89,8 +89,8 @@ class TracingOtlpTest < TestBase
     assert_equal expected, encoded
   end
 
-  # The traces transport validates endpoint/token at boot and appends the
-  # signal path itself.
+  # The traces transport validates endpoint and token at boot and appends the
+  # traces path itself.
   def test_tracer_transport_validates_and_uses_the_traces_path
     message = assert_argument_error(-> {
       Snails::Tracer::OTLPTransport.new(endpoint: "", token: "token")

@@ -11,8 +11,7 @@ module Snails
   class Tracer
     # @api internal
     class Sampler
-      # The trace id's first 32 bits span this range; the threshold is the rate
-      # scaled to the same integer range.
+      # The number of values in the 32-bit range the sampler compares against.
       SCALE = 4294967296
 
       # @param sample_rate [Float] the share of new traces to record, 0.0..1.0
@@ -36,8 +35,8 @@ module Snails
         @sample_rate
       end
 
-      # whether to record this new span. A nil parent means a new trace and
-      # draws the ratio from `trace_id`; true and false carry the parent's
+      # whether to record this new span. A nil parent means a new trace, and
+      # the ratio is computed from `trace_id`; true and false use the parent's
       # decision. A local rate of 0.0 rejects the span even when the parent was
       # sampled.
       #
@@ -47,10 +46,10 @@ module Snails
       # @return [Boolean] true when the span is recorded
       def sample?(trace_id, parent_sampled)
         if !trace_id.is_a?(String) || !Tracer::TRACE_ID_PATTERN.match?(trace_id)
-          raise ArgumentError, "Sampler trace_id expects 32 lowercase hex characters"
+          raise ArgumentError, "Sampler trace id expects 32 lowercase hex characters"
         end
         if trace_id == Tracer::ZERO_TRACE_ID
-          raise ArgumentError, "Sampler trace_id must not be all zero"
+          raise ArgumentError, "Sampler trace id must not be all zero"
         end
         if parent_sampled != true && parent_sampled != false && !parent_sampled.nil?
           raise ArgumentError, "Sampler parent_sampled expects true, false, or nil"

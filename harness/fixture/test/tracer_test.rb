@@ -2,15 +2,15 @@ require_relative "test_helper"
 require_relative "harness_runner"
 
 # Snails::Tracer (core) — the span API, the current-trace stack, and the
-# sampling decision. Delivery and OTLP encoding are later stages; the stub
-# transport here only turns collection on so the span model can be read.
+# sampling decision. The stub transport here only turns collection on so the
+# span model can be read.
 class TracerTest < TestBase
   ZERO_TRACE_ID = "00000000000000000000000000000000"
   ZERO_SPAN_ID = "0000000000000000"
   TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
   SPAN_ID = "b7ad6b7169203331"
 
-  # A transport contract stub: the tracer only checks that it answers
+  # A transport contract stub: the tracer only checks that it responds to
   # `deliver` before collection turns on.
   class CaptureTransport
     def initialize
@@ -70,7 +70,7 @@ class TracerTest < TestBase
     assert_equal tracer, Snails.tracer
   end
 
-  # Without a transport, start_span answers nil and no trace value exists.
+  # Without a transport, start_span returns nil and no trace value exists.
   def test_without_a_transport_creates_no_span
     tracer = Snails::Tracer.new
 
@@ -97,11 +97,12 @@ class TracerTest < TestBase
     assert_equal nil, tracer.current_span
   end
 
-  # A transport must answer deliver; nil turns tracing off for later spans.
+  # A transport must respond to `deliver`; nil turns tracing off for later
+  # spans.
   def test_transport_setter_rejects_an_invalid_value
     tracer = Snails::Tracer.new
     message = assert_argument_error(-> { tracer.transport = Object.new })
-    assert_equal true, message.include?("answering deliver")
+    assert_equal true, message.include?("responds to deliver")
 
     capture = CaptureTransport.new
     tracer.transport = capture
@@ -164,9 +165,9 @@ class TracerTest < TestBase
     assert_equal 7, result
   end
 
-  # A sampled-out root keeps its decision: a nested span does not start a
-  # fresh trace even when the rate changes mid-block.
-  def test_sampled_out_root_keeps_its_decision
+  # An unsampled root keeps its decision: a nested span does not start a fresh
+  # trace even when the rate changes mid-block.
+  def test_unsampled_root_keeps_its_decision
     tracer = new_tracer
     tracer.sample_rate = 0.0
     tracer.in_span("outer") do |outer|
@@ -380,8 +381,8 @@ class TracerTest < TestBase
     assert_equal true, message.include?("name")
   end
 
-  # Attributes accept only the scalar types OTLP JSON carries in this stage;
-  # an unsupported key or value raises instead of being dropped.
+  # Attributes accept only the scalar types OTLP JSON supports; an unsupported
+  # key or value raises instead of being dropped.
   def test_span_rejects_invalid_attributes
     tracer = new_tracer
     message = assert_argument_error(-> {
@@ -468,7 +469,7 @@ FixtureRunner.run(TracerTest, [
   "test_in_span_returns_the_block_value",
   "test_in_span_records_an_exception_and_reraises",
   "test_zero_sample_rate_starts_no_trace",
-  "test_sampled_out_root_keeps_its_decision",
+  "test_unsampled_root_keeps_its_decision",
   "test_root_and_child_spans_share_the_trace",
   "test_traceparent_reflects_the_current_span",
   "test_parent_sampled_flag_is_followed",

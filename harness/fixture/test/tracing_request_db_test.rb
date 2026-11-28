@@ -2,9 +2,9 @@ require_relative "test_helper"
 require_relative "harness_runner"
 require_relative "test_database"
 
-# The request and DB auto spans: the request span parents the DB spans, route
-# names stay low-cardinality, status follows HTTP/exception, and DB summaries
-# never carry a bound value.
+# The request and DB automatic spans: the request span parents the DB spans,
+# route names stay low-cardinality, status follows HTTP or an exception, and DB
+# summaries never contain a bound value.
 TestDatabase.configure!("tracing_request_db")
 
 class TracingRequestDbTest < TestBase

@@ -197,7 +197,7 @@ module ActiveJob
           begin
             handler = Object.const_get(name)
           rescue NameError => failure
-            Trace.record_error(span, failure)
+            Trace.record_failure(span, failure)
             record_delivery_failure(job.id, name, job.attempts,
                                     handler_not_found_error(name), started, failure)
           end
@@ -238,7 +238,7 @@ module ActiveJob
         Snails::Logger::Context.begin_job(name, row["id"], row["attempts"])
         begin
           Trace.perform(name, row["id"], row["attempts"], nil) do |span|
-            Trace.record_error(span, failure)
+            Trace.record_failure(span, failure)
             record_delivery_failure(row["id"], name, row["attempts"],
                                     payload_unreadable_error(failure), Time.now, failure)
             nil

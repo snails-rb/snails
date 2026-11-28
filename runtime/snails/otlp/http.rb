@@ -90,9 +90,9 @@ module Snails
       # 5xx or a network error is retried once.
       #
       # @param body [Hash] the OTLP JSON structure
-      # @return [Boolean] true when the endpoint answered 2xx
-      # @raise [DeliveryError] the endpoint refused the batch, or the retry
-      #   budget was spent
+      # @return [Boolean] true when the receiver returns a 2xx response
+      # @raise [DeliveryError] the receiver rejected the batch, or the retry
+      #   budget ran out
       def send_encoded(body)
         attempt = 0
         while attempt < MAX_ATTEMPTS
@@ -101,10 +101,10 @@ module Snails
             code = response.code.to_i
             return true if code >= 200 && code < 300
             if code >= 400 && code < 500
-              raise DeliveryError.new("OTLP endpoint returned " + code.to_s, code)
+              raise DeliveryError.new("OTLP receiver returned " + code.to_s, code)
             end
             if attempt + 1 >= MAX_ATTEMPTS
-              raise DeliveryError.new("OTLP endpoint returned " + code.to_s, code)
+              raise DeliveryError.new("OTLP receiver returned " + code.to_s, code)
             end
           rescue DeliveryError
             raise
@@ -113,12 +113,12 @@ module Snails
           end
           attempt = attempt + 1
         end
-        raise DeliveryError.new("OTLP endpoint did not accept the batch")
+        raise DeliveryError.new("OTLP receiver did not accept the batch")
       end
 
       private
 
-      # The signal URL for a base endpoint. A trailing slash is absorbed, so a
+      # The signal URL for a base endpoint. A trailing slash is ignored, so a
       # base with or without one addresses the same signal URL; a base path
       # prefix is preserved.
       def signal_url(base, path)
@@ -130,10 +130,10 @@ module Snails
       end
 
       # One HTTP request. A single process keeps one `Net::HTTP` session open:
-      # batches arrive about once a second, so a new TCP/TLS handshake per
-      # batch is waste. `Net::HTTP` reuses the connection while both sides
-      # keep it alive and reconnects when the server closed it; a failed
-      # request drops the session here so the retry opens a fresh one.
+      # batches arrive about once a second, so opening a new TCP/TLS connection
+      # every time would waste time. `Net::HTTP` reuses the connection while
+      # both sides keep it alive and reconnects when the server closes it; a
+      # failed request drops the session here so the retry opens a fresh one.
       def post(body)
         request = Net::HTTP::Post.new(@uri)
         request["Authorization"] = "Bearer " + @token

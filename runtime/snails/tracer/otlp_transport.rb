@@ -1,25 +1,25 @@
 # frozen_string_literal: true
 
-# The traces OTLP transport: encode spans and hand the JSON to the shared
-# HTTP helper. The span batch/job stage owns `deliver`; this stage owns the
-# endpoint, the `v1/traces` path, and the encoder handoff.
+# The OTLP traces transport: encode spans and hand the JSON to the shared
+# HTTP helper. The delivery layer owns batching and the delivery job; this
+# transport owns the endpoint, the `v1/traces` path, and the encoder call.
 #
-# endpoint and token stay out of the batch payload; the HTTP helper owns the
-# session, retry, and auth contract.
+# The endpoint and token stay out of the batch payload; the HTTP helper owns
+# the session, retry, and auth contract.
 module Snails
   class Tracer
     class OTLPTransport
       # The failure `send_encoded` raises for a non-2xx response. The shared
       # HTTP helper raises `Snails::OTLP::DeliveryError`; the transport keeps
-      # its own class so a tracer error and a logs error stay distinguishable.
+      # its own class so trace and log delivery errors stay distinguishable.
       class DeliveryError < Snails::OTLP::DeliveryError
       end
 
       # configure the destination. The endpoint is the receiver's base URL
       # (scheme, host, and optional path prefix); the shared helper appends the
-      # OTLP traces path. A trailing slash on the base is absorbed. The token is
-      # sent as `Authorization: Bearer`. Both are validated here so a typo fails
-      # at boot rather than on the first batch.
+      # OTLP traces path. A trailing slash on the base URL is ignored. The token
+      # is sent as `Authorization: Bearer`. Both are validated here so a typo
+      # fails at boot rather than on the first batch.
       #
       # @param endpoint [String] the base `http` or `https` URL
       # @param token [String] the ingest token
@@ -87,9 +87,9 @@ module Snails
       # tracer class.
       #
       # @param body [Hash] the OTLP traces JSON structure
-      # @return [Boolean] true when the endpoint answered 2xx
-      # @raise [DeliveryError] the endpoint refused the batch, or the retry
-      #   budget was spent
+      # @return [Boolean] true when the receiver returns a 2xx response
+      # @raise [DeliveryError] the receiver rejected the batch, or the retry
+      #   budget ran out
       def send_encoded(body)
         begin
           @http.send_encoded(body)

@@ -12,8 +12,8 @@
 require "securerandom"
 
 module Snails
-  # the process-wide tracer. Memoized so the transport and sample rate set in
-  # config/environment.rb land on the same object every span reads.
+  # the process-wide tracer. It is memoized so every span reads the transport
+  # and sample rate configured in config/environment.rb.
   #
   # @return [Tracer] the shared tracer
   def self.tracer
@@ -33,8 +33,8 @@ module Snails
     TRACE_SCHEMA_VERSION = 1
 
     # The W3C id rules: lowercase hex, fixed width, never all zero. A generated
-    # id is regenerated until it differs; a caller-supplied id is rejected at
-    # the span and at the inbound context.
+    # id that comes out all zero is regenerated; a caller-supplied id is
+    # rejected at the span and at the inbound context.
     TRACE_ID_PATTERN = /\A[0-9a-f]{32}\z/
     SPAN_ID_PATTERN = /\A[0-9a-f]{16}\z/
     ZERO_TRACE_ID = "00000000000000000000000000000000"
@@ -62,9 +62,9 @@ module Snails
     # replace the span destination. The contract is `deliver(spans)` with an
     # Array of `Span`; nil turns tracing off for spans started later. The
     # value is checked here so a typo fails where it is written, not in the
-    # delivery stage.
+    # delivery path.
     #
-    # @param value [untyped] an object answering `deliver`, or nil
+    # @param value [untyped] an object that responds to `deliver`, or nil
     # @raise [ArgumentError] value is neither nil nor transport-like
     # @return [untyped] the assigned transport
     def transport=(value)
@@ -95,7 +95,7 @@ module Snails
     end
 
     # whether a transport is set. Framework instrumentation reads this before
-    # building span-shaped work; `start_span` answers nil either way.
+    # starting span work; `start_span` returns nil either way.
     #
     # @return [Boolean] true when tracing is on
     def enabled?
@@ -185,7 +185,7 @@ module Snails
     # becomes a child of the current span when one is active; otherwise it
     # continues an inbound trace set by `Context.begin_trace`, or starts a new
     # trace sampled at `sample_rate`. Tracing off, or a trace that is not
-    # sampled, answers nil and creates no span.
+    # sampled, returns nil and creates no span.
     #
     # @param name [String] the low-cardinality span name
     # @param attributes [Hash{String => Object}] initial span attributes
@@ -285,8 +285,8 @@ module Snails
       @sampler
     end
 
-    # Buffer one finished span for the next flush. A span finished while no
-    # transport is set is dropped; the transport is the delivery switch.
+    # Buffer one finished span for the next flush. The transport controls
+    # delivery, so a span that finishes while none is set is dropped.
     #
     # @api internal
     # @param span [Span] the finished span
@@ -339,8 +339,9 @@ module Snails
     end
 
     # One local line for a delivery outcome, and nothing for nil. The line is
-    # written here rather than inside Delivery because it must never go back
-    # through the transport — a failing sink would feed itself.
+    # written here rather than inside Delivery because it must not go back
+    # through the transport; a failing transport would otherwise log through
+    # itself.
     def report_outcome(outcome)
       Snails.logger.report_local(outcome.severity, "[tracer] " + outcome.message) unless outcome.nil?
     end

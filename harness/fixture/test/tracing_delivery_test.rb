@@ -1,7 +1,7 @@
 require_relative "test_helper"
 require_relative "harness_runner"
 
-# The trace delivery layer: the buffer/handoff, the delivery job, and the
+# The trace delivery layer: the buffer and handoff, the delivery job, and the
 # transport's executor guard.
 class DeliveryCapture
   def initialize

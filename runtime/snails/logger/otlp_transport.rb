@@ -24,7 +24,7 @@ module Snails
 
       # configure the destination. The endpoint is the receiver's base URL
       # (scheme, host, and optional path prefix); the shared helper appends the
-      # OTLP logs path. A trailing slash on the base is absorbed. The token is
+      # OTLP logs path. A trailing slash on the base URL is ignored. The token is
       # sent as `Authorization: Bearer`. Both are validated here so a typo fails
       # at boot rather than on the first batch.
       #
@@ -80,12 +80,12 @@ module Snails
 
       # post one encoded OTLP batch. The shared helper owns the 4xx/5xx and
       # network retry contract; the transport maps its error class back to the
-      # long-standing logs class.
+      # logs class.
       #
       # @param body [Hash] the OTLP logs JSON structure
-      # @return [Boolean] true when the endpoint answered 2xx
-      # @raise [DeliveryError] the endpoint refused the batch, or the retry
-      #   budget was spent
+      # @return [Boolean] true when the receiver returns a 2xx response
+      # @raise [DeliveryError] the receiver rejected the batch, or the retry
+      #   budget ran out
       def send_encoded(body)
         begin
           @http.send_encoded(body)
@@ -172,8 +172,8 @@ module Snails
         out
       end
 
-      # OTLP AnyValue: strings, ints, doubles, and booleans. nil is omitted so
-      # the receiver never has to interpret a null attribute.
+      # OTLP AnyValue: strings, integers, doubles, and booleans. nil is omitted
+      # so the receiver never has to interpret a null attribute.
       def any_value(value)
         if value.is_a?(String)
           { "stringValue" => value }
@@ -186,8 +186,8 @@ module Snails
         end
       end
 
-      # The OTLP backend stores microseconds; the last three digits are the
-      # precision the record's Time carries.
+      # The OTLP backend stores nanoseconds. Time carries microseconds, so the
+      # last three digits are zero.
       def time_unix_nano(time)
         (time.to_i * 1000000000 + time.usec * 1000).to_s
       end
