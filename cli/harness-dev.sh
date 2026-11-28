@@ -86,6 +86,8 @@ export_native_library_paths
 source "$ENGINE_DIR/vendor-dir.sh"
 # shellcheck source=generators.sh
 source "$ENGINE_DIR/generators.sh"
+# shellcheck source=server-build.sh
+source "$ENGINE_DIR/server-build.sh"
 # The pins file (location + format) is the shared resolution, not a copy.
 # shellcheck source=pins.sh
 source "$ENGINE_DIR/pins.sh"
@@ -325,15 +327,18 @@ check_pending_migrations
 #    (cli/generators.sh), so the compile sees the tree as it stands — and
 #    only when building: --skip-build serves the existing artifact and
 #    regenerates nothing.
-if ((SKIP_BUILD == 0)); then
-  run_generators "$CLI" "$SPIN_ROOT" >&2
-  ( cd "$SPIN_ROOT" && spin build ) >&2
-fi
-
 BINS=("$SPIN_ROOT"/bin/*.rb)
 [[ ${#BINS[@]} -eq 1 ]] || { echo "[snails] expected exactly one bin/*.rb target: ${BINS[*]:-none}" >&2; exit 1; }
 NAME="$(basename "${BINS[0]}" .rb)"
 BIN="$SPIN_ROOT/build/bin/$NAME"
+if ((SKIP_BUILD == 0)); then
+  run_generators "$CLI" "$SPIN_ROOT" >&2
+  if server_build_is_current "$SPIN_ROOT" "$NAME" "$BIN"; then
+    ((VERBOSE)) && echo "[snails] server build is current — test sources changed" >&2
+  else
+    ( cd "$SPIN_ROOT" && spin build ) >&2
+  fi
+fi
 [[ -x $BIN ]] || { echo "[snails] binary not found: $BIN (drop --skip-build or run spin build)" >&2; exit 1; }
 
 # 5. Serve in the foreground. The port must be free first: a foreign

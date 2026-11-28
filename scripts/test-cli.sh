@@ -16,6 +16,8 @@ source "$ROOT/cli/vendor-dir.sh"
 source "$ROOT/cli/core-check.sh"
 # shellcheck source=../cli/toolchain.sh
 source "$ROOT/cli/toolchain.sh"
+# shellcheck source=../cli/server-build.sh
+source "$ROOT/cli/server-build.sh"
 CLI="$ROOT/bin/snails"
 BOOT="$ROOT/runtime/boot.rb"
 BOOT_ALL="$ROOT/runtime/boot/all.rb"
@@ -117,6 +119,78 @@ compare_core() {
   rm -rf "$left" "$right"
   return $rc
 }
+
+# server_build_is_current — a test-only edit keeps the existing server
+# binary, while a server source or build prerequisite forces a rebuild.
+SB="$WORK/server-build"
+SB_BIN="$WORK/server-build-bin"
+SB_DEP="$WORK/server-build-dep"
+server_build_reset() {
+  rm -rf "$SB" "$SB_BIN"
+  mkdir -p "$SB/bin" "$SB/app" "$SB/harness/test" "$SB/build/bin" "$SB_BIN"
+  printf '[package]\nname="sb"\n' > "$SB/spin.toml"
+  printf 'puts 1\n' > "$SB/bin/sb.rb"
+  printf 'puts 1\n' > "$SB/app/model.rb"
+  printf 'puts 1\n' > "$SB/harness/test/sb_test.rb"
+  printf 'release' > "$SB/build/bin/.sb.mode"
+  printf 'puts 1\n' > "$SB_DEP"
+  touch -t 202601010000 "$SB/bin/sb.rb" "$SB/app/model.rb" "$SB/harness/test/sb_test.rb" "$SB/spin.toml" "$SB_DEP"
+  touch -t 202601020000 "$SB/build/bin/sb" "$SB/build/bin/.sb.mode"
+  chmod +x "$SB/build/bin/sb"
+  cat > "$SB_BIN/spin" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == "flags" && ${2:-} == "--deps" ]]; then
+  [[ ${SB_DEPS_FAIL:-0} == 1 ]] && exit 1
+  printf '%s\n' "$SB_DEP"
+  exit 0
+fi
+exit 1
+SH
+  chmod +x "$SB_BIN/spin"
+}
+server_build_check() {
+  ( export SB_DEP; PATH="$SB_BIN:$PATH"; server_build_is_current "$SB" sb "$SB/build/bin/sb" )
+}
+
+server_build_reset
+server_build_check
+chk "server build is current when no input changed" $? 0
+touch -t 202601030000 "$SB/harness/test/sb_test.rb"
+server_build_check
+chk "server build is current when only harness sources changed" $? 0
+touch -t 202601030000 "$SB/app/model.rb"
+server_build_check
+chk "a server source change forces a build" $? 1
+server_build_reset
+touch -t 202601030000 "$SB/spin.toml"
+server_build_check
+chk "a spin.toml change forces a build" $? 1
+server_build_reset
+printf '\n[dependencies]\n' >> "$SB/spin.toml"
+server_build_check
+chk "a dependency manifest forces a build" $? 1
+server_build_reset
+printf '\n[native]\n' >> "$SB/spin.toml"
+server_build_check
+chk "a native manifest forces a build" $? 1
+server_build_reset
+rm -f "$SB/build/bin/.sb.mode"
+server_build_check
+chk "a missing mode stamp forces a build" $? 1
+server_build_reset
+rm -f "$SB/build/bin/sb"
+server_build_check
+chk "a missing binary forces a build" $? 1
+server_build_reset
+touch -t 202601030000 "$SB_DEP"
+server_build_check
+chk "a newer compiler/runtime input forces a build" $? 1
+server_build_reset
+SB_DEPS_FAIL=1 server_build_check
+chk "an unavailable prerequisite list forces a build" $? 1
+server_build_reset
+SPIN_DEBUG=1 server_build_check
+chk "SPIN_DEBUG forces a build" $? 1
 
 mk_contract_app() {
   mkdir -p "$1/config" "$1/app" "$1/gen" "$1/$SNAILS_VENDOR_DIR" "$1/$SNAILS_VENDOR_DIR/snails" "$1/$SNAILS_VENDOR_DIR/boot"
