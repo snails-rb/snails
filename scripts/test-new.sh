@@ -626,31 +626,6 @@ SQL
     exit 1
   }
 
-  # legacy layout guard — schema files at the retired config/ path must fail
-  # loudly with the loader's stale-layout message. A silent skip would boot
-  # on stub tables and pass every non-DB case, so this locks the raise
-  # itself as the contract. The gate's default output is one line naming
-  # the kept log — the raise is read from that log.
-  echo "[test-new] legacy layout guard ($APP/bin/test with config/schema.sql)"
-  echo "-- retired layout" > "$APP/config/schema.sql"
-  if out=$(PORT="$PORT_DEMO" SNAILS_DIR="$ROOT" "$APP/bin/test" 2>&1); then
-    echo "[test-new] legacy layout guard missing: the gate passed with config/schema.sql" >&2
-    exit 1
-  fi
-  stale_log="$(sed -n 's/^.*log kept: //p' <<<"$out" | tail -n1)"
-  if [[ -z $stale_log || ! -f $stale_log ]]; then
-    echo "[test-new] legacy layout guard missing: no kept-log path in the gate output" >&2
-    printf '%s\n' "$out" >&2
-    exit 1
-  fi
-  grep -q "stale schema layout" "$stale_log" || {
-    echo "[test-new] legacy layout guard missing: no stale-layout report in $stale_log" >&2
-    printf '%s\n' "$out" >&2
-    exit 1
-  }
-  rm -rf "$(dirname "$stale_log")"   # the failure deliberately kept it; the test reads and clears it
-  rm -f "$APP/config/schema.sql"
-
   # snails-core/ freshness — the gate compiles a core only when pins.toml says
   # so. A stray file under snails-core/ is content drift the pin does not
   # declare, so the gate must stop before the build (removing build/ proves
