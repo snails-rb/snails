@@ -102,21 +102,14 @@ module Tep
     # ignored, so `start` opens a new trace; `tracestate` is preserved as
     # opaque input.
     def self.adopt(req)
-      header = req.req_headers["traceparent"].to_s
-      return if header.empty?
-
-      parts = header.split("-")
-      return unless parts.length == 4
-      return unless parts[0] == "00"
-
-      flags = parts[3]
-      return unless flags.length == 2 && hex_text?(flags)
+      parsed = Snails::Tracer::Propagation.parse_traceparent(req.req_headers["traceparent"])
+      return if parsed.nil?
 
       begin
         Snails::Tracer::Context.begin_trace(
-          parts[1],
-          parts[2],
-          sampled_flag?(flags),
+          parsed["trace_id"],
+          parsed["parent_span_id"],
+          parsed["sampled"],
           req.req_headers["tracestate"]
         )
       rescue ArgumentError
@@ -124,27 +117,6 @@ module Tep
       end
     end
 
-    # Whether `value` is lowercase or uppercase hex text. The id validators
-    # enforce lowercase for the ids; this only keeps a malformed flag byte from
-    # reaching the sampled-bit check.
-    def self.hex_text?(value)
-      i = 0
-      while i < value.length
-        byte = value.getbyte(i)
-        if (byte >= 48 && byte <= 57) || (byte >= 97 && byte <= 102) || (byte >= 65 && byte <= 70)
-          i += 1
-        else
-          return false
-        end
-      end
-      true
-    end
-
-    # The least significant bit of the W3C flags byte: an odd last hex digit.
-    def self.sampled_flag?(flags)
-      "13579bdf".include?(flags[1, 1].to_s.downcase)
-    end
-
-    private_class_method :adopt, :hex_text?, :sampled_flag?
+    private_class_method :adopt
   end
 end

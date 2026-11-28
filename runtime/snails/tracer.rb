@@ -270,8 +270,11 @@ module Snails
       span = current_span
       return nil if span.nil?
 
-      flags = span.recording? ? "01" : "00"
-      "00-" + span.trace_id + "-" + span.span_id + "-" + flags
+      Propagation.format_traceparent(
+        trace_id: span.trace_id,
+        span_id: span.span_id,
+        sampled: span.recording?
+      )
     end
 
     # The sampler for the current rate. A rate set in config/environment.rb

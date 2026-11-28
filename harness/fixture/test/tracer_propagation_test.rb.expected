@@ -1,0 +1,5 @@
+ok test_parse_returns_the_trace_ids_and_sampled_flag
+ok test_parse_returns_nil_for_absent_or_malformed_headers
+ok test_format_writes_a_traceparent_that_parses_back
+ok test_format_rejects_invalid_ids
+TracerPropagationTest: 4 tests passed

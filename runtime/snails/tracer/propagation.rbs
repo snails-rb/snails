@@ -1,0 +1,11 @@
+module Snails
+  class Tracer
+    module Propagation
+      def self.parse_traceparent: (String? header) -> Hash[String, untyped]?
+      def self.format_traceparent: (trace_id: String, span_id: String, sampled: bool) -> String
+
+      private def self.validate_trace_id: (untyped value) -> void
+      private def self.validate_span_id: (untyped value) -> void
+    end
+  end
+end
