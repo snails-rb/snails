@@ -139,51 +139,23 @@ pick_port() {
   return 1
 }
 
-# Apply the app's schema before boot. The convention is core-owned: the
-# vendored loader (snails-core/snails/schema_loader.rb) is compiled from the
-# spin root so it shares the app manifest, and it applies db/schema.sql
-# relative to the spin root. With no schema file, nothing is loaded. The
-# retired config/ layout counts as "files present" too, so the loader's
-# stale-layout raise reaches the console instead of being skipped. Any loader
-# failure keeps its log and names the path; swallowing it here would turn a
-# clear contract failure into a bare non-zero exit.
-#
-# The compiled loader is cached under harness/build/ (gitignored state,
-# next to the bundle runner's output): it is infrastructure, not app
-# code, so recompiling it on every run was ~9s of pure overhead. The
-# cache is rejected when any compile input is newer — the sources of the
-# loader's boot chain (snails-core/·config/·app/·gen/), spin.toml, the
-# compiler, or this engine file itself. harness/·tmp/·storage/ are not
-# compile inputs and stay out of the scan.
+# Apply db/schema.sql before boot through the adapter's official client.
+# The server never runs DDL, so a fresh test database needs its tables first.
+# A tree without db/schema.sql loads nothing.
 load_schema() {
-  [[ -f "$SPIN_ROOT/db/schema.sql" ||
-     -f "$SPIN_ROOT/config/schema.sql" || -d "$SPIN_ROOT/config/views" ]] || return 0
-  local loader="$SPIN_ROOT/$SNAILS_VENDOR_DIR/snails/schema_loader.rb"
-  [[ -f $loader ]] || {
-    echo "[snails] schema files present but $loader is missing — bump SNALS_REV to a core with the schema loader" >&2
-    exit 1
-  }
-  local cached="$HARNESS_DIR/build/schema_loader"
-  if [[ ! -x $cached ]] ||
-    [[ -n "$(find "$SPIN_ROOT" -mindepth 1 \
-      \( -name build -o -name vendor -o -name harness -o -name tmp -o -name storage -o -name '.*' \) \
-      -prune -o -type f \
-      \( -name '*.rb' -o -name '*.rbs' -o -name '*.c' -o -name '*.h' -o -name spin.toml \) \
-      -newer "$cached" -print -quit)" ]] ||
-    [[ "$(command -v spinel)" -nt "$cached" ]] ||
-    [[ "${BASH_SOURCE[0]}" -nt "$cached" ]]; then
-    read -r -a flags <<<"$(cd "$SPIN_ROOT" && spin flags | head -1)"
-    mkdir -p "$HARNESS_DIR/build"
-    local built="$cached.tmp.$$"
-    rm -f "$built"
-    if ! ( cd "$SPIN_ROOT" && spinel "$loader" "${flags[@]}" -O 1 -o "$built" ) >>"$LOG" 2>&1; then
-      rm -f "$built"
-      fail_with_log "[snails] schema loader failed to compile" "$LOG"
+  [[ -f "$SPIN_ROOT/db/schema.sql" ]] || return 0
+  if [[ $DB_ADAPTER == sqlite ]]; then
+    command -v sqlite3 >/dev/null || {
+      echo "[snails] sqlite3 not found — install it (the schema load uses the official client)" >&2
+      exit 1
+    }
+    if ! ( cd "$SPIN_ROOT" && sqlite3 -bail "$DATABASE_PATH" < db/schema.sql ) >>"$LOG" 2>&1; then
+      fail_with_log "[snails] schema load failed" "$LOG"
     fi
-    mv "$built" "$cached"
-  fi
-  if ! ( cd "$SPIN_ROOT" && "$cached" ) >>"$LOG" 2>&1; then
-    fail_with_log "[snails] schema loader failed" "$LOG"
+  else
+    if ! ( cd "$SPIN_ROOT" && psql "$PG_URL" -v ON_ERROR_STOP=1 -X -q -f db/schema.sql ) >>"$LOG" 2>&1; then
+      fail_with_log "[snails] schema load failed" "$LOG"
+    fi
   fi
 }
 

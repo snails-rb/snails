@@ -21,8 +21,7 @@
 #          generated, and built into records). The same app carries the runner/dev
 #          contracts — pin gate, port guard, test.env port guard, case
 #          selection, sqlite dev DB, pending migrations, --fresh, stale
-#          core — and the legacy-layout guard. The destructive steps
-#          run last.
+#          core. The destructive steps run last.
 #   pg   — the --scaffold template on the pg adapter: the adapter's ONE
 #          canary (pg boot, BIGSERIAL DDL, CRUD, dev contract).
 #
@@ -244,8 +243,8 @@ canary_demo() {
   # to live in the bare canary (pin gate, port guard, case selection, sqlite
   # dev DB, pending migrations, --fresh, stale core) and a model declared
   # under a namespace, so the scan spec, the column generator, and the
-  # compiled attach are all exercised. The legacy-layout and stale-core
-  # proofs are destructive, so they run last.
+  # compiled attach are all exercised. The stale-core proof is destructive,
+  # so it runs last.
   local APP="$WORK/demo"
   echo "[test-new] generating $APP (--scaffold, default adapter)"
   "$ROOT/bin/snails" new "$APP" --scaffold >/dev/null
@@ -625,31 +624,6 @@ SQL
     printf '%s\n' "$out" >&2
     exit 1
   }
-
-  # legacy layout guard — schema files at the retired config/ path must fail
-  # loudly with the loader's stale-layout message. A silent skip would boot
-  # on stub tables and pass every non-DB case, so this locks the raise
-  # itself as the contract. The gate's default output is one line naming
-  # the kept log — the raise is read from that log.
-  echo "[test-new] legacy layout guard ($APP/bin/test with config/schema.sql)"
-  echo "-- retired layout" > "$APP/config/schema.sql"
-  if out=$(PORT="$PORT_DEMO" SNAILS_DIR="$ROOT" "$APP/bin/test" 2>&1); then
-    echo "[test-new] legacy layout guard missing: the gate passed with config/schema.sql" >&2
-    exit 1
-  fi
-  stale_log="$(sed -n 's/^.*log kept: //p' <<<"$out" | tail -n1)"
-  if [[ -z $stale_log || ! -f $stale_log ]]; then
-    echo "[test-new] legacy layout guard missing: no kept-log path in the gate output" >&2
-    printf '%s\n' "$out" >&2
-    exit 1
-  fi
-  grep -q "stale schema layout" "$stale_log" || {
-    echo "[test-new] legacy layout guard missing: no stale-layout report in $stale_log" >&2
-    printf '%s\n' "$out" >&2
-    exit 1
-  }
-  rm -rf "$(dirname "$stale_log")"   # the failure deliberately kept it; the test reads and clears it
-  rm -f "$APP/config/schema.sql"
 
   # snails-core/ freshness — the gate compiles a core only when pins.toml says
   # so. A stray file under snails-core/ is content drift the pin does not
