@@ -9,6 +9,12 @@
 # dispatches by ENV index — the per-file snapshot contract and process
 # isolation stay intact.
 #
+# The bundle is a verification target, not a release artifact: it compiles
+# with spinel's unit cache (`--incremental`) so a test-only edit reuses the
+# cached objects of the unchanged app graph. The frontend still runs in full;
+# this trims the C compile, not the analysis. Production binaries stay
+# release builds.
+#
 # The gate lives in each case file (`Snails::Harness.file_selected?`). For a
 # single file, `cd <spin_root> && spin test harness/test/<file>` still
 # works — the harness has no manifest of its own, so it builds from the
@@ -254,7 +260,7 @@ fi
 if (( cached == 0 )); then
   mkdir -p "$BUILD_TEST"
   printf '[snails] compiling bundle (whole graph once): %s files\n' "${#tests[@]}" >&2
-  ( cd "$SPIN_ROOT" && "$SPINEL" "$ENTRY" ${flags[@]+"${flags[@]}"} -O 1 -o "$BUNDLE" ) ||
+  ( cd "$SPIN_ROOT" && "$SPINEL" "$ENTRY" ${flags[@]+"${flags[@]}"} -O 1 --incremental -o "$BUNDLE" ) ||
     die "bundle compilation failed"
 fi
 
