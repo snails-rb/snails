@@ -257,6 +257,17 @@ if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
   if [[ ! -d "$APP_ROOT/test" ]]; then
     cp -R "$SNAILS_ROOT/scaffold/test" "$APP_ROOT/test"
     created_from_scaffold "$APP_ROOT/test"
+  else
+    # A migrated app already has test/, so the directory seed does not run.
+    # Seed the support files the contract requires, create-once; an existing
+    # helper or env stays app-owned.
+    mkdir -p "$APP_ROOT/test/support"
+    for rel in test/support/test_helper.rb test/support/test.env; do
+      if [[ ! -f "$APP_ROOT/$rel" ]]; then
+        cp "$SNAILS_ROOT/scaffold/$rel" "$APP_ROOT/$rel"
+        created_from_scaffold "$APP_ROOT/$rel"
+      fi
+    done
   fi
   # The contract check's success line is its own result (verify-scaffold is
   # also a standalone command). Inside a sync it is one step, and the CLI's

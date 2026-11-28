@@ -639,6 +639,10 @@ grep -q '^# SNAILS_ENV=' newapp/.env.sample && grep -q '^# SECRET_KEY_BASE=' new
 chk "the environment sample documents the framework variables" $? 0
 grep -q '^/.env$' newapp/.gitignore
 chk "new ignores the local .env file" $? 0
+grep -q '^/config/dev.env$' newapp/.gitignore
+chk "new ignores the local dev env" $? 0
+grep -q '^config/dev.env$' newapp/.dockerignore
+chk "the image context excludes the local dev env" $? 0
 grep -Fq "require_relative \"$SNAILS_VENDOR_DIR/boot\"" newapp/main.rb
 chk "the entry requires the vendored core boot" $? 0
 grep -q 'Snails::Main.start' newapp/main.rb
@@ -1744,6 +1748,17 @@ bash "$CLI" harness test ghapp >/dev/null 2>&1
 chk "harness test without test/ fails loudly" $? 1
 bash "$CLI" harness dev ghapp >/dev/null 2>&1
 chk "harness dev without test/ fails loudly" $? 1
+# A tree that still carries harness/test names the layout move before the
+# test/ requirement, so the migration error is the one the user sees.
+mkdir -p legacy/config legacy/harness/test
+printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > legacy/config/database.rb
+printf '# old case\n' > legacy/harness/test/old_test.rb
+bash "$CLI" harness test legacy > legacy.err 2>&1
+chk "a retired harness/test tree fails loudly" $? 1
+grep -q 'harness/test is retired' legacy.err
+chk "the message names the retired test layout" $? 0
+grep -q 'test/support/' legacy.err
+chk "the message names the support move" $? 0
 bash "$CLI" help 2>&1 | grep -q '^  build-image'
 chk "overview lists build-image" $? 0
 bash "$CLI" help 2>&1 | grep -q '^  build-binary'

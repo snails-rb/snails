@@ -19,3 +19,5 @@ deploy
 compose*.yml
 .env
 .env.*
+# Local development settings (bin/dev) never enter the image.
+config/dev.env

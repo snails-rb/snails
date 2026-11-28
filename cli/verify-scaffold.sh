@@ -142,15 +142,17 @@ fi
 if [[ -e "$app_root/harness" ]]; then
   errors+=("harness/: retired test layout — move the cases to test/ and the support to test/support/; run: $sync_command after the move")
 fi
+# The support helper and env are the test target's contract. The /up case
+# and its snapshot are the scaffold starter, app-owned: a migrated app
+# brings its own cases and does not need them.
 test_helper="$app_root/test/support/test_helper.rb"
 if [[ ! -f $test_helper ]]; then
   errors+=("test/support/test_helper.rb: missing (the test target helper) — run: $sync_command to seed")
 elif grep -q '^require_relative "\.\./boot"$' "$test_helper"; then
   errors+=("test/support/test_helper.rb: requires the retired app boot — change it to require_relative \"../../$SNAILS_VENDOR_DIR/boot\"")
 fi
-for rel in test/up_test.rb test/up_test.rb.expected test/support/test.env; do
-  [[ -f "$app_root/$rel" ]] || errors+=("$rel: test target file missing — run: $sync_command to seed")
-done
+[[ -f "$app_root/test/support/test.env" ]] \
+  || errors+=("test/support/test.env: test target file missing — run: $sync_command to seed")
 
 # 2. the core-default require-all files: the core boot chain requires them
 #    all.

@@ -2273,7 +2273,7 @@ cmd_harness() {
   fi
   [[ -d "$app_root/test" ]] || {
     if [[ -d "$app_root/harness/test" ]]; then
-      echo "[snails] harness/test is retired — move the cases to $app_root/test/ before running the gate" >&2
+      echo "[snails] harness/test is retired — move the cases to $app_root/test/ and the support to $app_root/test/support/ before running the gate" >&2
     else
       echo "[snails] no test/ under $app_root — 'snails sync' seeds the app target in a scaffold tree" >&2
     fi

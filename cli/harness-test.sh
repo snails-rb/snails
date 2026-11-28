@@ -90,7 +90,7 @@ while (($#)); do
 done
 [[ -d "$APP_ROOT/test" ]] || {
   if [[ -d "$APP_ROOT/harness/test" ]]; then
-    echo "[snails] harness/test is retired — move the cases to $APP_ROOT/test/ (see the test target layout in the manual)" >&2
+    echo "[snails] harness/test is retired — move the cases to $APP_ROOT/test/ and the support to $APP_ROOT/test/support/ before running the gate" >&2
   else
     echo "[snails] no test/ under $APP_ROOT — the app target is seeded by 'snails sync' on scaffold trees" >&2
   fi

@@ -9,6 +9,9 @@
 # Local environment overrides — copy .env.sample here; never commit real values.
 /.env
 
+# Development server settings — exported by bin/dev; local, never committed.
+/config/dev.env
+
 # Vendored core — assembled by `bin/snails sync`.
 /snails-core/
 
