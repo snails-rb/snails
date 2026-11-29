@@ -26,14 +26,14 @@ if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
 fi
 
 ROOT="${1:-$PWD}"
-[[ -d $ROOT ]] || { echo "[snails] repo root not found: $ROOT" >&2; exit 1; }
+[[ -d $ROOT ]] || { echo "[snails] repo root not found: $ROOT — pass the repository root: snails build-binary <repo_root>" >&2; exit 1; }
 ROOT="$(cd "$ROOT" && pwd)"
 
 # The app root is the repository root, or src/ when the app lives there.
 # This is the shared rule (cli/app-root.sh) that applies to every
 # caller-named directory argument. SPINEL_SRC overrides it.
 APP_ROOT="${SPINEL_SRC:-$(app_root_for "$ROOT")}"
-[[ -d $APP_ROOT ]] || { echo "[snails] app root not found: $APP_ROOT" >&2; exit 1; }
+[[ -d $APP_ROOT ]] || { echo "[snails] app root not found: $APP_ROOT — pass the app root (the directory with pins.toml)" >&2; exit 1; }
 APP_ROOT="$(cd "$APP_ROOT" && pwd)"
 
 if "$SNAILS_CLI" verify-pins -h >/dev/null 2>&1; then
@@ -64,7 +64,7 @@ run_generators "$SNAILS_CLI" "$APP_ROOT"
 
 (cd "$APP_ROOT" && "$SNAILS_CLI" exec spin build)
 [[ -x "$APP_ROOT/build/bin/$APP_NAME" ]] || {
-  echo "[snails] spin build did not produce build/bin/$APP_NAME" >&2
+  echo "[snails] spin build did not produce build/bin/$APP_NAME — check the build output and APP_NAME in $pins_file" >&2
   exit 1
 }
 mkdir -p "$APP_ROOT/build"

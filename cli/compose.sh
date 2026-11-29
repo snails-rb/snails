@@ -27,14 +27,14 @@ fi
 if [[ ${1:-} == "--" ]]; then
   shift
 fi
-[[ -d $ROOT ]] || { echo "[snails] repo root not found: $ROOT" >&2; exit 1; }
+[[ -d $ROOT ]] || { echo "[snails] repo root not found: $ROOT — pass the repository root: snails compose <repo_root>" >&2; exit 1; }
 ROOT="$(cd "$ROOT" && pwd)"
 
 # The app root is the repository root, or src/ when the app lives there.
 # This is the shared rule (cli/app-root.sh) that applies to every
 # caller-named directory argument. SPINEL_SRC overrides it.
 APP_ROOT="${SPINEL_SRC:-$(app_root_for "$ROOT")}"
-[[ -d $APP_ROOT ]] || { echo "[snails] app root not found: $APP_ROOT" >&2; exit 1; }
+[[ -d $APP_ROOT ]] || { echo "[snails] app root not found: $APP_ROOT — pass the app root (the directory with pins.toml)" >&2; exit 1; }
 APP_ROOT="$(cd "$APP_ROOT" && pwd)"
 
 if "$SNAILS_CLI" verify-pins -h >/dev/null 2>&1; then
@@ -66,7 +66,7 @@ pins_source "$pins_file" "[snails]" >/dev/null || exit 1
 COMPOSE_FILE="$ROOT/compose.yml"
 [[ -f $COMPOSE_FILE ]] || COMPOSE_FILE="$APP_ROOT/compose.yml"
 [[ -f $COMPOSE_FILE ]] || {
-  echo "[snails] compose.yml not found — restore it (snails new creates it)" >&2
+  echo "[snails] compose.yml not found — add compose.yml at $ROOT or $APP_ROOT (snails new creates the template), or copy one from a fresh app" >&2
   exit 1
 }
 

@@ -44,14 +44,14 @@ while (($#)); do
   esac
 done
 
-[[ -d $ROOT ]] || { echo "[snails] repo root not found: $ROOT" >&2; exit 1; }
+[[ -d $ROOT ]] || { echo "[snails] repo root not found: $ROOT — pass the repository root: snails build-image <repo_root>" >&2; exit 1; }
 ROOT="$(cd "$ROOT" && pwd)"
 
 # The app root is the repository root, or src/ when the app lives there.
 # This is the shared rule (cli/app-root.sh) that applies to every
 # caller-named directory argument. SPINEL_SRC overrides it.
 APP_ROOT="${SPINEL_SRC:-$(app_root_for "$ROOT")}"
-[[ -d $APP_ROOT ]] || { echo "[snails] app root not found: $APP_ROOT" >&2; exit 1; }
+[[ -d $APP_ROOT ]] || { echo "[snails] app root not found: $APP_ROOT — pass the app root (the directory with pins.toml)" >&2; exit 1; }
 APP_ROOT="$(cd "$APP_ROOT" && pwd)"
 
 if "$SNAILS_CLI" verify-pins -h >/dev/null 2>&1; then
@@ -120,10 +120,14 @@ if [[ -z $DOCKERFILE ]]; then
   elif [[ -f "$APP_ROOT/Dockerfile" ]]; then
     DOCKERFILE="$APP_ROOT/Dockerfile"
   else
-    echo "[snails] Dockerfile not found — expected $ROOT/Dockerfile, $ROOT/deploy/spinel/Dockerfile, or $APP_ROOT/Dockerfile" >&2
+    echo "[snails] Dockerfile not found — expected $ROOT/Dockerfile, $ROOT/deploy/spinel/Dockerfile, or $APP_ROOT/Dockerfile; pass DOCKERFILE=<path> to use another" >&2
     exit 1
   fi
 fi
+[[ -f $DOCKERFILE ]] || {
+  echo "[snails] Dockerfile not found: $DOCKERFILE — check DOCKERFILE=<path>" >&2
+  exit 1
+}
 if [[ -z ${CONTEXT:-} ]]; then
   if [[ "$DOCKERFILE" == "$APP_ROOT/Dockerfile" && "$APP_ROOT" != "$ROOT" ]]; then
     CONTEXT="$APP_ROOT"
@@ -131,6 +135,10 @@ if [[ -z ${CONTEXT:-} ]]; then
     CONTEXT="$ROOT"
   fi
 fi
+[[ -d $CONTEXT ]] || {
+  echo "[snails] build context not found: $CONTEXT — check CONTEXT=<dir>" >&2
+  exit 1
+}
 
 args=(--build-arg "SPINEL_REV=$SPINEL_REV" --build-arg "SNALS_REV=$SNALS_REV" --build-arg "APP_NAME=$APP_NAME")
 
