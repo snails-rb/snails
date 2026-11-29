@@ -514,9 +514,9 @@ class DatabaseQueueAdapterTest < TestBase
   # An app that already has the queue adds message metadata with an ALTER
   # migration. The model reads the new column after that migration.
   def test_an_existing_queue_schema_can_add_the_metadata_column
-    path = "../scaffold/queue/create_snails_queue.sql"
+    path = "../scaffold/queue/create_snails_queue"
     path += ".pg" if TestDatabase.pg?
-    old_ddl = File.read(path).gsub(
+    old_ddl = File.read(path + ".sql").gsub(
       "  -- framework message metadata (JSON), including trace propagation headers\n  metadata TEXT,\n",
       ""
     )
