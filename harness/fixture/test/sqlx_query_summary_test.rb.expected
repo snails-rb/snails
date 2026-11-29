@@ -1,0 +1,5 @@
+ok test_select_reports_the_collection
+ok test_dml_reports_the_target_table
+ok test_subquery_reports_the_operation_only
+ok test_unknown_statement_is_unknown
+SqlxQuerySummaryTest: 4 tests passed
