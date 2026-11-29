@@ -731,6 +731,18 @@ grep -q 'is missing APP_NAME' enginewalk.out
 chk "build-image reads the discovered pins file" $? 0
 if grep -q 'No such file' enginewalk.out; then eng_missingfile=1; else eng_missingfile=0; fi
 chk "build-image never sources a fixed pins path" "$eng_missingfile" 0
+# A path that names no repository is refused with the command shape to fix it.
+build_root_case() { # <command>
+  local command="$1" out rc
+  out="$(bash "$CLI" "$command" "$WORK/no-build-root" 2>&1)"
+  rc=$?
+  chk "$command refuses a missing repository root" "$rc" 1
+  grep -q "repo root not found: $WORK/no-build-root — pass the repository root: snails $command <repo_root>" <<<"$out"
+  chk "$command names the repository-root fix" $? 0
+}
+build_root_case build-image
+build_root_case build-binary
+build_root_case compose
 # The sqlite compose recipe bind-mounts ./storage, so the engine creates
 # that directory as the calling user before docker runs — docker would
 # make it root-owned and the container could not write.
