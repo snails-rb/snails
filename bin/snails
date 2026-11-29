@@ -1581,6 +1581,7 @@ cmd_sync() {
       # download. Every failure is reported.
       engine="$(resolve_dist "$pin_declared" "$rev")" || exit 1
     else
+      require_cli_file "$SNAILS_ROOT/cli/verify-pin.sh" "the pin verifier"
       bash "$SNAILS_ROOT/cli/verify-pin.sh" "$rev" >&2
       engine="$(mktemp -d)"
       TMPDIRS+=("$engine")
@@ -1670,14 +1671,16 @@ cmd_sync() {
     # consumers' own --check did. The staging run's output is progress, not
     # the report: it is captured and only surfaces when the rebuild itself
     # fails (a failure must never go quiet).
-    local tmp staging_log
+    local tmp staging_log staging_engine
     tmp="$(mktemp -d)"
     TMPDIRS+=("$tmp")
     staging_log="$tmp/sync-runtime.log"
     if [[ -d $app_root/$SNAILS_VENDOR_DIR ]]; then
       cp -R "$app_root/$SNAILS_VENDOR_DIR" "$tmp/$SNAILS_VENDOR_DIR"
     fi
-    if ! SNAILS_VERSION="$stamp_version" SNAILS_REV="$stamp_rev" bash "$(resolve_engine_dir "$engine")/sync-runtime.sh" "$tmp" >/dev/null 2>"$staging_log"; then
+    staging_engine="$(resolve_engine_dir "$engine")/sync-runtime.sh"
+    require_cli_file "$staging_engine" "the sync engine"
+    if ! SNAILS_VERSION="$stamp_version" SNAILS_REV="$stamp_rev" bash "$staging_engine" "$tmp" >/dev/null 2>"$staging_log"; then
       echo "[snails] the staged rebuild behind --check failed:" >&2
       cat "$staging_log" >&2
       exit 1
@@ -1714,7 +1717,10 @@ cmd_sync() {
         result_verb="already in sync"
       fi
     fi
-    SNAILS_VERSION="$stamp_version" SNAILS_REV="$stamp_rev" bash "$(resolve_engine_dir "$engine")/sync-runtime.sh" "${engine_args[@]}"
+    local sync_engine
+    sync_engine="$(resolve_engine_dir "$engine")/sync-runtime.sh"
+    require_cli_file "$sync_engine" "the sync engine"
+    SNAILS_VERSION="$stamp_version" SNAILS_REV="$stamp_rev" bash "$sync_engine" "${engine_args[@]}"
 
     # One result line on stdout says what is now vendored; the steps and
     # their detail (internal paths) stay on stderr. `checkout` covers a
@@ -1936,11 +1942,13 @@ cmd_new() {
   # --scaffold overlay replaced config/routes.rb). The boot chain requires
   # the file, so generate it before the first boot (sync already
   # seeded a placeholder).
+  require_cli_file "$SNAILS_ROOT/cli/gen-route-helpers.sh" "the route-helper generator"
   bash "$SNAILS_ROOT/cli/gen-route-helpers.sh" "$dir" >/dev/null
   # Model columns: generated from the schema dump, which only the explicit
   # `migrate dump` writes. A fresh tree has none yet, so this stays a no-op
   # and the first build names the dump repair.
   if [[ -f $dir/db/schema.sql ]]; then
+    require_cli_file "$SNAILS_ROOT/cli/gen-model-columns.sh" "the model-column generator"
     bash "$SNAILS_ROOT/cli/gen-model-columns.sh" "$dir" >/dev/null
   fi
 
@@ -1999,10 +2007,13 @@ cmd_verify_pin() {
   fi
   if ((DIST_MODE)); then
     verify_pin_dist "$pin" "$rev"
-  elif ((verbose)); then
-    bash "$SNAILS_ROOT/cli/verify-pin.sh" "$rev" --verbose
   else
-    bash "$SNAILS_ROOT/cli/verify-pin.sh" "$rev"
+    require_cli_file "$SNAILS_ROOT/cli/verify-pin.sh" "the pin verifier"
+    if ((verbose)); then
+      bash "$SNAILS_ROOT/cli/verify-pin.sh" "$rev" --verbose
+    else
+      bash "$SNAILS_ROOT/cli/verify-pin.sh" "$rev"
+    fi
   fi
 }
 
@@ -2024,6 +2035,17 @@ require_app_root() {
   is_app_root "$path" && return 0
   echo "[snails] no such app root: $path — pass the app root (the directory with pins.toml)" >&2
   exit 2
+}
+
+# require_cli_file <path> <what> — stop when the CLI tree is missing a file
+# it runs (an engine or the shim body). A published dist is a complete tree;
+# a missing part means the install is broken, so the repair is reinstall or
+# upgrade.
+require_cli_file() {
+  local path="$1" what="$2"
+  [[ -f $path ]] && return 0
+  echo "[snails] the CLI tree is missing $what: $path — reinstall or upgrade snails" >&2
+  exit 1
 }
 
 # pins_file_or_fail <dir> — the pins file at or above <dir>, or one line
@@ -2123,6 +2145,7 @@ cmd_verify_pins() {
     if ((verbose)); then
       verify_pin_args+=(--verbose)
     fi
+    require_cli_file "$SNAILS_ROOT/cli/verify-pin.sh" "the pin verifier"
     if out="$(bash "$SNAILS_ROOT/cli/verify-pin.sh" "${verify_pin_args[@]}" 2>&1)"; then
       snals_ok=1
       # The checkout being ahead of the pin is core-developer information;
@@ -2193,30 +2216,37 @@ cmd_verify_scaffold() {
     # omitted case resolves the same root through resolve_app_root.
     app="$(app_root_for "$app")"
   fi
+  require_cli_file "$SNAILS_ROOT/cli/verify-scaffold.sh" "the scaffold engine"
   bash "$SNAILS_ROOT/cli/verify-scaffold.sh" "$app"
 }
 
 cmd_build_image() {
+  require_cli_file "$SNAILS_ROOT/cli/build-image.sh" "the image engine"
   bash "$SNAILS_ROOT/cli/build-image.sh" "$@"
 }
 
 cmd_build_binary() {
+  require_cli_file "$SNAILS_ROOT/cli/build-binary.sh" "the binary engine"
   bash "$SNAILS_ROOT/cli/build-binary.sh" "$@"
 }
 
 cmd_compose() {
+  require_cli_file "$SNAILS_ROOT/cli/compose.sh" "the compose engine"
   bash "$SNAILS_ROOT/cli/compose.sh" "$@"
 }
 
 cmd_gen_require_all() {
+  require_cli_file "$SNAILS_ROOT/cli/gen-require-all.sh" "the require-all generator"
   bash "$SNAILS_ROOT/cli/gen-require-all.sh" "$@"
 }
 
 cmd_gen_route_helpers() {
+  require_cli_file "$SNAILS_ROOT/cli/gen-route-helpers.sh" "the route-helper generator"
   bash "$SNAILS_ROOT/cli/gen-route-helpers.sh" "$@"
 }
 
 cmd_gen_model_columns() {
+  require_cli_file "$SNAILS_ROOT/cli/gen-model-columns.sh" "the model-column generator"
   bash "$SNAILS_ROOT/cli/gen-model-columns.sh" "$@"
 }
 
@@ -2229,6 +2259,7 @@ cmd_generate() {
     help_generate_job_queue
     exit 0
   fi
+  require_cli_file "$SNAILS_ROOT/cli/generate.sh" "the generator engine"
   bash "$SNAILS_ROOT/cli/generate.sh" "$@"
 }
 
@@ -2245,6 +2276,7 @@ cmd_migrate() {
       fi
       ;;
   esac
+  require_cli_file "$SNAILS_ROOT/cli/migrate.sh" "the migration engine"
   bash "$SNAILS_ROOT/cli/migrate.sh" "$@"
 }
 
@@ -2260,6 +2292,7 @@ cmd_migrate() {
 cmd_exec() {
   local toolchain_pins toolchain_kit spinel_home
   [[ $# -ge 1 ]] || { echo "[snails] usage: snails exec <command> [args...]" >&2; exit 2; }
+  require_cli_file "$SNAILS_ROOT/cli/toolchain.sh" "the toolchain resolver"
   # shellcheck source=toolchain.sh
   source "$SNAILS_ROOT/cli/toolchain.sh"
   toolchain_pins="$(pins_discover "$PWD")"
@@ -2276,7 +2309,7 @@ cmd_exec() {
   toolchain_kit="$(spinel_toolchain_dir "$toolchain_pins")"
   export PATH="$toolchain_kit:$PATH"
   command -v "$1" >/dev/null || {
-    echo "[snails] not in the pinned toolchain: $1 ($toolchain_kit)" >&2
+    echo "[snails] command not found: $1 — not on PATH with the pinned toolchain; check the name, or run: snails sync if it is a toolchain tool" >&2
     exit 1
   }
   exec "$@"
@@ -2300,7 +2333,7 @@ cmd_install_shim() {
     esac
   done
   [[ -n $bin_dir ]] || { echo "[snails] --bin-dir needs a value" >&2; exit 2; }
-  [[ -f $shim_source ]] || { echo "[snails] the shim body is missing from this CLI tree: $shim_source" >&2; exit 1; }
+  require_cli_file "$shim_source" "the shim body"
   mkdir -p "$bin_dir"
   local tool target want current tmp failed=0
   for tool in spin spinel; do
@@ -2377,7 +2410,7 @@ cmd_harness() {
     exit 1
   }
   local engine="$SNAILS_ROOT/cli/harness-${action}.sh"
-  [[ -f $engine ]] || { echo "[snails] engine missing: $engine" >&2; exit 1; }
+  require_cli_file "$engine" "the harness engine"
   # exec so the engine — and the server binary it execs into — replaces
   # this process. Without exec, a caller that kills the wrapper PID kills
   # only the shell while the engine's server keeps the port; the orphaned

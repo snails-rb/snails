@@ -1379,9 +1379,11 @@ chk "exec resolves the pinned toolchain rev" $? 0
 out=$(cd execdir && bash "$CLI" exec spinel --version 2>/dev/null)
 chk "exec resolves the second toolchain binary" $? 0
 out=$(cd execdir && bash "$CLI" exec no-such-command 2>&1); exec_rc=$?
-chk "exec refuses a command outside the toolchain" "$exec_rc" 1
-grep -q 'not in the pinned toolchain' <<<"$out"
-chk "the exec miss names the toolchain" $? 0
+chk "exec refuses a missing command" "$exec_rc" 1
+grep -q 'command not found: no-such-command' <<<"$out"
+chk "the exec miss names the command" $? 0
+grep -q 'run: snails sync' <<<"$out"
+chk "the exec miss names the sync repair" $? 0
 NODIR="$(mktemp -d)"
 out=$(cd "$NODIR" && SNAILS_SPINEL_HOME="$WORK/no-standalone" bash "$CLI" exec spin 2>&1); exec_rc=$?
 chk "exec refuses without a pins file or standalone" "$exec_rc" 1
