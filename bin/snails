@@ -727,7 +727,7 @@ cmd_doctor() {
     case "$1" in
       --verbose) verbose=1; shift ;;
       -h|--help) help_doctor; exit 0 ;;
-      -*) echo "[snails] unknown flag: $1" >&2; exit 2 ;;
+      -*) unknown_flag doctor "$1" ;;
       *)
         if [[ -n $app_root ]]; then
           echo "[snails] usage: snails doctor [<app_root>] [--verbose]" >&2
@@ -1492,7 +1492,7 @@ cmd_sync() {
       --skip-toolchain) skip_toolchain=1; shift ;;
       --verbose) verbose=1; shift ;;
       -h|--help) help_for sync; exit 0 ;;
-      -*) echo "[snails] unknown flag: $1" >&2; exit 2 ;;
+      -*) unknown_flag sync "$1" ;;
       *)  app_root="$1"; shift ;;
     esac
   done
@@ -1772,7 +1772,7 @@ cmd_new() {
       --database=*) database="${1#--database=}"; shift ;;
       --scaffold) full=1; shift ;;
       -h|--help) help_for new; exit 0 ;;
-      -*) echo "[snails] unknown flag: $1" >&2; exit 2 ;;
+      -*) unknown_flag new "$1" ;;
       *) dir="$1"; shift ;;
     esac
   done
@@ -1972,7 +1972,7 @@ cmd_verify_pin() {
     case "$1" in
       --verbose) verbose=1; shift ;;
       -h|--help) help_for verify-pin; exit 0 ;;
-      -*) echo "[snails] unknown flag: $1" >&2; exit 2 ;;
+      -*) unknown_flag verify-pin "$1" ;;
       *)
         if [[ -n $arg ]]; then
           echo "[snails] usage: snails verify-pin [rev|pins.toml] [--verbose]" >&2
@@ -2031,7 +2031,7 @@ cmd_pins_path() {
   while (($#)); do
     case "$1" in
       -h|--help) help_for pins-path; exit 0 ;;
-      -*) echo "[snails] unknown flag: $1" >&2; exit 2 ;;
+      -*) unknown_flag pins-path "$1" ;;
       *) dir="$1"; given=1; shift ;;
     esac
   done
@@ -2053,7 +2053,7 @@ cmd_verify_pins() {
       --pins) pins="${2:-}"; shift 2 ;;
       --verbose) verbose=1; shift ;;
       -h|--help) help_for verify-pins; exit 0 ;;
-      -*) echo "[snails] unknown flag: $1" >&2; exit 2 ;;
+      -*) unknown_flag verify-pins "$1" ;;
       *) app_root="$1"; app_root_given=1; shift ;;
     esac
   done
@@ -2278,7 +2278,7 @@ cmd_install_shim() {
     case "$1" in
       --bin-dir) bin_dir="${2:-}"; shift 2 ;;
       -h|--help) help_for install-shim; exit 0 ;;
-      *) echo "[snails] unknown flag: $1" >&2; exit 2 ;;
+      *) unknown_flag install-shim "$1" ;;
     esac
   done
   [[ -n $bin_dir ]] || { echo "[snails] --bin-dir needs a value" >&2; exit 2; }
@@ -2381,6 +2381,16 @@ suggest_command() {
     esac
   done
   return 1
+}
+
+# unknown_flag <command> <flag> — one line: the flag, then the help topic
+# that lists the valid flags. The exit stays 2 (the usage-error code), and
+# the usage text lives in `snails help <command>` instead of being repeated
+# after every typo.
+unknown_flag() {
+  local command="$1" flag="$2"
+  echo "[snails] unknown flag: $flag — run 'snails help $command' to see the flags" >&2
+  exit 2
 }
 
 cmd_unknown() {
