@@ -190,7 +190,7 @@ fi
 # through the CLI when the project copy is missing or stale — toolchain.sh).
 spinel_toolchain_env "$SPIN_ROOT"
 
-command -v spin >/dev/null || { echo "[snails] spin not found" >&2; exit 1; }
+require_spin "$SPIN_ROOT" || exit 1
 
 # 1. snails-core/ — the pins file declares the build source: "pin"
 #    restores SNALS_REV, "checkout" takes the core checkout's working tree.
@@ -232,6 +232,10 @@ fi
 DB_ADAPTER="$(database_adapter_for "$SPIN_ROOT")" || exit 1
 PG_URL_FROM_RUNNER=0
 if [[ $DB_ADAPTER == pg ]]; then
+  command -v psql >/dev/null || {
+    echo "[snails] psql not found — install postgresql-client" >&2
+    exit 1
+  }
   if [[ -n ${PG_URL:-} ]]; then
     # Developer-provided database — used as-is: no container, no DDL, no
     # loader (a shared or web database carries extensions and data that this
@@ -256,7 +260,7 @@ if [[ $DB_ADAPTER == pg ]]; then
     DEV_PORT="${PG_PORT:-5433}"
     DEV_DB="${PG_DATABASE:-${APP_NAME//[^a-zA-Z0-9]/_}_development}"
     command -v docker >/dev/null || {
-      echo "[snails] docker not found — the pg adapter needs a database: pass PG_URL, or install docker for the dev container" >&2
+      echo "[snails] docker not found — set PG_URL to use an existing database, or install Docker for the dev container" >&2
       exit 1
     }
     NEW_CONTAINER=0

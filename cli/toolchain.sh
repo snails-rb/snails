@@ -508,3 +508,17 @@ spinel_toolchain_env() {
   fi
   export PATH="${dest}:${PATH}"
 }
+
+# require_spin <app_root> — stop when the pinned toolchain did not put spin
+# on PATH. spinel_toolchain_env above has already tried every source, so the
+# same `snails sync` that materializes the toolchain is the repair; the
+# resolver's own failure line (when it printed one) stays above this check.
+require_spin() {
+  local app_root="$1" sync_arg sync_command
+  command -v spin >/dev/null 2>&1 && return 0
+  sync_arg="$(app_root_argument "$app_root")"
+  sync_command="snails sync"
+  [[ -n $sync_arg ]] && sync_command+=" $(shell_quote "$sync_arg")"
+  echo "[snails] spin not found — run: $sync_command to materialize the pinned toolchain" >&2
+  return 1
+}
