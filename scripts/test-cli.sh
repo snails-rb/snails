@@ -306,10 +306,15 @@ rm -rf app/storage
 (cd app && bash "$CLI" sync --check) >/dev/null 2>resolve-quiet.err
 chk "sync --check from the app root resolves silently" $? 0
 chk "no announcement at the app root" "$(grep -c 'auto-resolved' resolve-quiet.err)" 0
+chk "a clean check keeps stderr to the app-root notice" "$(wc -l < resolve-quiet.err | tr -d ' ')" 0
+(cd app && bash "$CLI" sync --check --verbose) >/dev/null 2>check-verbose.err
+grep -q 'toolchain in sync' check-verbose.err
+chk "verbose names the toolchain detail" $? 0
 (cd app/gen && bash "$CLI" sync --check) >/dev/null 2>resolve-sub.err
 chk "sync --check from a subdirectory resolves" $? 0
 grep -q "\[snails\] app root $WORK/app (auto-resolved)" resolve-sub.err
 chk "the walk announces the resolved app root" $? 0
+chk "the subdirectory check keeps one stderr line" "$(wc -l < resolve-sub.err | tr -d ' ')" 1
 (cd app && bash "$CLI" verify-scaffold) >/dev/null 2>&1
 chk "verify-scaffold from the app root resolves" $? 0
 (cd app && bash "$CLI" gen-require-all --check) >/dev/null 2>&1
@@ -441,9 +446,10 @@ chk "the result line names the vendored core" $? 0
 if grep -q 'rebuilt from' verbose-sync.err; then boot_source=1; else boot_source=0; fi
 chk "the retired boot rebuild detail is gone" "$boot_source" 0
 
-bash "$CLI" sync app --check > sync.out 2>/dev/null
+bash "$CLI" sync app --check > sync.out 2> sync.err
 chk "repaired check exits 0" $? 0
 chk "the in-sync report is one stdout line" "$(wc -l < sync.out | tr -d ' ')" 1
+chk "the in-sync report keeps stderr empty" "$(wc -c < sync.err | tr -d ' ')" 0
 
 # The image engines stage the CLI into build/image-context/ (gitignored,
 # re-included in the Docker context), outside snails-core/ — the vendored

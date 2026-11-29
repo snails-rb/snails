@@ -458,8 +458,6 @@ spinel_toolchain_check() {
   if spinel_toolchain_fresh "$dest" "$pin"; then
     if ((verbose)); then
       echo "[snails] ${dest} in sync (spinel ${pin})" >&2
-    else
-      echo "[snails] spinel toolchain in sync (${pin})" >&2
     fi
     return 0
   fi
