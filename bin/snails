@@ -196,6 +196,12 @@ source "$SNAILS_ROOT/cli/database-adapter.sh"
 # shellcheck source=cli/pins.sh
 source "$SNAILS_ROOT/cli/pins.sh"
 
+# Version precedence is shared with the publish script (cli/semver.sh): the
+# CLI compares its own release with the app's pin under the same SemVer rule
+# that picks a release's previous version.
+# shellcheck source=cli/semver.sh
+source "$SNAILS_ROOT/cli/semver.sh"
+
 # Release downloads and checksums are shared with the toolchain resolver
 # (cli/download.sh): one set of timeouts and one token rule for both.
 # shellcheck source=cli/download.sh
@@ -450,8 +456,9 @@ help_doctor() {
   cat <<'HELP'
 Usage: snails doctor [<app_root>] [--verbose]
 
-Check the CLI version, pin declaration, framework copy, toolchain,
-environment, database target, and local clients. Exit 1 when a check fails.
+Check the CLI version against the pin, the pin declaration, the framework
+copy, the toolchain, the environment, the database target, and the local
+clients. Exit 1 when a check fails.
 HELP
 }
 
@@ -715,6 +722,7 @@ cmd_pins() {
 cmd_doctor() {
   local app_root="" verbose=0 out="" adapter="" pins="" ok=0 warn=0 failed=0
   local app_name="" snals_source="" env="" db_target="" db_dir=""
+  local pin_order="" pin_value=""
   while (($#)); do
     case "$1" in
       --verbose) verbose=1; shift ;;
@@ -759,6 +767,32 @@ cmd_doctor() {
       printf '        %s\n' "$(printf '%s\n' "$out" | head -n1)"
       if ((verbose)); then printf '%s\n' "$out" | sed 's/^/        /'; fi
     fi
+    # The pin declaration above is valid under any CLI; this line is the
+    # separate environment check: an older CLI cannot run the app target the
+    # pin expects, even when the pair itself is fine.
+    pin_order="$(cli_pin_order "$app_root")"
+    pin_value="$(pins_rev "$pins")"
+    case "$pin_order" in
+      older)
+        printf '  fail  CLI %s is older than the pin %s\n' "$(dist_own_version)" "$pin_value"
+        failed=$((failed + 1))
+        printf '        install it with: curl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash -s -- --version %s\n' "$pin_value"
+        if ((verbose)); then
+          printf '        running CLI: %s\n' "$SNAILS_ROOT/bin/snails"
+        fi
+        ;;
+      same)
+        printf '  ok    CLI matches the pin (%s)\n' "$pin_value"
+        ok=$((ok + 1))
+        ;;
+      newer)
+        printf '  ok    CLI %s is newer than the pin %s\n' "$(dist_own_version)" "$pin_value"
+        ok=$((ok + 1))
+        ;;
+      *)
+        printf '  skip  CLI version vs pin (no release version to compare)\n'
+        ;;
+    esac
     app_name="$(pins_get "$pins" APP_NAME)" || app_name=""
     if [[ -n $app_name ]]; then
       printf '  ok    APP_NAME: %s\n' "$app_name"
@@ -963,6 +997,45 @@ resolve_pin_rev() {
     return 1
   fi
   printf '%s' "$resolved"
+}
+
+# cli_pin_order <app_root> — how this CLI compares with the app's pin:
+# older, same, newer, or unknown. Only a release CLI and a version pin have
+# an order to compare; a checkout, a commit pin, and an unstamped dist print
+# unknown because the CLI cannot place itself on the version line. The
+# comparison is directional: a newer CLI serves an older pin, and
+# verify-pins checks a pair by the pinned revision's own record, not by this
+# tree's value.
+cli_pin_order() {
+  local app_root="$1" pins pin cli_version
+  pins="$(pins_discover "$app_root")"
+  [[ -n $pins ]] || { printf 'unknown'; return 0; }
+  pin="$(pins_rev "$pins")"
+  cli_version="$(dist_own_version)"
+  if ! pins_rev_is_version "$pin" || ! pins_rev_is_version "$cli_version"; then
+    printf 'unknown'
+  elif [[ $pin == "$cli_version" ]]; then
+    printf 'same'
+  elif semver_newer "$pin" "$cli_version"; then
+    printf 'older'
+  else
+    printf 'newer'
+  fi
+}
+
+# require_cli_meets_pin <app_root> — stop when the app's pin is a newer
+# release than this CLI. The rule is "the CLI at or above the pin": this
+# direction blocks because the older CLI's app-target contract predates the
+# pin; the reverse (a newer CLI serving an older pin) stays valid.
+require_cli_meets_pin() {
+  local app_root="$1" pins pin cli_version
+  [[ $(cli_pin_order "$app_root") == older ]] || return 0
+  pins="$(pins_discover "$app_root")"
+  pin="$(pins_rev "$pins")"
+  cli_version="$(dist_own_version)"
+  echo "[snails] pins.toml requires snails $pin or newer, but this CLI is $cli_version" >&2
+  echo "[snails] install it with: curl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash -s -- --version $pin" >&2
+  return 1
 }
 
 # Read the retired DB adapter declaration (DB=sqlite|pg). The adapter now
@@ -2271,6 +2344,7 @@ cmd_harness() {
     # An explicit argument may be the repository root of a src/ layout.
     app_root="$(app_root_for "$app_root")"
   fi
+  require_cli_meets_pin "$app_root" || exit 1
   [[ -d "$app_root/test" ]] || {
     if [[ -d "$app_root/harness/test" ]]; then
       echo "[snails] harness/test is retired — move the cases to $app_root/test/ and the support to $app_root/test/support/ before running the gate" >&2

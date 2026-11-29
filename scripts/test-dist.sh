@@ -168,8 +168,9 @@ grep -q "^  REV = \"$REV\"$" dist/runtime/snails/version.rb
 chk "the dist revision names the packaged rev" $? 0
 
 # 3. a revision without the core paths is rejected with a clear error.
-mkdir -p fake/scripts
+mkdir -p fake/scripts fake/cli
 cp "$PUB" fake/scripts/
+cp "$ROOT/cli/semver.sh" fake/cli/
 git -C fake init -q
 git -C fake add -A
 git -C fake -c user.name=snails -c user.email=snails@test \
@@ -196,9 +197,17 @@ grep -q 'release title: snails v9.9.9' ver-dry.out
 chk "the release title is the version" $? 0
 grep -q 'channel: stable' ver-dry.out
 chk "a stable version is announced as the stable channel" $? 0
+grep -q '## Install the CLI' ver-out/release-notes.md
+chk "the notes open with the CLI install" $? 0
 grep -q '## Upgrade' ver-out/release-notes.md
-chk "the notes open with the app upgrade steps" $? 0
-grep -Fq "Set \`SNALS_REV\` in your app's \`pins.toml\`:" ver-out/release-notes.md
+chk "the notes carry the app upgrade steps" $? 0
+# The CLI must be at or above the pin, so the install comes first: a
+# reader who follows the notes in order never runs sync under an old CLI.
+install_line="$(grep -n '## Install the CLI' ver-out/release-notes.md | head -n1 | cut -d: -f1)"
+pin_line="$(grep -n '## Upgrade' ver-out/release-notes.md | head -n1 | cut -d: -f1)"
+((install_line < pin_line))
+chk "the CLI install precedes the pin step" $? 0
+grep -Fiq "set \`SNALS_REV\` in your app's \`pins.toml\`:" ver-out/release-notes.md
 chk "the upgrade section names the file and the line to change" $? 0
 grep -Fq 'SNALS_REV="v9.9.9"' ver-out/release-notes.md
 chk "the upgrade section shows the pin value" $? 0
@@ -319,8 +328,9 @@ chk "an unversioned body closes with the compare link to its rev tag" $? 0
 # 3c. version tags are immutable: neither a local tag nor one already
 #     on origin may be reused. A synthetic checkout with an origin (a
 #     bare clone) exercises both refusals before any gh call.
-mkdir -p fakev/scripts
+mkdir -p fakev/scripts fakev/cli
 cp "$PUB" fakev/scripts/
+cp "$ROOT/cli/semver.sh" fakev/cli/
 git -C fakev init -q
 git -C fakev add -A
 git -C fakev -c user.name=snails -c user.email=snails@test \
@@ -393,6 +403,61 @@ vdist/bin/snails verify-pins vdemo > vvp.out 2>&1
 chk "the version pin verifies against the dist itself" $? 0
 grep -q 'pins ok (spinel='"$SPINEL_REV"' snails=v9.9.9-rc.1)' vvp.out
 chk "the ok line shows the declared version" $? 0
+
+# 4c. the CLI/pin gate: a release CLI stops when the app pins a newer
+#     version, before the app-target layout check, and names the running
+#     CLI, the pin, and the install command. A matching or older pin passes;
+#     an unstamped dist (its version is a rev) has no order and skips the
+#     comparison. The pin values need no published release because the gate
+#     reads the declaration, not the release.
+mk_gate_app() {
+  local dir="$1" pin="$2"
+  mkdir -p "$dir/config"
+  printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > "$dir/config/database.rb"
+  printf 'SPINEL_REV="abc1234"\nSNALS_REV="%s"\n' "$pin" > "$dir/pins.toml"
+}
+mk_gate_app gate-old v9.9.9-rc.2
+vdist/bin/snails harness dev gate-old > gate.out 2>&1
+chk "a CLI older than the pin stops before the build" $? 1
+grep -q "pins.toml requires snails v9.9.9-rc.2 or newer, but this CLI is v9.9.9-rc.1" gate.out
+chk "the stop names the requirement and the running version" $? 0
+if grep -q "$WORK/vdist/bin/snails" gate.out; then stop_path=1; else stop_path=0; fi
+chk "the default stop keeps the binary path out" "$stop_path" 0
+grep -q -- '--version v9.9.9-rc.2' gate.out
+chk "the stop names the install command" $? 0
+if grep -q 'no test/ under' gate.out; then layout_hint=1; else layout_hint=0; fi
+chk "the layout hint waits behind the version mismatch" "$layout_hint" 0
+
+GIT_DOWN="http://127.0.0.1:9/api"
+DIST_DOWN="http://127.0.0.1:9"
+SNAILS_GIT_BASE_URL="$GIT_DOWN" SNAILS_DIST_BASE_URL="$DIST_DOWN" \
+  vdist/bin/snails doctor gate-old > gate-doctor.out 2>&1
+chk "doctor fails an older CLI" $? 1
+grep -q 'fail  CLI v9.9.9-rc.1 is older than the pin v9.9.9-rc.2' gate-doctor.out
+chk "doctor names the two versions" $? 0
+grep -q '        install it with:' gate-doctor.out
+chk "doctor names the install line" $? 0
+SNAILS_GIT_BASE_URL="$GIT_DOWN" SNAILS_DIST_BASE_URL="$DIST_DOWN" \
+  vdist/bin/snails doctor --verbose gate-old > gate-doctor-v.out 2>&1 || true
+grep -q "running CLI: $WORK/vdist/bin/snails" gate-doctor-v.out
+chk "doctor --verbose names the running path" $? 0
+
+vdist/bin/snails doctor vdemo > gate-same.out 2>&1
+chk "doctor passes the CLI that matches the pin" $? 0
+grep -q 'ok    CLI matches the pin (v9.9.9-rc.1)' gate-same.out
+chk "doctor reports the match" $? 0
+
+mk_gate_app gate-newer v9.9.8
+SNAILS_GIT_BASE_URL="$GIT_DOWN" SNAILS_DIST_BASE_URL="$DIST_DOWN" \
+  vdist/bin/snails doctor gate-newer > gate-newer.out 2>&1 || true
+grep -q 'ok    CLI v9.9.9-rc.1 is newer than the pin v9.9.8' gate-newer.out
+chk "doctor reports the newer CLI" $? 0
+
+mk_gate_app gate-skip v9.9.9-rc.1
+SNAILS_GIT_BASE_URL="$GIT_DOWN" SNAILS_DIST_BASE_URL="$DIST_DOWN" \
+  dist/bin/snails doctor gate-skip > gate-skip.out 2>&1 || true
+grep -q 'skip  CLI version vs pin' gate-skip.out
+chk "doctor skips an unstamped dist" $? 0
 
 # 5. serve the release layout locally: a dist for a synthetic rev (its
 #    REV rewritten), plus a rev whose checksum sidecar is wrong. FAKE2
