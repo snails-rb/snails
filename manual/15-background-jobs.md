@@ -90,4 +90,4 @@ A job whose process died while running is marked failed after an hour and isn't 
 
 A recurring callback that raises becomes a `scheduler.callback_failed` record and doesn't stop the other callbacks or the loop.
 
-[Error Handling](20-error-handling.md) covers the request-side failure record. [Logging](21-logging.md) covers the `job.*` events.
+[Error Handling](20-error-handling.md) covers the request-side failure record. [Logging](21-logging.md) covers the `job.*` events. [Tracing](30-tracing.md) covers the enqueue and run spans.
