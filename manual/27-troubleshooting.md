@@ -52,10 +52,6 @@ A model exists but `db/schema.sql` doesn't. If the table has no migration yet, w
 
 The app reads `Snails.app.secret_key_base` somewhere and the environment is unset. Set `SECRET_KEY_BASE` in `.env` (source it) or the platform's secret store. `snails doctor` shows the skip in development and the requirement in production. See [Configuration](16-configuration.md).
 
-### `config/db.rb is retired`
-
-`bin/dev`, `bin/test`, and `snails sync` stop when the app still carries `config/db.rb`. Rename it to `config/database.rb`, and update the require to `../snails-core/database/sqlite` or `../snails-core/database/postgresql`. See [Configuration](16-configuration.md).
-
 ### `PG_URL is required`
 
 `config/database.rb` selects the PostgreSQL adapter but the connection string is empty. Set `PG_URL`, or switch the require back to the SQLite backend. `bin/dev` starts a development container only when `PG_URL` is unset and the adapter is PostgreSQL.
