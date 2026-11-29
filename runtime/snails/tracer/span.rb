@@ -6,9 +6,13 @@
 #
 # The span name is low-cardinality; values belong in attributes. Attribute
 # values are limited to the scalar types OTLP JSON supports.
+#
+# An app writes through `set_*`, `add_event`, `set_status`, and `finish`.
+# Readers are for the tracer, encoder, and tests, not an app API.
 module Snails
   class Tracer
     class Span
+      # @api internal
       attr_reader :name, :trace_id, :span_id, :parent_span_id, :kind,
                   :start_time, :end_time, :status, :status_message
 
@@ -63,6 +67,7 @@ module Snails
       # span returns false, and a no-op span returns false for its entire
       # lifetime; every setter on either does nothing or raises.
       #
+      # @api internal
       # @return [Boolean] true while the span retains the values it is given
       def recording?
         !@finished
@@ -70,6 +75,7 @@ module Snails
 
       # whether `finish` already ran.
       #
+      # @api internal
       # @return [Boolean] true after the span closed
       def finished?
         @finished
@@ -78,6 +84,7 @@ module Snails
       # the span's attributes as a copy, so a reader cannot bypass the setter's
       # validation.
       #
+      # @api internal
       # @return [Hash{String => Object}] the recorded attributes
       def attributes
         copy_attributes(@attributes)
@@ -85,6 +92,7 @@ module Snails
 
       # the span's links as copies, so a reader cannot change a finished span.
       #
+      # @api internal
       # @return [Array<Hash{String => Object}>] the recorded links
       def links
         out = []
@@ -100,6 +108,7 @@ module Snails
 
       # the span's events as copies, so a reader cannot change a finished span.
       #
+      # @api internal
       # @return [Array<Hash{String => Object}>] the recorded events
       def events
         out = []
