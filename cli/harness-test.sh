@@ -62,8 +62,6 @@ source "$ENGINE_DIR/app-root.sh"
 source "$ENGINE_DIR/vendor-dir.sh"
 # shellcheck source=generators.sh
 source "$ENGINE_DIR/generators.sh"
-# shellcheck source=server-build.sh
-source "$ENGINE_DIR/server-build.sh"
 # shellcheck source=native-libs.sh
 source "$ENGINE_DIR/native-libs.sh"
 export_native_library_paths
@@ -280,11 +278,7 @@ BINS=("$SPIN_ROOT"/bin/*.rb)
 [[ ${#BINS[@]} -eq 1 ]] || { echo "[snails] expected exactly one bin/*.rb target: ${BINS[*]:-none}" >&2; exit 1; }
 NAME="$(basename "${BINS[0]}" .rb)"
 BIN="$SPIN_ROOT/build/bin/$NAME"
-if server_build_is_current "$SPIN_ROOT" "$NAME" "$BIN"; then
-  ((VERBOSE)) && echo "[snails] server build is current — test sources changed" >&2
-else
-  ( cd "$SPIN_ROOT" && spin build ) >&2
-fi
+( cd "$SPIN_ROOT" && spin build ) >&2
 [[ -x $BIN ]] || { echo "[snails] binary not found: $BIN" >&2; exit 1; }
 
 # 3. Bring up the DB adapter.
