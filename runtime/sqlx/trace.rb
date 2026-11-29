@@ -1,14 +1,16 @@
 # frozen_string_literal: true
 
 # DB spans at the four statement entries. The helper owns the span and
-# attribute contract; `Sqlx::QuerySummary` owns the low-cardinality SQL summary.
-# The adapter owns the connection and the driver call.
+# attribute contract; `Sqlx::Trace::QuerySummary` owns the low-cardinality SQL
+# summary. The adapter owns the connection and the driver call.
 #
 # The summary never carries a bound value. `db.query.text` is opt-in and only
 # for the caller's parameterized SQL, so a statement whose values were rendered
 # by the adapter never reaches the wire.
 module Sqlx
+  # @api internal
   module Trace
+    # @api internal
     # Run one statement inside a DB span. Tracing off or a trace that is not
     # sampled yields nil and the block runs without span work; the block's
     # return value is preserved.
@@ -51,6 +53,7 @@ module Sqlx
       end
     end
 
+    # @api internal
     # Add one span attribute without a nil guard at every call site.
     #
     # @param span [Snails::Tracer::Span, nil] the DB span
