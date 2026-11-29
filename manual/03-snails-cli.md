@@ -130,8 +130,8 @@ Manage schema migrations and database initialization.
 Commands:
   status   Show applied and pending migrations
   apply    Apply pending migrations in order
-  load     Initialize the database: create it, load db/schema.sql, apply
-           pending migrations, then refresh the schema dump
+  load     Initialize the database: create it, apply the migrations,
+           then refresh the schema dump (a schema-only app loads db/schema.sql)
   verify   Check the committed schema dump against the migration files
   dump     Regenerate db/schema.sql (tables, indexes, views) from the
            migration files — the schema dump is generated output
