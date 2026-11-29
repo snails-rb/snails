@@ -70,8 +70,6 @@ class TracingOtlpTest < TestBase
       start_time: Time.at(1760000000, 123789).utc,
       attributes: {
         "db.system.name" => "sqlite",
-        "db.operation.name" => "SELECT",
-        "db.collection.name" => "posts",
         "db.query.summary" => "SELECT posts",
         "db.response.returned_rows" => 1
       }

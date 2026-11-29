@@ -1,0 +1,18 @@
+module Sqlx
+  module Trace
+    module QuerySummary
+      def self.summary: (String sql, String system) -> String?
+
+      class Lexer
+        def initialize: (String sql, String system) -> void
+        def tokens: () -> Array[untyped]
+      end
+
+      class SummaryBuilder
+        def initialize: (Array[untyped] tokens) -> void
+        def summary: () -> String?
+        def parts: () -> Array[String]
+      end
+    end
+  end
+end

@@ -54,8 +54,6 @@
               "endTimeUnixNano": "1760000000126000000",
               "attributes": [
                 { "key": "db.system.name", "value": { "stringValue": "sqlite" } },
-                { "key": "db.operation.name", "value": { "stringValue": "SELECT" } },
-                { "key": "db.collection.name", "value": { "stringValue": "posts" } },
                 { "key": "db.query.summary", "value": { "stringValue": "SELECT posts" } },
                 { "key": "db.response.returned_rows", "value": { "intValue": "1" } }
               ],
