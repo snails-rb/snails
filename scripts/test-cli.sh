@@ -409,8 +409,27 @@ chk "the Docker context re-includes the staged CLI" $? 0
 # The legacy per-app patch flag is gone: --overlay must be refused as an
 # unknown flag (loud, not silently ignored) and the usage must stop
 # advertising it.
-bash "$CLI" sync app --overlay some/dir >/dev/null 2>&1
+bash "$CLI" sync app --overlay some/dir >/dev/null 2>sync-flag.err
 chk "sync refuses --overlay" $? 2
+grep -q "unknown flag: --overlay — run 'snails help sync'" sync-flag.err
+chk "the retired flag names the help topic" $? 0
+# Every flag parser refuses an unknown flag with the same one-line shape and
+# names the command's help topic (cargo/git pattern: error plus help hint).
+unknown_flag_case() { # <command> <help-topic>
+  local command="$1" topic="$2" out rc
+  out="$(bash "$CLI" "$command" --bogus 2>&1)"
+  rc=$?
+  chk "$command refuses an unknown flag" "$rc" 2
+  grep -q "run 'snails help $topic' to see the flags" <<<"$out"
+  chk "$command names its help topic" $? 0
+}
+unknown_flag_case doctor doctor
+unknown_flag_case sync sync
+unknown_flag_case new new
+unknown_flag_case verify-pin verify-pin
+unknown_flag_case pins-path pins-path
+unknown_flag_case verify-pins verify-pins
+unknown_flag_case install-shim install-shim
 bash "$CLI" help 2>&1 | grep -q -- '--overlay'
 chk "usage does not advertise --overlay" $? 1
 
