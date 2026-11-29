@@ -742,7 +742,7 @@ cmd_doctor() {
   else
     app_root="$(app_root_for "$app_root")"
   fi
-  [[ -d $app_root ]] || { echo "[snails] no such app root: $app_root" >&2; exit 1; }
+  require_app_root "$app_root"
 
   printf '[snails] doctor: %s\n' "$app_root"
   printf '  ok    CLI %s\n' "$(cli_version_text)"
@@ -1504,7 +1504,7 @@ cmd_sync() {
     # same root through resolve_app_root.
     app_root="$(app_root_for "$app_root")"
   fi
-  [[ -d $app_root ]] || { echo "[snails] no such app root: $app_root" >&2; exit 1; }
+  require_app_root "$app_root"
 
   # The core checkout is the vendor source, not an app tree: syncing it
   # onto itself would delete its runtime/, and a distribution CLI pointed at
@@ -2006,6 +2006,17 @@ cmd_verify_pin() {
   else
     bash "$SNAILS_ROOT/cli/verify-pin.sh" "$rev"
   fi
+}
+
+# require_app_root <app_root> — stop when an explicit app root names no
+# directory. An explicit path that does not exist is a usage error (exit 2),
+# and the line carries the fix the engines print, so every surface answers a
+# bad path the same way.
+require_app_root() {
+  local app_root="$1"
+  [[ -d $app_root ]] && return 0
+  echo "[snails] no such app root: $app_root — pass the directory that holds config/database.rb" >&2
+  exit 2
 }
 
 # pins_file_or_fail <dir> — the pins file at or above <dir>, or one line

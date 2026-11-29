@@ -291,6 +291,18 @@ chk "harness resolution reaches the app root" $? 0
 chk "outside any app root refuses" $? 2
 grep -q 'pass <app_root>' outside.err
 chk "the refusal names the fix" $? 0
+# An explicit path that names no directory is the same usage error on both
+# CLI-only surfaces, with the fix line the engines print.
+missing_app_root_case() { # <command>
+  local command="$1" out rc
+  out="$(bash "$CLI" "$command" does-not-exist 2>&1)"
+  rc=$?
+  chk "$command refuses a missing app root" "$rc" 2
+  grep -q 'no such app root: does-not-exist — pass the directory that holds config/database.rb' <<<"$out"
+  chk "$command names the app-root fix" $? 0
+}
+missing_app_root_case doctor
+missing_app_root_case sync
 
 # The pins file lives at the app root, so a repository root that holds its
 # app in src/ names that app: the omitted resolution follows the standard
