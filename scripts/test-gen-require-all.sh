@@ -161,6 +161,24 @@ chk "the services seed default loads a nested file" $? 0
 bash "$G" groups --check >/dev/null 2>&1
 chk "every seed group is fresh after regeneration" $? 0
 
+# 3d2. The controller seed pins a namespaced base before the recursive sweep:
+#      `apple` sorts before `application_controller`, so a single recursive spec
+#      defines the subclass before its base and the server fails at boot.
+mk_app basefirst
+mkdir -p basefirst/app/controllers/api/apple
+printf 'module Api\n  class ApplicationController\n  end\nend\n' > basefirst/app/controllers/api/application_controller.rb
+printf 'module Api\n  module Apple\n    class TransactionsController < Api::ApplicationController\n    end\n  end\nend\n' > basefirst/app/controllers/api/apple/transactions_controller.rb
+bash "$G" basefirst >/dev/null 2>&1
+chk "the controller seed regenerates" $? 0
+grep -qF '# scan: controllers/**/application_controller.rb' basefirst/gen/controllers.rb
+chk "the seed scans application_controller before the sweep" $? 0
+base_line="$(grep -n 'require_relative "../app/controllers/api/application_controller"$' basefirst/gen/controllers.rb | cut -d: -f1)"
+apple_line="$(grep -n 'require_relative "../app/controllers/api/apple/transactions_controller"$' basefirst/gen/controllers.rb | cut -d: -f1)"
+if [[ -n $base_line && -n $apple_line ]] && ((base_line < apple_line)); then base_order=0; else base_order=1; fi
+chk "the base controller loads before a subclass whose folder sorts earlier" "$base_order" 0
+base_count="$(grep -c 'require_relative "../app/controllers/api/application_controller"$' basefirst/gen/controllers.rb)"
+chk "the base controller is required once" "$base_count" 1
+
 # 3e. The app's boot is the authority for the required groups: a tree pinned
 #     before the lib group existed (boot without gen/lib) generates without
 #     gen/lib.rb — a newer CLI must not demand a file its boot does not load.
