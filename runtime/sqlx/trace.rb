@@ -4,6 +4,12 @@
 # attribute contract; `Sqlx::Trace::QuerySummary` owns the low-cardinality SQL
 # summary. The adapter owns the connection and the driver call.
 #
+# The span name is the summary. A statement without a summary is named by the
+# DB system. `db.operation.name` and `db.collection.name` are not derived from
+# query text because one SQL statement can carry multiple operations and
+# collections; a caller that knows them from a structured query can set them
+# later.
+#
 # The summary never carries a bound value. `db.query.text` is opt-in and only
 # for the caller's parameterized SQL, so a statement whose values were rendered
 # by the adapter never reaches the wire.
@@ -21,19 +27,14 @@ module Sqlx
     # @yieldparam span [Snails::Tracer::Span, nil] the DB span, or nil
     # @yieldreturn [Object] the adapter's result
     # @return [Object] the block's return value
+    # @raise [ArgumentError] sql is not a String
     def self.span(sql, system, parameterized = false)
       return yield(nil) unless Snails.tracer.enabled?
 
-      parts = QuerySummary.parse(sql)
-      operation = parts[0]
-      collection = parts[1]
-      name = collection.empty? ? operation : operation + " " + collection
-      attributes = {
-        "db.system.name" => system,
-        "db.operation.name" => operation,
-        "db.query.summary" => name
-      }
-      attributes["db.collection.name"] = collection unless collection.empty?
+      summary = QuerySummary.summary(sql, system)
+      name = summary.nil? ? system : summary
+      attributes = { "db.system.name" => system }
+      attributes["db.query.summary"] = summary unless summary.nil?
       if parameterized && Snails.tracer.db_query_text && sql.include?("?")
         attributes["db.query.text"] = sql
       end

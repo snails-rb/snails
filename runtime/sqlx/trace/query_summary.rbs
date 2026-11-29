@@ -1,15 +1,18 @@
 module Sqlx
   module Trace
     module QuerySummary
-      def self.parse: (untyped sql) -> Array[String]
+      def self.summary: (String sql, String system) -> String?
 
-      private def self.known_operation?: (String operation) -> bool
-      private def self.skip_space: (String text, Integer from) -> Integer
-      private def self.word_end: (String text, Integer from) -> Integer
-      private def self.find_keyword: (String text, Integer from, String keyword) -> Integer
-      private def self.keyword_match?: (String text, Integer at, String keyword) -> bool
-      private def self.subquery_before?: (String text, Integer from, Integer upto) -> bool
-      private def self.collection_token: (String text, Integer from) -> String
+      class Lexer
+        def initialize: (String sql, String system) -> void
+        def tokens: () -> Array[untyped]
+      end
+
+      class SummaryBuilder
+        def initialize: (Array[untyped] tokens) -> void
+        def summary: () -> String?
+        def parts: () -> Array[String]
+      end
     end
   end
 end

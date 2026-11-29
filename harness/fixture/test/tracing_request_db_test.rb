@@ -119,7 +119,8 @@ class TracingRequestDbTest < TestBase
 
     db_attributes = db.attributes
     assert_equal backend_name, db_attributes["db.system.name"]
-    assert_equal "SELECT", db_attributes["db.operation.name"]
+    assert_equal nil, db_attributes["db.operation.name"]
+    assert_equal nil, db_attributes["db.collection.name"]
     assert_equal "SELECT", db_attributes["db.query.summary"]
     assert_equal 1, db_attributes["db.response.returned_rows"]
     assert_equal nil, db_attributes["db.query.text"]
@@ -261,6 +262,21 @@ class TracingRequestDbTest < TestBase
     assert_equal false, summary.include?("beta")
   end
 
+  # A literal that contains FROM is not a keyword; the summary keeps the
+  # actual table and the value stays out of the span name.
+  def test_db_summary_ignores_literals
+    capture = enable_tracing
+    Sqlx::Database.with_connection do
+      Sqlx::Database.exec("SELECT ' FROM secret' AS x FROM trace_items")
+    end
+    spans = flush_spans(capture)
+
+    span = find_span(spans, "SELECT trace_items")
+    assert_equal false, span.nil?
+    assert_equal "SELECT trace_items", span.attributes["db.query.summary"]
+    assert_equal false, span.name.include?("secret")
+  end
+
   # Opt-in `db.query.text` carries the parameterized statement and no bound
   # value; a raw statement still has no text.
   def test_db_query_text_is_opt_in_and_parameterized
@@ -280,7 +296,7 @@ class TracingRequestDbTest < TestBase
     i = 0
     while i < spans.length
       attributes = spans[i].attributes
-      if attributes["db.operation.name"] == "SELECT" && attributes["db.query.text"].nil?
+      if attributes["db.query.summary"] == "SELECT" && attributes["db.query.text"].nil?
         raw_span = spans[i]
       end
       i += 1
@@ -299,8 +315,9 @@ class TracingRequestDbTest < TestBase
     end
     spans = flush_spans(capture)
 
-    failed = find_span(spans, "UNKNOWN")
+    failed = find_span(spans, backend_name)
     assert_equal false, failed.nil?
+    assert_equal nil, failed.attributes["db.query.summary"]
     assert_equal :error, failed.status
     assert_equal 1, failed.events.length
     assert_equal "exception", failed.events[0]["name"]
@@ -318,6 +335,7 @@ FixtureRunner.run(TracingRequestDbTest, [
   "test_request_span_skips_an_unsampled_inbound_trace",
   "test_db_cache_hit_is_a_span",
   "test_db_spans_keep_values_out_of_the_summary",
+  "test_db_summary_ignores_literals",
   "test_db_query_text_is_opt_in_and_parameterized",
   "test_db_span_records_a_statement_failure"
 ])

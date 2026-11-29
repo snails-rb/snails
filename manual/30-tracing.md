@@ -22,13 +22,13 @@ Without a transport, Snails creates no spans and keeps no trace buffer. A config
 | Boundary | Span name | Kind | Notable attributes |
 |---|---|---|---|
 | Request | `GET /posts/:id` | `server` | `http.request.method`, `url.path`, `http.route`, `http.response.status_code`, `snails.request_id` |
-| Database | `SELECT posts` | `client` | `db.system.name`, `db.operation.name`, `db.collection.name`, `db.query.summary` |
+| Database | `SELECT posts` | `client` | `db.system.name`, `db.query.summary` |
 | Job enqueue | `SendEmailJob publish` | `producer` | `messaging.destination.name`, `messaging.operation`, `snails.job.name` |
 | Job run | `SendEmailJob process` | `consumer` | `messaging.destination.name`, `messaging.operation`, `snails.job.name`, `snails.job.id`, `snails.job.attempt` |
 
 A request span opens after CORS handling and before the database lease. Its name starts as the HTTP method and becomes the route pattern when a route matches. A valid inbound `traceparent` header continues the caller's trace. A malformed header is ignored and the request starts a new trace.
 
-A database span wraps each `exec`, `exec_read`, `exec_write`, and `exec_query` call. A cached read also creates a span and records `snails.db.cache_hit=true`. The span name and summary contain the operation and table name, not SQL values. Parameterized SQL text is opt-in with `Snails.tracer.db_query_text = true`; raw `exec` and `exec_query` text is never included.
+A database span wraps each `exec`, `exec_read`, `exec_write`, and `exec_query` call. A cached read also creates a span and records `snails.db.cache_hit=true`. The span name and summary contain the operation and table names, not SQL values. A statement with no recognizable operation is named by the database system. Raw SQL does not set `db.operation.name` or `db.collection.name`, because one statement can carry multiple operations and tables; `db.query.summary` keeps them in order. Parameterized SQL text is opt-in with `Snails.tracer.db_query_text = true`; raw `exec` and `exec_query` text is never included.
 
 A job enqueue opens a producer span. The job body opens a consumer span in the worker that drains it. Snails creates no spans for its own trace and log delivery jobs, so delivery cannot feed its own pipeline.
 
