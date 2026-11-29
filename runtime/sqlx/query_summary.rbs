@@ -1,0 +1,13 @@
+module Sqlx
+  module QuerySummary
+    def self.parse: (untyped sql) -> Array[String]
+
+    private def self.known_operation?: (String operation) -> bool
+    private def self.skip_space: (String text, Integer from) -> Integer
+    private def self.word_end: (String text, Integer from) -> Integer
+    private def self.find_keyword: (String text, Integer from, String keyword) -> Integer
+    private def self.keyword_match?: (String text, Integer at, String keyword) -> bool
+    private def self.subquery_before?: (String text, Integer from, Integer upto) -> bool
+    private def self.collection_token: (String text, Integer from) -> String
+  end
+end
