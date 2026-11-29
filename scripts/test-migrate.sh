@@ -4,7 +4,7 @@
 # when a PostgreSQL server is reachable at PG_URL or the local default.
 #
 # Cases: pending/applied status, idempotent apply + ledger, `load` (fresh
-# create/load/apply/dump, schema-only reload, existing-data preservation),
+# create/apply/dump, schema-only reload, existing-data preservation),
 # adapter-file selection and not-applicable reporting,
 # ambiguity and ledger-gap detection, the DB_OWNER=external refusal, `dump` (the schema dump
 # writer: generated format, idempotent rerun, its guards — no history, no
@@ -477,10 +477,9 @@ chk "apply on a missing storage dir exits 0" "$code" "0"
 chk "apply creates the sqlite storage dir" "$([[ -d $FRESH/storage ]] && echo yes || echo no)" "yes"
 chk "apply creates the default database file" "$([[ -f $FRESH/storage/development.sqlite3 ]] && echo yes || echo no)" "yes"
 
-# --- load: the explicit initialization command. A fresh target loads the
-# schema dump, replays the migrations into the ledger, and refreshes the
-# schema dump. An initialized target skips the schema dump load and applies only
-# new migrations.
+# --- load: the explicit initialization command. A fresh target applies the
+# migrations in order (the schema dump is generated output, not the input); an
+# initialized target applies only new migrations.
 LOAD="$WORK/load"
 mkdir -p "$LOAD/db/migrate" "$LOAD/config"
 cat > "$LOAD/pins.toml" <<'PINS'
@@ -505,7 +504,7 @@ out=$(bash "$ENGINE" load --app "$LOAD" --database "$LOAD_DB" 2>&1); code=$?
 chk "load exits 0" "$code" "0"
 chk_has "load reports the ready database" "$out" "database ready"
 chk "load created the database" "$([[ -f $LOAD_DB ]] && echo yes || echo no)" "yes"
-chk "load created the table from the schema dump" "$(sqlite3 "$LOAD_DB" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='load_items';")" "1"
+chk "load created the table from the migration" "$(sqlite3 "$LOAD_DB" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='load_items';")" "1"
 chk "load recorded the ledger" "$(sqlite3 "$LOAD_DB" "SELECT count(*) FROM schema_migrations;")" "1"
 bash "$ENGINE" verify --app "$LOAD" --database "$LOAD_DB" >/dev/null 2>&1
 chk "load keeps the schema dump in step" "$?" "0"
@@ -525,6 +524,41 @@ chk "load applies the new migration" "$code" "0"
 chk "the new table exists" "$(sqlite3 "$LOAD_DB" "SELECT count(*) FROM sqlite_master WHERE name='load_extra';")" "1"
 chk "load refreshed the schema dump" "$(grep -c 'CREATE TABLE IF NOT EXISTS load_extra' "$LOAD/db/schema.sql")" "1"
 chk "load kept the earlier row" "$(sqlite3 "$LOAD_DB" "SELECT name FROM load_items;")" "kept"
+
+# --- a fresh load replays the history: an ALTER migration and a data
+# migration run against an empty database, even though the generated schema
+# dump already carries the ALTER's column. Loading the dump first would make
+# the ALTER a duplicate-column error.
+REPLAY="$WORK/load-replay"
+mkdir -p "$REPLAY/db/migrate" "$REPLAY/config"
+cat > "$REPLAY/pins.toml" <<'PINS'
+APP_NAME="load-replay-fixture"
+PINS
+cat > "$REPLAY/config/database.rb" <<'RB'
+require_relative "../snails-core/database/sqlite"
+RB
+cat > "$REPLAY/db/migrate/0001_create_replay_items.sql" <<'SQL'
+CREATE TABLE IF NOT EXISTS replay_items (id INTEGER PRIMARY KEY, name TEXT);
+SQL
+cat > "$REPLAY/db/migrate/0002_add_replay_metadata.sql" <<'SQL'
+ALTER TABLE replay_items ADD COLUMN metadata TEXT;
+SQL
+cat > "$REPLAY/db/migrate/0003_seed_replay_items.sql" <<'SQL'
+INSERT INTO replay_items (id, name, metadata) VALUES (1, 'seed', '{}');
+SQL
+REPLAY_DB="$REPLAY/storage/replay.sqlite3"
+bash "$ENGINE" dump --app "$REPLAY" >/dev/null
+chk "the replay fixture's dump carries the ALTER column" "$(grep -c 'metadata TEXT' "$REPLAY/db/schema.sql")" "1"
+out=$(bash "$ENGINE" load --app "$REPLAY" --database "$REPLAY_DB" 2>&1); code=$?
+chk "a fresh load replays ALTER and data migrations" "$code" "0"
+chk "the replay load recorded all three versions" "$(sqlite3 "$REPLAY_DB" "SELECT count(*) FROM schema_migrations;")" "3"
+chk "the ALTER column exists once" "$(sqlite3 "$REPLAY_DB" "SELECT count(*) FROM pragma_table_info('replay_items') WHERE name='metadata';")" "1"
+chk "the data migration ran" "$(sqlite3 "$REPLAY_DB" "SELECT name FROM replay_items WHERE id=1;")" "seed"
+bash "$ENGINE" verify --app "$REPLAY" --database "$REPLAY_DB" >/dev/null 2>&1
+chk "the replay load keeps the schema dump in step" "$?" "0"
+out=$(bash "$ENGINE" load --app "$REPLAY" --database "$REPLAY_DB" 2>&1); code=$?
+chk "a second replay load applies nothing" "$code" "0"
+chk "a second replay load keeps the seed row once" "$(sqlite3 "$REPLAY_DB" "SELECT count(*) FROM replay_items WHERE id=1;")" "1"
 
 # --- a schema-only app (no migration files) still needs the explicit load:
 # the schema dump is the only way to create its tables.

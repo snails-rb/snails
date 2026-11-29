@@ -1,12 +1,13 @@
 #!/bin/bash
 # Schema migrations — the incremental half of the schema contract. The
-# convention file (db/schema.sql — tables, indexes, views) provisions a
-# FRESH database; this runner brings an EXISTING one forward, one ordered
-# db/migrate/<version>_<name>[.<adapter>].sql at a time, recording what ran in
-# schema_migrations. `dump` regenerates the schema dump from those same
-# migration files — one writer, so the schema dump cannot drift from its
-# history — and `verify` proves the committed schema dump equals that output,
-# byte for byte.
+# convention file (db/schema.sql — tables, indexes, views) is generated from
+# the migration history: the test harness and the model-column generator read
+# it, and `verify` proves it matches a replay. `load` provisions a FRESH
+# database by applying the migrations in order; this runner brings an
+# EXISTING one forward, one ordered db/migrate/<version>_<name>[.<adapter>].sql
+# at a time, recording what ran in schema_migrations. `dump` regenerates the
+# schema dump from those same migration files — one writer, so the schema dump
+# cannot drift from its history.
 #
 # Contract:
 #   - the file name's leading digits are the migration version, and files
@@ -14,9 +15,11 @@
 #     is not that order (one tree can mix a 4-digit ordinal version with
 #     a 14-digit UTC timestamp version).
 #   - forward-only: no down files. Rollback is restoring a backup.
-#   - files are idempotent (tables/indexes IF NOT EXISTS, views DROP VIEW
-#     IF EXISTS + CREATE VIEW), so an existing database adopts the ledger
-#     by replaying: objects it already has are left alone.
+#   - files are replay-safe for adoption (tables/indexes IF NOT EXISTS, views
+#     DROP VIEW IF EXISTS + CREATE VIEW): an existing database without a
+#     ledger adopts it by replaying. A fresh `load` applies each file once to
+#     an empty database, so ALTER/rebuild migrations do not need a reapply
+#     guard.
 #   - the schema dump is generated output: edit the migration files, then
 #     `dump`. Never hand-edit db/schema.sql: the reasoning behind the schema
 #     change belongs in the migration file, and `verify` fails on a hand edit.
@@ -77,8 +80,8 @@ usage: snails migrate <status|apply|load|verify|check|dump> [--app DIR] [--datab
 
   status   applied/pending/not-applicable, plus a ledger gap check
   apply    run pending migrations in order, recording each in the ledger
-  load     initialize the database: create it, load db/schema.sql, apply
-           pending migrations, then refresh the schema dump
+  load     initialize the database: create it, apply the migrations,
+           then refresh the schema dump (a schema-only app loads db/schema.sql)
   verify   check the committed schema dump against the migration files
   dump     regenerate db/schema.sql (tables, indexes, views) from the
            migration files — the schema dump is generated output
@@ -508,10 +511,9 @@ cmd_apply() {
   printf '%s applied\n' "${#PENDING[@]}"
 }
 
-# Load the committed schema dump into the target. A migration-owning app uses
-# this only before the ledger exists — replaying ALTER-style migrations over
-# an initialized database is not safe. A schema-only app reloads the schema
-# dump on every load because it has no migration path.
+# Load the committed schema dump into the target. Only a schema-only app uses
+# this: a migration-owning app applies its history, so replaying ALTER-style
+# migrations over a dump that already carries their effect cannot happen.
 load_schema_dump() {
   local schema_file="$APP/db/schema.sql"
   [[ -f $schema_file ]] || return 0
@@ -529,7 +531,7 @@ load_schema_dump() {
 }
 
 # `migrate dump` is the only writer of the schema dump; load delegates to it
-# so the schema file it just loaded and the migration history stay in step.
+# so the schema file and the migration history stay in step.
 run_dump() {
   local args=(dump --app "$APP")
   if [[ $DB_ADAPTER == pg ]]; then
@@ -540,11 +542,11 @@ run_dump() {
 }
 
 # The explicit setup command: the equivalent of Rails' db:prepare. A fresh
-# database is created, the schema dump is loaded when one exists, pending
-# migrations are replayed to record the ledger, and the schema dump is
-# regenerated from the files. An initialized migration-owning database skips
-# the schema dump load and only applies pending migrations; a schema-only app
-# reloads its schema dump because it has no migration path.
+# database is created and all migrations are applied in order; an initialized
+# database applies the pending tail. The schema dump is regenerated from the
+# files. The dump provisions a schema-only app (no migration path) and feeds
+# the harness and the build — a migration-owning app never loads it here,
+# because its statements already carry every migration's effect.
 cmd_load() {
   die_orphans
 
@@ -554,19 +556,13 @@ cmd_load() {
   fi
 
   ensure_target_dir
-  # A schema-only app has no migration path, so its schema dump is the schema:
-  # reload it every time. A migration-owning app loads it only when the
-  # target has no ledger — replaying ALTER-style migrations over an
-  # initialized database is not safe.
-  if ((LEDGER_PRESENT == 0)) || ((${#VERSIONS[@]} == 0)); then
+  if ((${#VERSIONS[@]} == 0)); then
     load_schema_dump
-  fi
-  if ((${#PENDING[@]} > 0)); then
-    cmd_apply
-  else
     # A schema-only app has no migration to create the ledger; the empty
     # table still marks the database as initialized for the boot check.
     ensure_ledger
+  else
+    cmd_apply
   fi
   if ((${#VERSIONS[@]} > 0)); then
     run_dump
@@ -730,7 +726,8 @@ build_schema_dump() {
 # dependency always lands before its dependent). sqlite never validates view
 # bodies at all. Tables and indexes keep IF NOT EXISTS (sqlite strips it from
 # stored DDL); views keep the plain CREATE VIEW the hand-written files
-# carried — the schema dump only needs to provision a fresh database.
+# carried — the dump is generated for a fresh database (the test harness, or
+# a schema-only app's first load).
 generate_schema_dump() { # <replay_db> <out_dir>
   local db="$1" out="$2" rid type name sql table_body="" view_body="" body ids
   SCHEMA_DUMP_STATEMENTS=0

@@ -109,11 +109,12 @@
 #       <version>_<name>[.<adapter>].sql — the version is a numeric
 #       prefix (new files: UTC timestamp YYYYMMDDHHMMSS) — applied in
 #       numeric version order and recorded in schema_migrations;
-#       `load` initializes the database (create, load db/schema.sql,
-#       apply pending, refresh the schema dump); `dump` regenerates the
-#       schema dump (db/schema.sql — tables, indexes, views) from those
-#       migration files — generated output, never hand-edited — and
-#       `verify` proves the committed schema dump equals that output;
+#       `load` initializes the database (create, apply the migrations,
+#       refresh the schema dump; a schema-only app loads db/schema.sql);
+#       `dump` regenerates the schema dump (db/schema.sql — tables,
+#       indexes, views) from those migration files — generated output,
+#       never hand-edited — and `verify` proves the committed schema dump
+#       equals that output;
 #       `check` exits 1 when the database is uninitialized or a migration
 #       is pending (the read-only dev-server boot check). For
 #       pg, dump and verify replay into a throwaway schema on the target
@@ -318,8 +319,8 @@ Manage schema migrations and database initialization.
 Commands:
   status   Show applied and pending migrations
   apply    Apply pending migrations in order
-  load     Initialize the database: create it, load db/schema.sql, apply
-           pending migrations, then refresh the schema dump
+  load     Initialize the database: create it, apply the migrations,
+           then refresh the schema dump (a schema-only app loads db/schema.sql)
   verify   Check the committed schema dump against the migration files
   dump     Regenerate db/schema.sql (tables, indexes, views) from the
            migration files — the schema dump is generated output
@@ -361,9 +362,9 @@ HELP
       cat <<'HELP'
 Usage: snails migrate load [--app DIR] [--database TARGET] [--verbose]
 
-Initialize the database: create it, load db/schema.sql when one exists,
-apply pending migrations, then refresh the schema dump. An initialized
-database skips the schema dump load and only applies pending migrations.
+Initialize the database: create it, apply the migrations, then refresh
+the schema dump. A schema-only app loads db/schema.sql. An initialized
+database applies only pending migrations.
 HELP
       ;;
     verify)
@@ -1959,7 +1960,7 @@ cmd_new() {
   fi
   echo "  cd $dir"
   if ((full)); then
-    echo "  snails migrate load   create the database, load db/schema.sql, and apply the migrations"
+    echo "  snails migrate load   create the database and apply the migrations"
   fi
   echo "  bin/dev          start the development server"
   echo "  bin/test         run the test suite"
