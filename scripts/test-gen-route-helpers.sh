@@ -43,10 +43,11 @@ chk() {
 
 mk_app() {
   # mk_app <dir> <routes file> — an app tree with a route table, gen/, and
-  # the database configuration the shared resolver marks an app root by.
+  # the pins.toml the shared resolver marks an app root by.
   rm -rf "$1"
   mkdir -p "$1/config" "$1/gen"
   cp "$2" "$1/config/routes.rb"
+  printf 'SPINEL_REV="%s"\nAPP_NAME="%s"\n' "$spinel_rev" "$(basename "$1")" > "$1/pins.toml"
   printf 'require_relative "../snails-core/database/sqlite"\n' > "$1/config/database.rb"
 }
 

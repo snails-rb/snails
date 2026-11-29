@@ -327,7 +327,7 @@ Commands:
            pending (read-only)
 
 Options:
-  --app DIR          App root (default: nearest config/database.rb above $PWD)
+  --app DIR          App root (default: nearest pins.toml above $PWD)
   --database TARGET  Database target (default: adapter env, then storage/development.sqlite3)
                      sqlite dump takes no target (it reads migration files
                      only); pg dump/verify replay into a throwaway schema on
@@ -742,7 +742,7 @@ cmd_doctor() {
   else
     app_root="$(app_root_for "$app_root")"
   fi
-  [[ -d $app_root ]] || { echo "[snails] no such app root: $app_root" >&2; exit 1; }
+  require_app_directory "$app_root"
 
   printf '[snails] doctor: %s\n' "$app_root"
   printf '  ok    CLI %s\n' "$(cli_version_text)"
@@ -853,8 +853,8 @@ cmd_doctor() {
     # successful progress lines; the actionable line is the stale/failure
     # report.
     local reason
-    reason="$(printf '%s\n' "$out" | grep -E 'stale|missing|not found|failed|violates|no app root|not published' | head -n1)"
-    [[ -n $reason ]] || reason="$(printf '%s\n' "$out" | grep -v '^notice:' | head -n1)"
+    reason="$(printf '%s\n' "$out" | grep -E 'no such app root|no app root|stale|missing|not found|failed|violates|not published' | head -n1)" || true
+    [[ -n $reason ]] || reason="$(printf '%s\n' "$out" | grep -v '^notice:' | head -n1)" || true
     printf '        %s\n' "$reason"
     if ((verbose)); then printf '%s\n' "$out" | sed 's/^/        /'; fi
   fi
@@ -1036,15 +1036,6 @@ require_cli_meets_pin() {
   echo "[snails] pins.toml requires snails $pin or newer, but this CLI is $cli_version" >&2
   echo "[snails] install it with: curl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash -s -- --version $pin" >&2
   return 1
-}
-
-# Read the retired DB adapter declaration (DB=sqlite|pg). The adapter now
-# lives in the app's config/database.rb. This value seeds that file when sync
-# finds a tree without it, and is passed to the engine so a pin from before
-# the app-owned database configuration still materializes its runtime/db.rb
-# correctly. Unset means sqlite (the core default).
-pins_db() {
-  pins_get "$1" DB
 }
 
 # pins_declared_spinel <file> — the spinel revision a pins file declares:
@@ -1482,8 +1473,8 @@ report_core_drift() {
 }
 
 cmd_sync() {
-  local app_root="" pins="" check=0 verbose=0 db="" from_checkout=0 explicit=0
-  local skip_toolchain=0
+  local app_root="" pins="" check=0 verbose=0 from_checkout=0 explicit=0
+  local skip_toolchain=0 toolchain="" toolchain_dir=""
   while (($#)); do
     case "$1" in
       --pins)    pins="${2:-}"; explicit=1; shift 2 ;;
@@ -1504,7 +1495,14 @@ cmd_sync() {
     # same root through resolve_app_root.
     app_root="$(app_root_for "$app_root")"
   fi
-  [[ -d $app_root ]] || { echo "[snails] no such app root: $app_root" >&2; exit 1; }
+  # An explicit --pins names the declaration file; the app root may be a
+  # fixture tree without its own pins.toml (the CLI names the app explicitly).
+  # Otherwise the app root is the directory that carries pins.toml.
+  if ((explicit)); then
+    require_app_directory "$app_root"
+  else
+    require_app_root "$app_root"
+  fi
 
   # The core checkout is the vendor source, not an app tree: syncing it
   # onto itself would delete its runtime/, and a distribution CLI pointed at
@@ -1566,17 +1564,9 @@ cmd_sync() {
         echo "[snails] SNALS_REV unset in $pins" >&2
         exit 1
       fi
-      echo "[snails] $pins has no SNALS_REV — declaration only; vendoring from this checkout"
     else
       rev="$(resolve_pin_rev "$rev" "$pins")" || exit 1
     fi
-    # DB is the retired adapter declaration: the engine seeds a missing
-    # config/database.rb from it (sqlite default), and an engine from a
-    # revision that predates the app-owned database configuration
-    # materializes its runtime/db.rb from it, so such a pin still syncs its
-    # adapter correctly. The current engine ignores it once the database
-    # configuration exists.
-    db="$(pins_db "$pins")"
   fi
   if [[ -n $rev && $from_checkout -eq 0 ]]; then
     if ((DIST_MODE)); then
@@ -1649,19 +1639,18 @@ cmd_sync() {
   # keeps materializing). A pin older than the toolchain contract simply
   # predates the feature and keeps its old behavior.
   if [[ -n $pins && $skip_toolchain -eq 0 ]]; then
-    local toolchain="" engine_dir
-    engine_dir="$(resolve_engine_dir "$engine")"
-    if [[ -f "$engine_dir/toolchain.sh" ]]; then
-      toolchain="$engine_dir/toolchain.sh"
+    toolchain_dir="$(resolve_engine_dir "$engine")"
+    if [[ -f "$toolchain_dir/toolchain.sh" ]]; then
+      toolchain="$toolchain_dir/toolchain.sh"
     elif [[ -f "$engine/scaffold/harness/toolchain.sh" ]]; then
       toolchain="$engine/scaffold/harness/toolchain.sh"
     fi
     if [[ -n $toolchain ]]; then
       # shellcheck source=toolchain.sh
       source "$toolchain"
-      if ((check)); then
-        spinel_toolchain_check "$pins" "$app_root" "$verbose"
-      else
+      # --check reports the toolchain after the core result, so the action
+      # line stays first; the actual sync materializes it before the copy.
+      if ((!check)); then
         spinel_toolchain_ensure "$pins" "$verbose"
       fi
     else
@@ -1682,7 +1671,7 @@ cmd_sync() {
     if [[ -d $app_root/$SNAILS_VENDOR_DIR ]]; then
       cp -R "$app_root/$SNAILS_VENDOR_DIR" "$tmp/$SNAILS_VENDOR_DIR"
     fi
-    if ! SNAILS_VERSION="$stamp_version" SNAILS_REV="$stamp_rev" DB="$db" bash "$(resolve_engine_dir "$engine")/sync-runtime.sh" "$tmp" >/dev/null 2>"$staging_log"; then
+    if ! SNAILS_VERSION="$stamp_version" SNAILS_REV="$stamp_rev" bash "$(resolve_engine_dir "$engine")/sync-runtime.sh" "$tmp" >/dev/null 2>"$staging_log"; then
       echo "[snails] the staged rebuild behind --check failed:" >&2
       cat "$staging_log" >&2
       exit 1
@@ -1706,6 +1695,9 @@ cmd_sync() {
       fi
       exit 1
     fi
+    if [[ -n $toolchain ]]; then
+      spinel_toolchain_check "$pins" "$app_root" "$verbose"
+    fi
   else
     local engine_args=("$app_root")
     ((verbose)) && engine_args+=("--verbose")
@@ -1716,7 +1708,7 @@ cmd_sync() {
         result_verb="already in sync"
       fi
     fi
-    SNAILS_VERSION="$stamp_version" SNAILS_REV="$stamp_rev" DB="$db" bash "$(resolve_engine_dir "$engine")/sync-runtime.sh" "${engine_args[@]}"
+    SNAILS_VERSION="$stamp_version" SNAILS_REV="$stamp_rev" bash "$(resolve_engine_dir "$engine")/sync-runtime.sh" "${engine_args[@]}"
 
     # One result line on stdout says what is now vendored; the steps and
     # their detail (internal paths) stay on stderr. `checkout` covers a
@@ -2006,6 +1998,26 @@ cmd_verify_pin() {
   else
     bash "$SNAILS_ROOT/cli/verify-pin.sh" "$rev"
   fi
+}
+
+# require_app_directory <path> — stop when an explicit path names no
+# directory. Doctor uses this: a tree without pins.toml is still worth
+# inspecting, and doctor reports the missing pins file itself.
+require_app_directory() {
+  local path="$1"
+  [[ -d $path ]] && return 0
+  echo "[snails] no such app root: $path — pass the app root (the directory with pins.toml)" >&2
+  exit 2
+}
+
+# require_app_root <path> — stop when an explicit path is not an app root.
+# The app root is the directory that carries pins.toml; config/database.rb is
+# a required app file, not the marker.
+require_app_root() {
+  local path="$1"
+  is_app_root "$path" && return 0
+  echo "[snails] no such app root: $path — pass the app root (the directory with pins.toml)" >&2
+  exit 2
 }
 
 # pins_file_or_fail <dir> — the pins file at or above <dir>, or one line
@@ -2345,6 +2357,7 @@ cmd_harness() {
     app_root="$(app_root_for "$app_root")"
   fi
   require_cli_meets_pin "$app_root" || exit 1
+  require_app_root "$app_root"
   [[ -d "$app_root/test" ]] || {
     if [[ -d "$app_root/harness/test" ]]; then
       echo "[snails] harness/test is retired — move the cases to $app_root/test/ and the support to $app_root/test/support/ before running the gate" >&2

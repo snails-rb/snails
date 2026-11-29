@@ -240,16 +240,14 @@ chk_has "refusal is the ownership one" "$out" "external"
 cp "$WORK/pins.bak" "$APP/pins.toml"
 migrate apply >/dev/null 2>&1
 
-# --- the retired configuration name is still read: an app that has not bumped
-# its core pin runs the old scaffold (its boot chain requires `config/db`), so the
-# detector must resolve the same adapter from it — sync migrates the name.
+# --- the retired configuration name is refused: nothing reads it.
 LEGACY="$WORK/legacyapp"
 cp -r "$APP" "$LEGACY"
 rm -f "$LEGACY/config/database.rb"
 printf 'require_relative "../runtime/db_sqlite"\n' > "$LEGACY/config/db.rb"
 out=$(bash "$ENGINE" status --app "$LEGACY" --database "$LEGACY/storage/test.sqlite3" 2>&1); code=$?
-chk "status resolves the adapter from a retired entry name" "$code" "0"
-chk_has "the retired entry reads as the sqlite adapter" "$out" "2 applied"
+chk "status refuses the retired configuration name" "$code" "2"
+chk_has "the refusal names config/database.rb" "$out" "no config/database.rb under"
 
 # --- adapter files: a pg-only migration is not applicable; a paired one
 # prefers the adapter file.
@@ -598,7 +596,7 @@ chk_has "the refusal names the fix" "$out" "pass --app"
 out=$(bash "$ENGINE" status --app "$WORK/missing" 2>&1); code=$?
 chk "a missing --app exits 2" "$code" "2"
 chk_has "the missing --app message keeps the path" "$out" "no such app root: $WORK/missing"
-chk_has "the missing --app message names the fix" "$out" "pass the directory that holds config/database.rb"
+chk_has "the missing --app message names the fix" "$out" "pass the app root (the directory with pins.toml)"
 
 out=$(cd "$APP/storage" && "$CLI" migrate status 2>&1); code=$?
 chk "cli migrate resolves from a subdirectory" "$code" "0"
@@ -684,8 +682,8 @@ PROJECT2="$WORK/project-noapp"
 mkdir -p "$PROJECT2"
 printf 'APP_NAME="noapp"\n' > "$PROJECT2/pins.toml"
 out=$(cd "$PROJECT2" && bash "$ENGINE" status 2>&1); code=$?
-chk "a directory with pins but no app root refuses" "$code" "2"
-chk_has "the refusal names what it looked for" "$out" "no app root at or above $PROJECT2"
+chk "a pins-only directory without a database configuration refuses" "$code" "2"
+chk_has "the refusal names the missing database configuration" "$out" "no config/database.rb under $PROJECT2"
 
 # --- version prefixes: the format new migrations carry (a UTC timestamp)
 # and the ordering contract (ascending NUMERIC version, not the shell's
