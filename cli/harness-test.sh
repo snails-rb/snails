@@ -153,7 +153,7 @@ load_schema() {
   [[ -f "$SPIN_ROOT/db/schema.sql" ]] || return 0
   if [[ $DB_ADAPTER == sqlite ]]; then
     command -v sqlite3 >/dev/null || {
-      echo "[snails] sqlite3 not found — install it (the schema load uses the official client)" >&2
+      echo "[snails] sqlite3 not found — install sqlite3 (the schema load uses the official client)" >&2
       exit 1
     }
     if ! ( cd "$SPIN_ROOT" && sqlite3 -bail "$DATABASE_PATH" < db/schema.sql ) >>"$LOG" 2>&1; then
@@ -230,7 +230,7 @@ fi
 # through the CLI when the project copy is missing or stale — toolchain.sh).
 spinel_toolchain_env "$SPIN_ROOT"
 
-command -v spin >/dev/null || { echo "[snails] spin not found" >&2; exit 1; }
+require_spin "$SPIN_ROOT" || exit 1
 
 # 1. snails-core/ — the pins file declares the build source: "pin"
 #    restores SNALS_REV, "checkout" takes the core checkout's working tree.
@@ -284,20 +284,20 @@ BIN="$SPIN_ROOT/build/bin/$NAME"
 # 3. Bring up the DB adapter.
 DB_ADAPTER="$(database_adapter_for "$SPIN_ROOT")" || exit 1
 if [[ $DB_ADAPTER == pg ]]; then
-  command -v psql >/dev/null || { echo "[snails] psql not found (pg adapter)" >&2; exit 1; }
+  command -v psql >/dev/null || { echo "[snails] psql not found — install postgresql-client" >&2; exit 1; }
   if [[ -n ${PG_URL:-} ]]; then
     # The caller owns this database. The schema load below is deliberate:
     # a harness suite needs the app tables, and the sqlite path gets the
     # same fresh-schema treatment. Reusing a populated database is the
     # caller's choice; the contract is "disposable test database".
     psql "$PG_URL" -tAc "SELECT 1" >/dev/null 2>&1 || {
-      echo "[snails] cannot reach PG_URL — pass a disposable database for the pg adapter" >&2
+      echo "[snails] cannot reach PG_URL — use a disposable database for the pg adapter" >&2
       exit 1
     }
     export PG_URL
     echo "[snails] using PG_URL as the pg test database (no docker; schema loaded)" >&2
   else
-    command -v docker >/dev/null || { echo "[snails] docker not found (pg adapter; pass PG_URL to use an existing database)" >&2; exit 1; }
+    command -v docker >/dev/null || { echo "[snails] docker not found — set PG_URL to use an existing database, or install Docker for the test container" >&2; exit 1; }
     # Throwaway database, same rule as the server port: no shared fixed
     # defaults. The default container is named per run and its host port
     # is docker-assigned, so parallel suites never touch each other's

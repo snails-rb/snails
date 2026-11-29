@@ -12,6 +12,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../cli/vendor-dir.sh
 source "$ROOT/cli/vendor-dir.sh"
+# shellcheck source=../cli/app-root.sh
+source "$ROOT/cli/app-root.sh"
 # shellcheck source=../cli/core-check.sh
 source "$ROOT/cli/core-check.sh"
 # shellcheck source=../cli/toolchain.sh
@@ -1714,6 +1716,16 @@ grep -q 'no test/ under' checkout-pin.err
 chk "the layout message stays the checkout failure" $? 0
 if grep -q 'requires snails' checkout-pin.err; then pin_msg=1; else pin_msg=0; fi
 chk "a checkout prints no pin-version message" "$pin_msg" 0
+# A missing spin is the shared toolchain check, not a bare "not found":
+# the repair is the sync that materializes the pinned toolchain. The engine
+# branch is hard to reach without a broken toolchain, so the shared check
+# is exercised directly with an empty PATH.
+mkdir -p spin-missing/config no-tools
+printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > spin-missing/config/database.rb
+(cd spin-missing && PATH="$WORK/no-tools" require_spin .) > spin-missing.out 2>&1
+chk "a missing spin fails the shared check" $? 1
+grep -q 'spin not found — run: snails sync' spin-missing.out
+chk "the missing-spin repair names the sync command" $? 0
 bash "$CLI" help 2>&1 | grep -q '^  build-image'
 chk "overview lists build-image" $? 0
 bash "$CLI" help 2>&1 | grep -q '^  build-binary'
