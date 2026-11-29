@@ -323,9 +323,9 @@ else
   (cd "$out" && shasum -a 256 "$asset" > "$asset.sha256")
 fi
 
-echo "[publish-dist] built $out/$asset"
-echo "[publish-dist] built $out/$asset.sha256"
-echo "[publish-dist] built $out/pins.toml"
+echo "[publish-dist] built $out/$asset" >&2
+echo "[publish-dist] built $out/$asset.sha256" >&2
+echo "[publish-dist] built $out/pins.toml" >&2
 
 # The release reads version-first: a title a human can pin-tag by, and a
 # body that opens with the CLI install for this release, then the pin to
@@ -363,7 +363,7 @@ else
     fi
   } > "$notes_out"
 fi
-echo "[publish-dist] built $notes_out"
+echo "[publish-dist] built $notes_out" >&2
 
 if ((dry)); then
   echo "[publish-dist] target repo: $dist_repo"

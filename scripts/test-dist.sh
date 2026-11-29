@@ -122,14 +122,16 @@ RB
 REV="$(git -C "$ROOT" rev-parse HEAD)"
 
 # 1. dry-run builds the asset pair for the checkout's HEAD.
-bash "$PUB" HEAD --dry-run --out out > dry.out 2>&1
+bash "$PUB" HEAD --dry-run --out out > dry.out 2> dry.err
 chk "dry-run builds the assets" $? 0
 grep -q "release tag: rev-$REV" dry.out
 chk "the release tag prefixes the rev" $? 0
 grep -q "target repo: snails-rb/snails" dry.out
 chk "the dry run names the target repo" $? 0
-grep -q "built out/pins.toml" dry.out
+grep -q "built out/pins.toml" dry.err
 chk "the dry run builds the pins asset" $? 0
+if grep -q 'built ' dry.out; then built_stdout=1; else built_stdout=0; fi
+chk "the build progress stays off stdout" "$built_stdout" 0
 asset="out/snails-dist-$REV.tar.gz"
 [[ -f $asset && -f $asset.sha256 && -f out/pins.toml ]]
 chk "asset + sha256 sidecar + pins asset exist" $? 0
@@ -830,6 +832,12 @@ chk "the download progress is on stderr" $? 0
 # contract gives it — that script owns the string, this checks it arrived.
 grep -q "\[snails\] dist $FAKE -> " inst.out
 chk "the install result is on stdout" $? 0
+if grep -q 'not on PATH' inst.out; then note_stdout=1; else note_stdout=0; fi
+chk "the PATH note stays off stdout" "$note_stdout" 0
+grep -q 'not on PATH' inst.err
+chk "the PATH note is on stderr" $? 0
+grep -q "tip: 'snails install-shim'" inst.err
+chk "the install tip is on stderr" $? 0
 [[ -f "$WORK/ihome/dist/$FAKE/REV" && "$(cat "$WORK/ihome/dist/$FAKE/REV")" == "$FAKE" ]]
 chk "the dist lands under SNAILS_HOME" $? 0
 [[ "$(readlink "$WORK/ibin/snails")" == "$WORK/ihome/dist/$FAKE/bin/snails" ]]
