@@ -87,6 +87,7 @@ The manual is the product documentation for developers building an app. It lives
 - [Ruby Helpers](manual/19-ruby-helpers.md)
 - [Error Handling](manual/20-error-handling.md)
 - [Logging](manual/21-logging.md)
+- [Tracing](manual/30-tracing.md)
 
 **Operating**
 
