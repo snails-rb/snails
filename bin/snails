@@ -776,7 +776,10 @@ cmd_doctor() {
       older)
         printf '  fail  CLI %s is older than the pin %s\n' "$(dist_own_version)" "$pin_value"
         failed=$((failed + 1))
-        printf '        install the pin: curl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash -s -- --version %s\n' "$pin_value"
+        printf '        install it with: curl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash -s -- --version %s\n' "$pin_value"
+        if ((verbose)); then
+          printf '        running CLI: %s\n' "$SNAILS_ROOT/bin/snails"
+        fi
         ;;
       same)
         printf '  ok    CLI matches the pin (%s)\n' "$pin_value"
@@ -787,7 +790,7 @@ cmd_doctor() {
         ok=$((ok + 1))
         ;;
       *)
-        printf '  skip  CLI vs pin (a checkout, a commit pin, or an unstamped dist has no version order)\n'
+        printf '  skip  CLI version vs pin (no release version to compare)\n'
         ;;
     esac
     app_name="$(pins_get "$pins" APP_NAME)" || app_name=""
@@ -1030,9 +1033,8 @@ require_cli_meets_pin() {
   pins="$(pins_discover "$app_root")"
   pin="$(pins_rev "$pins")"
   cli_version="$(dist_own_version)"
-  echo "[snails] this app pins snails $pin, but this CLI is $cli_version ($SNAILS_ROOT/bin/snails)" >&2
-  echo "[snails] the CLI must be at or above the pin — install or activate $pin, then rerun ('which -a snails' shows which install runs first):" >&2
-  echo "[snails]   curl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash -s -- --version $pin" >&2
+  echo "[snails] pins.toml requires snails $pin or newer, but this CLI is $cli_version" >&2
+  echo "[snails] install it with: curl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash -s -- --version $pin" >&2
   return 1
 }
 

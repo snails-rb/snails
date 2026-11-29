@@ -80,9 +80,9 @@ The database is under contention. `Sqlx::Busy` is a SQLite lock wait past `DATAB
 
 `render(json: record)` uses `record.as_json` when the record defines it. Otherwise the encoder falls back to `to_s`. Give the model an `as_json` that returns the payload format. See [Time, Dates, and JSON](17-time-dates-and-json.md).
 
-### `this app pins snails vX.Y.Z, but this CLI is ...`
+### `pins.toml requires snails vX.Y.Z or newer, but this CLI is ...`
 
-The installed CLI is older than the app's pin. It stops `bin/dev` and `bin/test` because the pin's code expects a newer CLI. Install or activate the pinned release, then run the command again. `which -a snails` shows which install runs first when more than one exists. See [Updating Snails](26-updating-snails.md).
+The installed CLI is older than the app's pin. It stops `bin/dev` and `bin/test` because the pin's code expects a newer CLI. Install the pinned release, then run the command again. `which -a snails` shows which install runs first when more than one exists. See [Updating Snails](26-updating-snails.md).
 
 ### The first `snails new` stops in a compiler build
 

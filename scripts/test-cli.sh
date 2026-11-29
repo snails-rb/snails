@@ -1712,7 +1712,7 @@ bash "$CLI" harness dev checkout-pin >/dev/null 2>checkout-pin.err
 chk "a checkout CLI does not refuse a newer pin" $? 1
 grep -q 'no test/ under' checkout-pin.err
 chk "the layout message stays the checkout failure" $? 0
-if grep -q 'at or above the pin' checkout-pin.err; then pin_msg=1; else pin_msg=0; fi
+if grep -q 'requires snails' checkout-pin.err; then pin_msg=1; else pin_msg=0; fi
 chk "a checkout prints no pin-version message" "$pin_msg" 0
 bash "$CLI" help 2>&1 | grep -q '^  build-image'
 chk "overview lists build-image" $? 0

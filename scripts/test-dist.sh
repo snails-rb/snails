@@ -419,8 +419,10 @@ mk_gate_app() {
 mk_gate_app gate-old v9.9.9-rc.2
 vdist/bin/snails harness dev gate-old > gate.out 2>&1
 chk "a CLI older than the pin stops before the build" $? 1
-grep -q "this app pins snails v9.9.9-rc.2, but this CLI is v9.9.9-rc.1 ($WORK/vdist/bin/snails)" gate.out
-chk "the stop names both versions and the running path" $? 0
+grep -q "pins.toml requires snails v9.9.9-rc.2 or newer, but this CLI is v9.9.9-rc.1" gate.out
+chk "the stop names the requirement and the running version" $? 0
+if grep -q "$WORK/vdist/bin/snails" gate.out; then stop_path=1; else stop_path=0; fi
+chk "the default stop keeps the binary path out" "$stop_path" 0
 grep -q -- '--version v9.9.9-rc.2' gate.out
 chk "the stop names the install command" $? 0
 if grep -q 'no test/ under' gate.out; then layout_hint=1; else layout_hint=0; fi
@@ -433,8 +435,12 @@ SNAILS_GIT_BASE_URL="$GIT_DOWN" SNAILS_DIST_BASE_URL="$DIST_DOWN" \
 chk "doctor fails an older CLI" $? 1
 grep -q 'fail  CLI v9.9.9-rc.1 is older than the pin v9.9.9-rc.2' gate-doctor.out
 chk "doctor names the two versions" $? 0
-grep -q '        install the pin:' gate-doctor.out
+grep -q '        install it with:' gate-doctor.out
 chk "doctor names the install line" $? 0
+SNAILS_GIT_BASE_URL="$GIT_DOWN" SNAILS_DIST_BASE_URL="$DIST_DOWN" \
+  vdist/bin/snails doctor --verbose gate-old > gate-doctor-v.out 2>&1 || true
+grep -q "running CLI: $WORK/vdist/bin/snails" gate-doctor-v.out
+chk "doctor --verbose names the running path" $? 0
 
 vdist/bin/snails doctor vdemo > gate-same.out 2>&1
 chk "doctor passes the CLI that matches the pin" $? 0
@@ -450,7 +456,7 @@ chk "doctor reports the newer CLI" $? 0
 mk_gate_app gate-skip v9.9.9-rc.1
 SNAILS_GIT_BASE_URL="$GIT_DOWN" SNAILS_DIST_BASE_URL="$DIST_DOWN" \
   dist/bin/snails doctor gate-skip > gate-skip.out 2>&1 || true
-grep -q 'skip  CLI vs pin' gate-skip.out
+grep -q 'skip  CLI version vs pin' gate-skip.out
 chk "doctor skips an unstamped dist" $? 0
 
 # 5. serve the release layout locally: a dist for a synthetic rev (its
