@@ -386,8 +386,8 @@ echo "[snails] linked $SNAILS_BIN_DIR/snails -> $dest/bin/snails"
 
 case ":$PATH:" in
   *":$SNAILS_BIN_DIR:"*) ;;
-  *) echo "[snails] note: $SNAILS_BIN_DIR is not on PATH — add it to use the snails command" ;;
+  *) echo "[snails] note: $SNAILS_BIN_DIR is not on PATH — add it to use the snails command" >&2 ;;
 esac
 
 echo "[snails] ready — create a project: snails new <dir>"
-echo "[snails] tip: 'snails install-shim' adds spin/spinel shims that follow each project's pinned toolchain"
+echo "[snails] tip: 'snails install-shim' adds spin/spinel shims that follow each project's pinned toolchain" >&2
