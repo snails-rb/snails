@@ -35,7 +35,11 @@ while (($#)); do
 done
 
 [[ -n $APP_ROOT ]] || { echo "usage: snails sync <app_root> [--verbose]" >&2; exit 1; }
-[[ -d $APP_ROOT ]] || { echo "[snails] no such app root: $APP_ROOT — pass the directory that holds config/database.rb" >&2; exit 1; }
+[[ -d $APP_ROOT ]] || { echo "[snails] no such app root: $APP_ROOT — pass the app root (the directory with pins.toml)" >&2; exit 2; }
+if [[ -f $APP_ROOT/config/db.rb ]]; then
+  echo "[snails] config/db.rb is retired — rename it to config/database.rb and update its require; sync stopped" >&2
+  exit 2
+fi
 [[ -d $CORE ]] || { echo "[snails] the installed CLI is missing its runtime core — reinstall or upgrade snails" >&2; exit 1; }
 
 # Progress lines name app-relative paths by default; absolute paths and the
@@ -131,8 +135,7 @@ fi
 # config/environment.rb, and the config/database.rb configuration (all
 # required by the core boot chain) are core defaults, so missing files are
 # created from the scaffold seed (created once; contents are app-owned
-# afterwards, and sync never rewrites them). The retired configuration name
-# `config/db.rb` is migrated here (below). Then verify the scaffold contract
+# afterwards, and sync never rewrites them). Then verify the scaffold contract
 # (canonical byte match + GET /up + single definition — compare only, exit 1
 # on violation).
 # Runtime-only staging trees (no config/ and no app/, e.g. --check) have
@@ -185,55 +188,13 @@ if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
     created_from_scaffold "$dst"
   fi
 
-  # The database configuration the core boot chain requires. The retired name
-  # `config/db.rb` is migrated in place: the anchored backend require line
-  # IS the adapter declaration, so the adapter is read off it (never guessed)
-  # and only that line is rewritten — the rest of the app-owned file is
-  # preserved. Anything else fails with an error: a file with neither
-  # anchored require, or a tree with both names, must not build (the core
-  # boot chain requires exactly `config/database`).
-  legacy="$APP_ROOT/config/db.rb"
+  # The database configuration the core boot chain requires: seeded once
+  # from the scaffold/new template as sqlite. The app owns the file after
+  # that; `snails new --database=postgresql` stamps pg directly, and a
+  # missing file on an existing app is a partial tree that starts on sqlite.
   dst="$APP_ROOT/config/database.rb"
-  if [[ -f $legacy && -f $dst ]]; then
-    echo "[snails] both config/db.rb (retired) and config/database.rb exist — remove the retired file" >&2
-    exit 1
-  fi
-  if [[ -f $legacy ]]; then
-    matches="$(grep -E '^require_relative "\.\./runtime/db_(sqlite|postgresql)"$' "$legacy" || true)"
-    count="$(printf '%s\n' "$matches" | grep -c . || true)"
-    if [[ $count != 1 ]]; then
-      echo "[snails] $legacy: the retired database configuration must carry exactly one anchored backend require (runtime/db_sqlite or runtime/db_postgresql)" >&2
-      exit 1
-    fi
-    case "$matches" in
-      *db_postgresql*) backend="postgresql" ;;
-      *)               backend="sqlite" ;;
-    esac
-    old_line="$(printf '%s' "$matches")"
-    new_line="require_relative \"../$SNAILS_VENDOR_DIR/database/$backend\""
-    content=""
-    while IFS= read -r line || [[ -n $line ]]; do
-      if [[ $line == "$old_line" ]]; then
-        line="$new_line"
-      fi
-      content="$content$line"$'\n'
-    done < "$legacy"
-    printf '%s' "$content" > "$dst"
-    rm -f "$legacy"
-    echo "[snails] config/db.rb migrated to config/database.rb (adapter: $backend) — comments in this app-owned file may still name the retired paths; review them" >&2
-  fi
-
-  # The database configuration itself: seeded once from the scaffold/new
-  # template with the adapter spliced in. The retired DB environment
-  # variable (the pins DB= declaration) names the adapter, so an existing pg
-  # app keeps it; without it the core
-  # default is sqlite. App-owned from then on: sync never rewrites it.
   if [[ ! -f $dst ]]; then
-    case "${DB:-sqlite}" in
-      sqlite) backend="sqlite" ;;
-      pg)     backend="postgresql" ;;
-      *) echo "[snails] unknown DB adapter: ${DB:-}" >&2; exit 1 ;;
-    esac
+    backend="sqlite"
     mkdir -p "$APP_ROOT/config"
     content="$(<"$SNAILS_ROOT/scaffold/new/config/database.rb")"
     printf '%s\n' "${content//__DB_BACKEND__/$backend}" > "$dst"

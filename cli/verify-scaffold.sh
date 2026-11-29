@@ -90,7 +90,7 @@ app_root="$1"
 while [[ $app_root == */ && $app_root != / ]]; do
   app_root="${app_root%/}"
 done
-[[ -d $app_root ]] || struct_fail "no such app root: $app_root — pass the directory that holds config/database.rb"
+[[ -d $app_root ]] || struct_fail "no such app root: $app_root — pass the app root (the directory with pins.toml)"
 sync_arg="$(app_root_argument "$app_root")"
 sync_command="snails sync"
 [[ -n $sync_arg ]] && sync_command+=" $(shell_quote "$sync_arg")"
@@ -173,13 +173,12 @@ done
 #     `config/database`, which requires exactly one adapter
 #     (snails-core/database/sqlite or snails-core/database/postgresql). Which
 #     backend, and any app comments, are app-owned, so the contract here is
-#     that the file exists. Sync seeds a missing file once from the retired
-#     DB= declaration (sqlite default) and migrates the retired name
-#     (`config/db.rb`) in place, so an existing app is not broken by the
-#     change. A stray retired file is a hard error: nothing reads it, but a
-#     human would mistake it for the database configuration.
+#     that the file exists. Sync seeds a missing file once as sqlite and
+#     never rewrites an existing file. A stray retired file is a hard error:
+#     nothing reads it, but a human would mistake it for the database
+#     configuration.
 if [[ -f "$app_root/config/db.rb" ]]; then
-  errors+=("config/db.rb: the retired configuration name — rename it to config/database.rb (run: $sync_command to migrate the anchored require line)")
+  errors+=("config/db.rb: the retired configuration name — rename it to config/database.rb and update its require to the $SNAILS_VENDOR_DIR/database/ backend path")
 fi
 if [[ ! -f "$app_root/config/database.rb" ]]; then
   errors+=("config/database.rb: missing (the app's database configuration — the boot chain requires it; require exactly one of $SNAILS_VENDOR_DIR/database/sqlite or $SNAILS_VENDOR_DIR/database/postgresql, or rerun 'snails new' for the expected layout)")

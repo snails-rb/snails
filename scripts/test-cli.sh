@@ -139,6 +139,7 @@ compare_core() {
 
 mk_contract_app() {
   mkdir -p "$1/config" "$1/app" "$1/gen" "$1/$SNAILS_VENDOR_DIR" "$1/$SNAILS_VENDOR_DIR/snails" "$1/$SNAILS_VENDOR_DIR/boot"
+  printf 'APP_NAME="contract"\nSPINEL_REV="%s"\n' "$SPINEL_REV" > "$1/pins.toml"
   cp "$MAIN" "$1/main.rb"
   cp "$BOOT" "$1/$SNAILS_VENDOR_DIR/boot.rb"
   cp "$BOOT_ALL" "$1/$SNAILS_VENDOR_DIR/boot/all.rb"
@@ -251,19 +252,22 @@ chk "the refusal names the retired boot" $? 0
 chk "the refusal writes nothing" $? 0
 
 # 2a2. doctor: the expanded checks name the missing pin, environment, and
-#      database target without hiding the failure.
+#      database target without hiding the failure. The app root is the pins
+#      root, but doctor still inspects a tree without pins to report it.
+mv app/pins.toml app/pins.toml.saved
 bash "$CLI" doctor app > doctor.out 2>&1
 chk "doctor fails when pins are missing" $? 1
 grep -q 'pins.toml not found' doctor.out
 chk "doctor names the missing pins file" $? 0
-grep -q 'SNAILS_ENV: development' doctor.out
-chk "doctor reports the app environment" $? 0
-grep -q 'database target:' doctor.out
-chk "doctor reports the database target" $? 0
 SNAILS_ENV=production bash "$CLI" doctor app > doctor-prod.out 2>&1
 chk "doctor fails production without a key" $? 1
 grep -q 'SECRET_KEY_BASE is not set' doctor-prod.out
 chk "doctor names the missing production secret" $? 0
+mv app/pins.toml.saved app/pins.toml
+grep -q 'SNAILS_ENV: development' doctor.out
+chk "doctor reports the app environment" $? 0
+grep -q 'database target:' doctor.out
+chk "doctor reports the database target" $? 0
 
 # 2b. app-root resolution: every app-root command accepts its omission and
 # resolves the same way — nearest database configuration at or above $PWD. A
@@ -283,6 +287,7 @@ chk "verify-scaffold from the app root resolves" $? 0
 chk "gen-require-all resolves from the app root" $? 0
 mkdir -p bare/config
 printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > bare/config/database.rb
+printf 'APP_NAME="bare"\n' > bare/pins.toml
 (cd bare && bash "$CLI" harness test) >/dev/null 2>harness-resolve.err
 chk "harness resolves before checking for test/" $? 1
 grep -q "no test/ under $WORK/bare" harness-resolve.err
@@ -291,6 +296,25 @@ chk "harness resolution reaches the app root" $? 0
 chk "outside any app root refuses" $? 2
 grep -q 'pass <app_root>' outside.err
 chk "the refusal names the fix" $? 0
+# An explicit path that names no directory is the same usage error on both
+# CLI surfaces; sync also refuses a directory without pins.toml.
+app_root_missing_case() { # <command>
+  local command="$1" out rc
+  out="$(bash "$CLI" "$command" does-not-exist 2>&1)"
+  rc=$?
+  chk "$command refuses a missing app root" "$rc" 2
+  grep -q 'no such app root: does-not-exist — pass the app root (the directory with pins.toml)' <<<"$out"
+  chk "$command names the app-root fix" $? 0
+}
+app_root_missing_case doctor
+app_root_missing_case sync
+mkdir -p no-pins/config
+touch no-pins/.git
+printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > no-pins/config/database.rb
+bash "$CLI" sync no-pins >/dev/null 2>no-pins.err
+chk "sync refuses a directory without pins" $? 2
+grep -q 'no such app root: no-pins — pass the app root (the directory with pins.toml)' no-pins.err
+chk "the sync refusal names the pins marker" $? 0
 
 # The pins file lives at the app root, so a repository root that holds its
 # app in src/ names that app: the omitted resolution follows the standard
@@ -383,7 +407,7 @@ chk "no staging path leaks into the drift report" $? 1
 bash "$CLI" sync app --verbose > verbose-sync.out 2> verbose-sync.err
 chk "sync --verbose without --check is accepted" $? 0
 chk "the verbose sync keeps stdout to the result line" "$(wc -l < verbose-sync.out | tr -d ' ')" 1
-grep -q '\[snails\] app synced (core checkout)' verbose-sync.out
+grep -q '\[snails\] app synced (core checkout' verbose-sync.out
 chk "the result line names the vendored core" $? 0
 if grep -q 'rebuilt from' verbose-sync.err; then boot_source=1; else boot_source=0; fi
 chk "the retired boot rebuild detail is gone" "$boot_source" 0
@@ -891,17 +915,18 @@ chk "discovery: sync fails on the discovered pin's unknown rev" $? 1
 grep -q 'unknown SNALS_REV: aaaa1111' d1.out
 chk "discovery: the pins file at the app root is used" $? 0
 
-# (b) a start deeper inside the app climbs to that same file
+# (b) a start deeper inside the app climbs to that same file through the
+#     omitted resolution
 mkdir -p d1/src/nested
-bash "$CLI" sync d1/src/nested > d1nested.out 2>&1
+(cd d1/src/nested && bash "$CLI" sync) > d1nested.out 2>&1
 grep -q 'unknown SNALS_REV: aaaa1111' d1nested.out
 chk "discovery: a subdirectory start finds the app root's pins file" $? 0
 
 # (c) a discovered file without SNALS_REV is a declaration only: the
 #     sync falls back to this checkout and says so. SPINEL_REV is still
 #     part of the contract (a pins file that exists must declare the
-#     toolchain rev), and a legacy DB= only seeds a missing database configuration —
-#     it never overrides the app's config/database.rb.
+#     toolchain rev), and a retired DB= line is ignored — it never overrides
+#     the app's config/database.rb.
 mkdir -p d3/src/$SNAILS_VENDOR_DIR
 mk_contract_app d3/src
 cat > d3/src/pins.toml <<'CONF'
@@ -910,22 +935,21 @@ DB=pg
 CONF
 bash "$CLI" sync d3/src > d3.out 2>&1
 chk "discovery: no-SNALS_REV file falls back to the checkout" $? 0
-grep -q 'has no SNALS_REV' d3.out
+grep -q 'core checkout' d3.out
 chk "discovery: the fallback is announced" $? 0
 [[ ! -e d3/src/$SNAILS_VENDOR_DIR/database.rb ]] && grep -q database/sqlite d3/src/config/database.rb
-chk "a legacy DB= does not override the existing database configuration" $? 0
+chk "a retired DB= does not override the existing database configuration" $? 0
 
-# (c2) a tree without the database configuration gets it seeded once — the pins DB=
-#      names the adapter, and the file is app-owned from then on.
+# (c2) a tree without the database configuration gets it seeded once as
+#      sqlite; the retired DB= no longer names the adapter.
 rm d3/src/config/database.rb
 bash "$CLI" sync d3/src > d3seed.out 2>&1
 chk "a missing database configuration is seeded by sync" $? 0
-grep -Fq "require_relative \"../$SNAILS_VENDOR_DIR/database/postgresql\"" d3/src/config/database.rb
-chk "the pins DB= names the seeded adapter" $? 0
+grep -Fq "require_relative \"../$SNAILS_VENDOR_DIR/database/sqlite\"" d3/src/config/database.rb
+chk "the missing configuration seeds sqlite" $? 0
 
 # (d) a checkout source is a declaration: the pins file names it, and sync
-#     does not verify the pin rev in that mode (the legacy DB= is seed-only
-#     there too — the adapter is config/database.rb)
+#     does not verify the pin rev in that mode
 mkdir -p d4/src/$SNAILS_VENDOR_DIR
 mk_contract_app d4/src
 cat > d4/src/pins.toml <<'CONF'
@@ -1289,6 +1313,7 @@ grep -q 'core checkout itself' guard.out
 chk "the refusal names the core checkout" $? 0
 mkdir -p fake-core/scaffold
 cp "$ROOT/scaffold/main.rb" fake-core/scaffold/main.rb
+printf 'APP_NAME="fake-core"\n' > fake-core/pins.toml
 bash "$CLI" sync fake-core > guard-marker.out 2>&1
 chk "sync refuses a core checkout by its scaffold marker" $? 1
 grep -q 'scaffold/' guard-marker.out
@@ -1714,14 +1739,15 @@ bash "$CLI" harness dev ghapp >/dev/null 2>&1
 chk "harness dev without test/ fails loudly" $? 1
 # A tree that still carries harness/test names the layout move before the
 # test/ requirement, so the migration error is the one the user sees.
-mkdir -p legacy/config legacy/harness/test
-printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > legacy/config/database.rb
-printf '# old case\n' > legacy/harness/test/old_test.rb
-bash "$CLI" harness test legacy > legacy.err 2>&1
+mkdir -p retired-layout/config retired-layout/harness/test
+printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > retired-layout/config/database.rb
+printf 'APP_NAME="retired-layout"\n' > retired-layout/pins.toml
+printf '# old case\n' > retired-layout/harness/test/old_test.rb
+bash "$CLI" harness test retired-layout > retired-layout.err 2>&1
 chk "a retired harness/test tree fails loudly" $? 1
-grep -q 'harness/test is retired' legacy.err
+grep -q 'harness/test is retired' retired-layout.err
 chk "the message names the retired test layout" $? 0
-grep -q 'test/support/' legacy.err
+grep -q 'test/support/' retired-layout.err
 chk "the message names the support move" $? 0
 # The CLI/pin gate belongs to a release CLI: a checkout cannot order itself
 # against the pin, so it passes and the layout message stays the failure the
@@ -1810,6 +1836,7 @@ out="$( (cd pp && bash "$CLI" pins-path) )"
 [[ $out == "$expected" ]]
 chk "pins-path defaults to the current directory" $? 0
 mkdir -p legacy/src
+touch legacy/.git
 echo 'SPINEL_REV=1d26ef6' > legacy/src/pins.conf
 bash "$CLI" pins-path legacy/src > legacy.out 2>&1
 chk "pins-path refuses the retired pins.conf name" $? 1

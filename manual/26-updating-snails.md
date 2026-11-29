@@ -47,8 +47,7 @@ Exit code 0 means everything matches. A mismatch prints what disagrees and exits
 `snails sync --check` reports the same comparison without writing anything:
 
 ```text
-[snails] /tmp/manual-demo/.spinel/toolchain in sync
-[snails] /tmp/manual-demo snails-core in sync
+[snails] core in sync
 ```
 
 A project on an edge pin (`SNALS_REV` is a full commit) resolves that commit from the checkout or the published dist. An installed release resolves a `vX.Y.Z` pin through the release tagged with that version.

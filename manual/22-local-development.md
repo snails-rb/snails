@@ -6,8 +6,7 @@
 
 ```text
 [snails] pins ok
-[snails] /tmp/manual-demo/.spinel/toolchain in sync
-[snails] /tmp/manual-demo snails-core in sync
+[snails] core in sync
 build manual-demo (up to date)
 [snails] serving manual-demo on http://127.0.0.1:3000
 [snails] log: tmp/development.log (append)

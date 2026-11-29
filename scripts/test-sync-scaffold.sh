@@ -357,13 +357,13 @@ chk "existing boot profile kept (app-owned)" $? 0
 # DB adapter: the database configuration is the app's config/database.rb — app-owned,
 # never touched by sync, and the vendored core carries both backends
 # with no database configuration, so it is byte-identical across adapters. A tree without
-# the entry is seeded once from the retired DB env (sqlite default); a tree
-# still carrying the retired name (config/db.rb) is migrated below.
+# the entry is seeded once as sqlite; a tree still carrying the retired name
+# (config/db.rb) is refused.
 mk_contract_app s-adapter-a
 mk_contract_app s-adapter-b
 printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > s-adapter-a/config/database.rb
 printf 'require_relative "../%s/database/postgresql"\n' "$SNAILS_VENDOR_DIR" > s-adapter-b/config/database.rb
-DB=pg bash "$SR" s-adapter-a >/dev/null
+bash "$SR" s-adapter-a >/dev/null
 bash "$SR" s-adapter-b >/dev/null
 grep -Fq "require_relative \"../$SNAILS_VENDOR_DIR/database/sqlite\"" s-adapter-a/config/database.rb && grep -Fq "require_relative \"../$SNAILS_VENDOR_DIR/database/postgresql\"" s-adapter-b/config/database.rb
 chk "sync leaves the app database configuration alone" $? 0
@@ -376,51 +376,25 @@ chk "sqlite backend shipped" $? 0
 grep -q 'ffi_lib "pq"' s-adapter-a/$SNAILS_VENDOR_DIR/database/postgresql.rb
 chk "pg backend shipped" $? 0
 
-# A tree without the database configuration is seeded once — the retired DB env names
-# the adapter, sqlite is the default, and the seeded file is app-owned
-# afterwards.
-mk_contract_app s-adapter-seed-pg
-rm s-adapter-seed-pg/config/database.rb
-DB=pg bash "$SR" s-adapter-seed-pg >/dev/null
-chk "sync seeds a missing database configuration from DB=" $? 0
-grep -Fq "require_relative \"../$SNAILS_VENDOR_DIR/database/postgresql\"" s-adapter-seed-pg/config/database.rb
-chk "seed names the pg backend" $? 0
-grep -q 'config/database' s-adapter-seed-pg/config/database.rb
-chk "seed carries the new template text" $? 0
-
+# A tree without the database configuration is seeded once as sqlite; the
+# seeded file is app-owned afterwards.
 mk_contract_app s-adapter-seed-default
 rm s-adapter-seed-default/config/database.rb
 bash "$SR" s-adapter-seed-default >/dev/null
 grep -Fq "require_relative \"../$SNAILS_VENDOR_DIR/database/sqlite\"" s-adapter-seed-default/config/database.rb
 chk "sync seeds a missing database configuration as sqlite" $? 0
 
-# The retired configuration name (config/db.rb) is migrated in place: the
-# file is renamed, the anchored require line is rewritten from the adapter
-# the old line named, and the rest of the app-owned file is preserved.
-mk_contract_app s-adapter-migrate
-rm s-adapter-migrate/config/database.rb
-printf '# app comment kept\nrequire_relative "../runtime/db_postgresql"\n' > s-adapter-migrate/config/db.rb
-bash "$SR" s-adapter-migrate >/dev/null
-chk "sync migrates the retired database configuration" $? 0
-[[ ! -e s-adapter-migrate/config/db.rb && -f s-adapter-migrate/config/database.rb ]]
-chk "retired name is gone, new name exists" $? 0
-grep -Fq "require_relative \"../$SNAILS_VENDOR_DIR/database/postgresql\"" s-adapter-migrate/config/database.rb
-chk "migration keeps the adapter named by the old require" $? 0
-grep -q '# app comment kept' s-adapter-migrate/config/database.rb
-chk "migration preserves the app comment" $? 0
-
-# Both names present, or a retired file with no anchored require: a clear
-# error.
-mk_contract_app s-adapter-both
-printf 'require_relative "../runtime/db_sqlite"\n' > s-adapter-both/config/db.rb
-bash "$SR" s-adapter-both >/dev/null 2>&1
-chk "both configuration names fails" $? 1
-
-mk_contract_app s-adapter-unanchored
-rm s-adapter-unanchored/config/database.rb
-printf '# no require here\n' > s-adapter-unanchored/config/db.rb
-bash "$SR" s-adapter-unanchored >/dev/null 2>&1
-chk "retired entry without an anchored require fails" $? 1
+# The retired configuration name (config/db.rb) is refused before anything
+# is seeded; the app must rename it and update its require.
+mk_contract_app s-adapter-retired
+rm s-adapter-retired/config/database.rb
+printf '# app comment kept\nrequire_relative "../runtime/db_postgresql"\n' > s-adapter-retired/config/db.rb
+bash "$SR" s-adapter-retired > s-adapter-retired.out 2>&1
+chk "sync refuses the retired database configuration" $? 2
+grep -q 'config/db.rb is retired' s-adapter-retired.out
+chk "the refusal names the retired file" $? 0
+[[ -f s-adapter-retired/config/db.rb && ! -e s-adapter-retired/config/database.rb ]]
+chk "the refusal writes no new configuration" $? 0
 
 # A missing database configuration is still the scaffold contract's standalone
 # business: verify-scaffold alone (no sync seed) fails loudly — and a

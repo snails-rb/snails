@@ -141,7 +141,7 @@ The app itself is unchanged. It's just one folder deeper. Start inside it and Sn
 From the repository root, Snails doesn't look down. Finding an app below would mean choosing one when there could be several:
 
 ```text
-[snails] no app root at or above /tmp/manual2/repo (looked for config/database.rb) — pass --app DIR
+[snails] no app root at or above /tmp/manual2/repo (pins.toml not found) — pass --app DIR
 ```
 
 Name the folder you are in and Snails finds the app inside it:

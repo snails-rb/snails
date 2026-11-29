@@ -154,7 +154,7 @@ chk_has "unresolvable app root points at the fix" "$out" "no app root at or abov
 
 out="$("$CLI" generate job_queue "$WORK/no-such-app" 2>&1)"; code=$?
 chk "a missing app root path exits 2" "$code" "2"
-chk_has "the missing app root points at the fix" "$out" "pass the directory that holds config/database.rb"
+chk_has "the missing app root points at the fix" "$out" "pass the app root (the directory with pins.toml)"
 
 AMBIGUOUS="$WORK/ambiguous"
 mkdir -p "$AMBIGUOUS/config"

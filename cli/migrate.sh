@@ -896,8 +896,8 @@ if [[ -n $APP ]]; then
   # --app may name the repository root of a src/ layout; this is the same
   # rule the build engines use.
   APP_INPUT="$APP"
-  [[ -d $APP_INPUT ]] || die 2 "no such app root: $APP_INPUT — pass the directory that holds config/database.rb"
-  APP="$(cd "$APP_INPUT" && pwd)" || die 2 "no such app root: $APP_INPUT — pass the directory that holds config/database.rb"
+  [[ -d $APP_INPUT ]] || die 2 "no such app root: $APP_INPUT — pass the app root (the directory with pins.toml)"
+  APP="$(cd "$APP_INPUT" && pwd)" || die 2 "no such app root: $APP_INPUT — pass the app root (the directory with pins.toml)"
   APP="$(app_root_for "$APP")"
 else
   APP="$(resolve_app_root '[snails]' '--app DIR')" || exit 2

@@ -33,11 +33,12 @@ chk() {
 
 mk_app() {
   # A fresh project's app/: the seed gen files over an empty
-  # app/controllers. The database configuration makes the tree an app root for the
-  # shared resolver.
+  # app/controllers. pins.toml makes the tree an app root for the shared
+  # resolver.
   rm -rf "$1"
   mkdir -p "$1/app/controllers" "$1/gen" "$1/config"
   cp "$SEED"/*.rb "$1/gen/"
+  printf 'APP_NAME="%s"\n' "$(basename "$1")" > "$1/pins.toml"
   printf 'require_relative "../snails-core/database/sqlite"\n' > "$1/config/database.rb"
 }
 

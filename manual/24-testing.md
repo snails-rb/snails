@@ -8,8 +8,7 @@ The harness runs against a real server on purpose. Stubs and mocks are easier to
 
 ```text
 [snails] pins ok
-[snails] /tmp/manual-demo/.spinel/toolchain in sync
-[snails] /tmp/manual-demo snails-core in sync
+[snails] core in sync
 build manual-demo (up to date)
 ok   adapter_test.rb
 ok   comments_test.rb
