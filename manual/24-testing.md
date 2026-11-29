@@ -1,6 +1,6 @@
 # Testing
 
-`bin/test` builds the app and runs your test harness against a real HTTP server — no mocks. The suite is a set of files under `harness/test/`, and one fresh server serves them.
+`bin/test` builds the app and runs your test harness against a real HTTP server — no mocks. The suite is a set of files under `test/`, and one fresh server serves them.
 
 The harness runs against a real server on purpose. Stubs and mocks are easier to write, and a coding agent left to choose will often produce a suite that describes the system instead of exercising it. Booting the real server makes the integration path the default. A passing suite has exercised the real HTTP server, not a double. See [The Snails Design](https://snails-rb.org/blog/the-snails-design/#integration-tests-against-a-real-server) for the design choice.
 
@@ -23,10 +23,10 @@ Each file reports `ok`, `skip`, or `FAIL` on its own line, and the last line cou
 
 ## Run one file
 
-Pass the file's path under `harness/` while you iterate:
+Pass the file's path under `test/` while you iterate:
 
 ```sh
-bin/test -- harness/test/posts_test.rb
+bin/test -- test/posts_test.rb
 ```
 
 ```text
@@ -39,10 +39,10 @@ A wrong path fails with a clear error: it prints the list of case files and exit
 
 ## Write a test
 
-A test file loads the harness boot, declares a class, and drives the real server:
+A test file loads the test helper, declares a class, and drives the real server:
 
 ```ruby
-require_relative "../boot"
+require_relative "support/test_helper"
 
 if Snails::Harness.file_selected?
   class PostsTest < Snails::Harness::IntegrationTest
@@ -107,7 +107,7 @@ Each case file has a `.expected` sibling holding its `ok` lines. The runner diff
 
 The test process doesn't start a worker loop, so a job enqueued from a case runs at the call site. `ActiveJob.schedule` needs a worker loop and raises in that process. Schedule work from a server action instead.
 
-`harness/test.env` holds server-only environment for the test server. Put a test-only `SECRET_KEY_BASE` there when the app signs values. Never a production key. The test process keeps its own environment.
+`test/support/test.env` holds server-only environment for the test server. Put a test-only `SECRET_KEY_BASE` there when the app signs values. Never a production key. The test process keeps its own environment.
 
 A failed build or boot keeps the server log and names its path. `bin/test --verbose` prints the full log. [Troubleshooting](27-troubleshooting.md) covers the common failure lines.
 

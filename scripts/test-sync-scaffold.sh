@@ -102,6 +102,11 @@ module Snails
   end
 end
 RB
+  mkdir -p "$1/test/support"
+  cp "$ROOT/scaffold/test/support/test_helper.rb" "$1/test/support/test_helper.rb"
+  cp "$ROOT/scaffold/test/support/test.env" "$1/test/support/test.env"
+  cp "$ROOT/scaffold/test/up_test.rb" "$1/test/up_test.rb"
+  cp "$ROOT/scaffold/test/up_test.rb.expected" "$1/test/up_test.rb.expected"
 }
 
 # 7. Scaffold contract: server entry byte match + core boot present + no
@@ -242,9 +247,24 @@ mk_contract_app c-harnessboot
 mkdir -p c-harnessboot/harness
 printf 'require_relative "../boot"\n' > c-harnessboot/harness/boot.rb
 bash "$V" c-harnessboot > c-harnessboot.out 2>&1
-chk "a harness boot on the retired app boot fails" $? 1
-grep -q 'harness/boot.rb: requires the retired app boot' c-harnessboot.out
-chk "the harness message names the retired require" $? 0
+chk "a retired harness directory fails" $? 1
+grep -q 'harness/: retired test layout' c-harnessboot.out
+chk "the retired harness message names the move" $? 0
+
+# A migrated app already has test/ with its own cases. Sync seeds the
+# support helper and env into the existing directory, and the contract
+# passes without the scaffold's starter /up case.
+mk_contract_app c-testseed
+rm -rf c-testseed/test/support c-testseed/test/up_test.rb c-testseed/test/up_test.rb.expected
+printf '# migrated case\n' > c-testseed/test/migrated_test.rb
+bash "$SR" c-testseed > c-testseed.out 2>&1
+chk "sync seeds support into an existing test dir" $? 0
+[[ -f c-testseed/test/support/test_helper.rb && -f c-testseed/test/support/test.env ]]
+chk "the missing support files are seeded" $? 0
+grep -q 'created test/support/test_helper.rb from the scaffold' c-testseed.out
+chk "the seed is announced" $? 0
+[[ -f c-testseed/test/migrated_test.rb && ! -e c-testseed/test/up_test.rb ]]
+chk "the migrated cases stay and the starter case is not added" $? 0
 
 mk_contract_app c-noenv
 rm c-noenv/config/environment.rb

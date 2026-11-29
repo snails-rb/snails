@@ -1,5 +1,5 @@
 #!/bin/bash
-# Harness gate — build the app's server, boot it, run the harness bundle
+# Test gate — build the app's server, boot it, run the test bundle
 # against it over real HTTP, then tear down.
 #
 # Core engine, run through the CLI (`snails harness test <app_root>`) — the
@@ -8,13 +8,13 @@
 # composes its own app-owned steps around the CLI call.
 #
 # usage: snails harness test <app_root> [--force] [--verbose] [-- <case file>...]
-#   <app_root>  spin root — the directory holding harness/
+#   <app_root>  spin root — the directory holding test/
 #   --force     run even when snails-core/ does not match its declared
 #               source (SNALS_SOURCE), e.g. a hand-edited vendored copy or
 #               an unreachable pin; step 1 says so in one line
 #   --verbose   print a failed load's full log (default: the failure line
 #               names the kept log path)
-#   <case file> run only these harness case files (a path under the harness
+#   <case file> run only these test case files (a path under the test
 #               dir or the spin root); an unknown name fails — it never
 #               widens to the whole suite
 #
@@ -46,11 +46,11 @@
 # sqlite => a fresh sqlite file per suite via DATABASE_PATH. Both adapters
 # apply the app's schema through the core loader (db/schema.sql) before the
 # server boots.
-# `harness/test.env` (KEY=val) is SERVER-ONLY environment, sourced inside
+# `test/support/test.env` (KEY=val) is SERVER-ONLY environment, sourced inside
 # the server subshell in step 4 — the test process keeps a clean ENV.
 # The engine empties the app's mail capture log (`tmp/mail-capture.jsonl`
 # under the spin root) before boot: the server appends to it in test mode
-# (snails-core/action_mailer/base.rb DeliveryLog), and the harness library
+# (snails-core/action_mailer/base.rb DeliveryLog), and the test library
 # reads it (assert_emails/emails). Stale lines would leak into the run's log,
 # as with the sqlite suite file below.
 set -euo pipefail
@@ -88,11 +88,20 @@ while (($#)); do
     *)         RUNNER_ARGS+=("$1"); shift ;;
   esac
 done
-[[ -d "$APP_ROOT/harness" ]] || {
-  echo "[snails] no harness/ under $APP_ROOT — the app target is seeded by 'snails sync' on scaffold trees" >&2
+[[ -d "$APP_ROOT/test" ]] || {
+  if [[ -d "$APP_ROOT/harness/test" ]]; then
+    echo "[snails] harness/test is retired — move the cases to $APP_ROOT/test/ and the support to $APP_ROOT/test/support/ before running the gate" >&2
+  else
+    echo "[snails] no test/ under $APP_ROOT — the app target is seeded by 'snails sync' on scaffold trees" >&2
+  fi
   exit 1
 }
-HARNESS_DIR="$APP_ROOT/harness"
+[[ ! -e "$APP_ROOT/harness" ]] || {
+  echo "[snails] harness/ is retired — move the test support and cases to $APP_ROOT/test/ before running the gate" >&2
+  exit 1
+}
+TEST_ROOT="$APP_ROOT/test"
+TEST_ENV="$TEST_ROOT/support/test.env"
 SPIN_ROOT="${SPINEL_SRC:-$APP_ROOT}"
 # PORT pins the exact gate port (a collision fails with an error; a
 # developer may want a known port for debugging). Default: a free port picked
@@ -383,10 +392,10 @@ while :; do
   fi
   (
     cd "$SPIN_ROOT"
-    if [[ -f "$HARNESS_DIR/test.env" ]]; then
+    if [[ -f "$TEST_ENV" ]]; then
       set -a
       # shellcheck source=/dev/null
-      source "$HARNESS_DIR/test.env"
+      source "$TEST_ENV"
       set +a
     fi
     # exec: the subshell PID becomes the server. Without it a signal to
@@ -422,6 +431,6 @@ while :; do
   RUNNER_PORT=""
 done
 
-# 5. Run the harness bundle against the live server.
+# 5. Run the test bundle against the live server.
 export APP_BASE_URL="http://127.0.0.1:$RUNNER_PORT"
-SPIN_ROOT="$SPIN_ROOT" bash "$ENGINE_DIR/spin-test.sh" "$HARNESS_DIR" ${RUNNER_ARGS[@]+"${RUNNER_ARGS[@]}"}
+SPIN_ROOT="$SPIN_ROOT" bash "$ENGINE_DIR/spin-test.sh" "$APP_ROOT" ${RUNNER_ARGS[@]+"${RUNNER_ARGS[@]}"}

@@ -109,7 +109,7 @@ Snails is split into the framework (`runtime/`), the CLI (`cli/`), and the proje
 
 ```
 runtime/        # app-agnostic framework code — copied into a consuming app as snails-core/
-scaffold/       # snails new and --scaffold templates, plus the harness skeleton
+scaffold/       # snails new and --scaffold templates, plus the test skeleton
 bin/snails      # the CLI entry point
 cli/            # the CLI implementation shipped in the dist
 scripts/        # repository-only verification and release tools (not in the dist)

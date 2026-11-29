@@ -1,6 +1,6 @@
 #!/bin/bash
 # Regression test for `bin/snails new` — generates
-# projects and runs their harness gates (`bin/test`: build, boot, cases
+# projects and runs their test gates (`bin/test`: build, boot, cases
 # against the live server) and dev servers (`bin/dev`: foreground serve;
 # the sqlite file survives, the boot banner lands in the app tree's
 # tmp/development.log, and the pg canary starts its own dev container when
@@ -19,7 +19,7 @@
 #   demo — the --scaffold (posts/comments) template on the default adapter,
 #          plus a model declared under a namespace (its file is scanned,
 #          generated, and built into records). The same app carries the runner/dev
-#          contracts — pin gate, port guard, test.env port guard, case
+#          contracts — pin gate, port guard, test/support/test.env port guard, case
 #          selection, sqlite dev DB, pending migrations, --fresh, stale
 #          core. The destructive steps run last.
 #   pg   — the --scaffold template on the pg adapter: the adapter's ONE
@@ -238,7 +238,7 @@ dev_probe() {
 
 canary_demo() {
   # The --scaffold template on the default adapter: posts + nested comments
-  # schema, models, CRUD controllers, and the harness cases that drive them
+  # schema, models, CRUD controllers, and the test cases that drive them
   # over real HTTP. The same app carries the runner/dev contracts that used
   # to live in the bare canary (pin gate, port guard, case selection, sqlite
   # dev DB, pending migrations, --fresh, stale core) and a model declared
@@ -331,13 +331,13 @@ module Snails
   end
 end
 RB
-  cat > "$APP/harness/test/queue_row_test.rb" <<'RB'
+  cat > "$APP/test/queue_row_test.rb" <<'RB'
 # A model declared under a namespace — `app/models/snails/queue_row.rb`
 # opens `module Snails`, so every piece the column generator writes has to
 # reach `Snails::QueueRow`: the COLUMNS constant, the datetime declaration,
 # and the readers. A generated attach that landed on a top-level `QueueRow`
 # would leave this model on the core defaults instead.
-require_relative "../boot"
+require_relative "support/test_helper"
 
 if Snails::Harness.file_selected?
   class QueueRowTest < Snails::Harness::IntegrationTest
@@ -362,7 +362,7 @@ if Snails::Harness.file_selected?
 end
 RB
   printf "ok the generated column metadata reaches the namespaced model\nok the generated readers return the namespaced model's columns\n" \
-    > "$APP/harness/test/queue_row_test.rb.expected"
+    > "$APP/test/queue_row_test.rb.expected"
 
   # The scaffolded bin/test must keep gen/* fresh on its own: drop in a
   # controller file and let the same gate run pick it up — the generator is
@@ -377,8 +377,8 @@ RB
   # runner compiles the whole case set once, and a case file added after
   # that first compile would invalidate the bundle and force a second
   # compile.
-  cat > "$APP/harness/test/selection_probe_test.rb" <<'RB'
-require_relative "../boot"
+  cat > "$APP/test/selection_probe_test.rb" <<'RB'
+require_relative "support/test_helper"
 
 if Snails::Harness.file_selected?
   class SelectionProbeTest < Snails::Harness::IntegrationTest
@@ -389,7 +389,7 @@ if Snails::Harness.file_selected?
   end
 end
 RB
-  printf 'ok selection probe answers /up\n' > "$APP/harness/test/selection_probe_test.rb.expected"
+  printf 'ok selection probe answers /up\n' > "$APP/test/selection_probe_test.rb.expected"
 
   # Pin gate — the engine's step 0 checks the declaration itself: a
   # pair-record mismatch stops the run before any build, with the repair
@@ -417,7 +417,7 @@ RB
     exit 1
   }
 
-  echo "[test-new] harness gate with the scaffold resources ($APP/bin/test)"
+  echo "[test-new] test gate with the scaffold resources ($APP/bin/test)"
   PORT="$PORT_DEMO" SNAILS_DIR="$ROOT" "$APP/bin/test"
   grep -q 'require_relative "../app/models/snails/queue_row"' "$APP/gen/models.rb" || {
     echo "[test-new] the scan spec did not reach the namespaced model file" >&2
@@ -447,18 +447,18 @@ RB
     exit 1
   }
 
-  # test.env is server-only app switches: a PORT= line there must not move
+  # test/support/test.env is server-only app switches: a PORT= line there must not move
   # the gate at all — a diverging probe/boot pair is a deterministic boot
   # failure, and honoring the line would steer the server onto a busy
-  # port. The default-port gate must still pass while test.env points at
+  # port. The default-port gate must still pass while the test env points at
   # a foreign listener.
-  printf 'PORT=%s\n' "$STRAY_PORT" > "$APP/harness/test.env"
-  echo "[test-new] test.env PORT= line is ignored ($APP/bin/test)"
+  printf 'PORT=%s\n' "$STRAY_PORT" > "$APP/test/support/test.env"
+  echo "[test-new] test/support/test.env PORT= line is ignored ($APP/bin/test)"
   local stray_rc=0
   SNAILS_DIR="$ROOT" "$APP/bin/test" || stray_rc=$?
-  rm -f "$APP/harness/test.env"
+  rm -f "$APP/test/support/test.env"
   (( stray_rc == 0 )) || {
-    echo "[test-new] the default-port gate must pass while test.env points at a foreign listener" >&2
+    echo "[test-new] the default-port gate must pass while the test env points at a foreign listener" >&2
     exit 1
   }
 
@@ -724,7 +724,7 @@ canary_pg() {
     exit 1
   fi
   docker rm -f "$DUMP_PG_CONTAINER" >/dev/null 2>&1
-  echo "[test-new] harness gate with the scaffold resources on pg ($PG_APP/bin/test)"
+  echo "[test-new] test gate with the scaffold resources on pg ($PG_APP/bin/test)"
   PORT="$PORT_PG" SNAILS_DIR="$ROOT" "$PG_APP/bin/test"
 
   # dev server, pg adapter — two paths. Without PG_URL the runner starts its

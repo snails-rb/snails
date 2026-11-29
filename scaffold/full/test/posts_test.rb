@@ -1,5 +1,5 @@
 # Posts CRUD — the scaffold's posts JSON resource, driven over real HTTP.
-require_relative "../boot"
+require_relative "support/test_helper"
 
 if Snails::Harness.file_selected?
   class PostsTest < Snails::Harness::IntegrationTest

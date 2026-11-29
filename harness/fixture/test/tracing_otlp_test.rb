@@ -5,7 +5,7 @@ require_relative "harness_runner"
 # is the reference for the OTLP JSON: resource and scope fields, span fields,
 # enum integers, hex ids, and nanosecond timestamps.
 class TracingOtlpTest < TestBase
-  GOLDEN = "tracing/otlp_traces_golden.json"
+  GOLDEN = "../tracing/otlp_traces_golden.json"
   TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
   ROOT_SPAN_ID = "b7ad6b7169203331"
   CHILD_SPAN_ID = "00f067aa0ba902b7"

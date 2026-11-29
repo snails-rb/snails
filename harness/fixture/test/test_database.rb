@@ -53,7 +53,7 @@ module TestDatabase
   # shared queue tables.
   def self.load_queue_schema!
     drop_tables!("snails_queue_jobs", "snails_queue_occurrences")
-    path = "scaffold/queue/create_snails_queue"
+    path = "../scaffold/queue/create_snails_queue"
     path += ".pg" if pg?
     exec(File.read(path + ".sql"))
   end

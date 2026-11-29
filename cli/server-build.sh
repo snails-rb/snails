@@ -2,8 +2,8 @@
 # Server-build freshness — decide whether the existing executable is newer
 # than every server compile input.
 #
-# spin build's freshness scan includes harness/test, so a test-only edit would
-# rebuild the server. The harness engines call this first and leave test-target
+# spin build's freshness scan includes the test directory, so a test-only edit
+# would rebuild the server. The test gate calls this first and leaves test-target
 # edits to the bundle runner. Remove the call when spin scopes build inputs by
 # target.
 #
@@ -25,7 +25,7 @@ server_build_is_current() { # <spin_root> <name> <bin>
     return 1
   fi
   newer="$(find "$spin_root" -mindepth 1 \
-    \( -name build -o -name vendor -o -name harness -o -name tmp -o -name storage -o -name '.*' \) \
+    \( -name build -o -name vendor -o -name test -o -name tmp -o -name storage -o -name '.*' \) \
     -prune -o -type f \
     \( -name '*.rb' -o -name '*.rbs' -o -name '*.c' -o -name '*.h' -o -name spin.toml \) \
     -newer "$bin" -print -quit)"

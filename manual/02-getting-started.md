@@ -154,7 +154,7 @@ ok   up_test.rb
 1/1 passed
 ```
 
-The count is case files, not individual cases. As your app grows, add files next to that one under `harness/test/`.
+The count is case files, not individual cases. As your app grows, add files next to that one under `test/`.
 
 ## Next chapters
 
