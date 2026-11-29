@@ -755,6 +755,7 @@ cmd_doctor() {
   else
     printf '  fail  pins.toml not found at or above %s\n' "$app_root"
     failed=$((failed + 1))
+    printf '        add pins.toml at the app root (snails new stamps one)\n'
   fi
 
   if [[ -n $pins ]]; then
@@ -798,7 +799,7 @@ cmd_doctor() {
       printf '  ok    APP_NAME: %s\n' "$app_name"
       ok=$((ok + 1))
     else
-      printf '  warn  APP_NAME is not declared in %s — dev database and container names need it\n' "$pins"
+      printf '  warn  APP_NAME is not declared in %s — set APP_NAME="<app>" for the dev database and container names\n' "$pins"
       warn=$((warn + 1))
     fi
 
@@ -810,7 +811,7 @@ cmd_doctor() {
         ok=$((ok + 1))
         ;;
       checkout)
-        printf '  warn  SNALS_SOURCE: checkout (builds the core working tree as it stands)\n'
+        printf '  warn  SNALS_SOURCE: checkout (builds the core working tree as it stands) — set SNALS_SOURCE="pin" to build the pinned release\n'
         warn=$((warn + 1))
         ;;
       *)
@@ -836,27 +837,31 @@ cmd_doctor() {
       printf '  ok    SECRET_KEY_BASE is set\n'
       ok=$((ok + 1))
     else
-      printf '  fail  SECRET_KEY_BASE is not set (required in production)\n'
+      printf '  fail  SECRET_KEY_BASE is not set — set it in the environment (required in production)\n'
       failed=$((failed + 1))
     fi
   else
     printf '  skip  SECRET_KEY_BASE (only required in production)\n'
   fi
 
-  if out="$(cmd_sync --check "$app_root" 2>&1)"; then
-    printf '  ok    snails-core and toolchain\n'
-    ok=$((ok + 1))
+  if [[ -n $pins ]]; then
+    if out="$(cmd_sync --check "$app_root" 2>&1)"; then
+      printf '  ok    snails-core and toolchain\n'
+      ok=$((ok + 1))
+    else
+      printf '  fail  snails-core or toolchain needs attention\n'
+      failed=$((failed + 1))
+      # `sync --check` may start with the core-developer checkout notice and
+      # successful progress lines; the actionable line is the stale/failure
+      # report.
+      local reason
+      reason="$(printf '%s\n' "$out" | grep -E 'no such app root|no app root|stale|missing|not found|failed|violates|not published' | head -n1)" || true
+      [[ -n $reason ]] || reason="$(printf '%s\n' "$out" | grep -v '^notice:' | head -n1)" || true
+      printf '        %s\n' "$reason"
+      if ((verbose)); then printf '%s\n' "$out" | sed 's/^/        /'; fi
+    fi
   else
-    printf '  fail  snails-core or toolchain needs attention\n'
-    failed=$((failed + 1))
-    # `sync --check` may start with the core-developer checkout notice and
-    # successful progress lines; the actionable line is the stale/failure
-    # report.
-    local reason
-    reason="$(printf '%s\n' "$out" | grep -E 'no such app root|no app root|stale|missing|not found|failed|violates|not published' | head -n1)" || true
-    [[ -n $reason ]] || reason="$(printf '%s\n' "$out" | grep -v '^notice:' | head -n1)" || true
-    printf '        %s\n' "$reason"
-    if ((verbose)); then printf '%s\n' "$out" | sed 's/^/        /'; fi
+    printf '  skip  snails-core and toolchain (no pins file)\n'
   fi
 
   if out="$(database_adapter_for "$app_root" 2>&1)"; then
@@ -903,7 +908,7 @@ cmd_doctor() {
       printf '  ok    database directory is writable\n'
       ok=$((ok + 1))
     else
-      printf '  warn  database directory is missing or not writable: %s (snails migrate load creates it)\n' "$db_dir"
+      printf '  warn  database directory is missing or not writable: %s — run: snails migrate load (creates it); check the parent directory permissions\n' "$db_dir"
       warn=$((warn + 1))
     fi
     if [[ -f $db_target ]]; then
@@ -913,6 +918,7 @@ cmd_doctor() {
       else
         printf '  fail  database file is not readable: %s\n' "$db_target"
         failed=$((failed + 1))
+        printf '        check the file owner and permissions (chmod or chown)\n'
       fi
     else
       printf '  skip  database file not created yet (snails migrate load creates it)\n'
@@ -929,7 +935,7 @@ cmd_doctor() {
         printf '  ok    compose.yml (docker available)\n'
         ok=$((ok + 1))
       else
-        printf '  warn  compose.yml is present but docker is not installed (deploy only)\n'
+        printf '  warn  compose.yml is present but docker is not installed — install Docker to use it (deploy only)\n'
         warn=$((warn + 1))
       fi
     fi

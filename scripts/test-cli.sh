@@ -263,11 +263,40 @@ SNAILS_ENV=production bash "$CLI" doctor app > doctor-prod.out 2>&1
 chk "doctor fails production without a key" $? 1
 grep -q 'SECRET_KEY_BASE is not set' doctor-prod.out
 chk "doctor names the missing production secret" $? 0
+grep -q 'set it in the environment' doctor-prod.out
+chk "doctor names the production secret fix" $? 0
+grep -q 'add pins.toml at the app root' doctor.out
+chk "doctor names the pins-file fix" $? 0
+grep -q 'skip  snails-core and toolchain (no pins file)' doctor.out
+chk "doctor skips the dependent core check" $? 0
+grep -q 'run: snails migrate load' doctor.out
+chk "doctor names the database-directory fix" $? 0
 mv app/pins.toml.saved app/pins.toml
 grep -q 'SNAILS_ENV: development' doctor.out
 chk "doctor reports the app environment" $? 0
 grep -q 'database target:' doctor.out
 chk "doctor reports the database target" $? 0
+
+# The remaining doctor warnings and failures name their next action.
+cp app/pins.toml app/pins.toml.appname
+sed -i '/^APP_NAME=/d' app/pins.toml
+bash "$CLI" doctor app > doctor-noappname.out 2>&1 || true
+grep -q 'APP_NAME is not declared' doctor-noappname.out
+chk "doctor warns about a missing APP_NAME" $? 0
+grep -q 'set APP_NAME="<app>"' doctor-noappname.out
+chk "doctor names the APP_NAME fix" $? 0
+mv app/pins.toml.appname app/pins.toml
+mkdir -p app/storage
+: > app/storage/development.sqlite3
+chmod 000 app/storage/development.sqlite3
+bash "$CLI" doctor app > doctor-unreadable.out 2>&1
+chk "doctor fails an unreadable database file" $? 1
+grep -q 'database file is not readable' doctor-unreadable.out
+chk "doctor names the unreadable file" $? 0
+grep -q 'check the file owner and permissions' doctor-unreadable.out
+chk "doctor names the unreadable-file fix" $? 0
+chmod 644 app/storage/development.sqlite3
+rm -rf app/storage
 
 # 2b. app-root resolution: every app-root command accepts its omission and
 # resolves the same way — nearest database configuration at or above $PWD. A
