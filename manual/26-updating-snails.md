@@ -53,7 +53,7 @@ Exit code 0 means everything matches. A mismatch prints what disagrees and exits
 
 A project on an edge pin (`SNALS_REV` is a full commit) resolves that commit from the checkout or the published dist. An installed release resolves a `vX.Y.Z` pin through the release tagged with that version.
 
-Keep the CLI at or above the version you pin. When the release is newer than the CLI, run the install command from the README first, then set `SNALS_REV`.
+Keep the CLI at or above the version you pin. When the release is newer than the CLI, run the install command from the README first, then set `SNALS_REV`. `bin/dev` and `bin/test` stop when the running CLI is older than the pin, and print both versions and the install command.
 
 ## Go back
 

@@ -16,6 +16,8 @@ source "$ROOT/cli/vendor-dir.sh"
 source "$ROOT/cli/core-check.sh"
 # shellcheck source=../cli/toolchain.sh
 source "$ROOT/cli/toolchain.sh"
+# shellcheck source=../cli/semver.sh
+source "$ROOT/cli/semver.sh"
 CLI="$ROOT/bin/snails"
 BOOT="$ROOT/runtime/boot.rb"
 BOOT_ALL="$ROOT/runtime/boot/all.rb"
@@ -100,6 +102,21 @@ chk() {
     echo "FAIL: $1 (exit=$2 want $3)"
   fi
 }
+
+# version_case <description> <a> <b> <want> — want 0 means <a> outranks <b>,
+# 1 means it does not. The CLI pin gate and the publish script share this
+# comparator, so a regression here would order a pin or a release wrong.
+version_case() {
+  local desc="$1" a="$2" b="$3" want="$4" got=1
+  semver_newer "$a" "$b" && got=0
+  chk "$desc" "$got" "$want"
+}
+
+version_case "a candidate is older than its release" v9.9.9-rc.3 v9.9.9 1
+version_case "a later candidate outranks an earlier one" v9.9.9-rc.10 v9.9.9-rc.9 0
+version_case "the numeric core decides before the prerelease" v9.10.0 v9.9.9 0
+version_case "a numeric identifier is below a word" v9.9.9-rc.1 v9.9.9-rc.beta 1
+version_case "equal versions do not outrank each other" v9.9.9 v9.9.9 1
 
 # compare_core <expected> <actual> — byte-compare the vendored core
 # except the generated version metadata file. A pin's core carries the
@@ -1685,6 +1702,18 @@ grep -q 'harness/test is retired' legacy.err
 chk "the message names the retired test layout" $? 0
 grep -q 'test/support/' legacy.err
 chk "the message names the support move" $? 0
+# The CLI/pin gate belongs to a release CLI: a checkout cannot order itself
+# against the pin, so it passes and the layout message stays the failure the
+# checkout user sees. The dist-mode refusal is covered by test-dist.sh.
+mkdir -p checkout-pin/config
+printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > checkout-pin/config/database.rb
+printf 'SNALS_REV="v99.99.99"\n' > checkout-pin/pins.toml
+bash "$CLI" harness dev checkout-pin >/dev/null 2>checkout-pin.err
+chk "a checkout CLI does not refuse a newer pin" $? 1
+grep -q 'no test/ under' checkout-pin.err
+chk "the layout message stays the checkout failure" $? 0
+if grep -q 'at or above the pin' checkout-pin.err; then pin_msg=1; else pin_msg=0; fi
+chk "a checkout prints no pin-version message" "$pin_msg" 0
 bash "$CLI" help 2>&1 | grep -q '^  build-image'
 chk "overview lists build-image" $? 0
 bash "$CLI" help 2>&1 | grep -q '^  build-binary'

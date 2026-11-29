@@ -152,63 +152,10 @@ else
   consumer_pin="$rev_full"
 fi
 
-# semver_newer <a> <b> — true when the v-prefixed version <a> outranks <b>
-# under SemVer precedence. Git's v:refname sort puts a release's candidates
-# after it, so tag order cannot decide which version is newer. The numeric core
-# is compared first; a release outranks its candidates; prerelease identifiers
-# follow SemVer rules, where a numeric identifier compares as a number and
-# outranks a non-numeric one.
-semver_newer() {
-  local a="${1#v}" b="${2#v}" a_core b_core a_pre="" b_pre=""
-  if [[ $a == *-* ]]; then
-    a_core="${a%%-*}"
-    a_pre="${a#*-}"
-  else
-    a_core="$a"
-  fi
-  if [[ $b == *-* ]]; then
-    b_core="${b%%-*}"
-    b_pre="${b#*-}"
-  else
-    b_core="$b"
-  fi
-
-  local a1 a2 a3 b1 b2 b3
-  IFS=. read -r a1 a2 a3 <<< "$a_core"
-  IFS=. read -r b1 b2 b3 <<< "$b_core"
-  if ((10#$a1 > 10#$b1)); then return 0; fi
-  if ((10#$a1 < 10#$b1)); then return 1; fi
-  if ((10#$a2 > 10#$b2)); then return 0; fi
-  if ((10#$a2 < 10#$b2)); then return 1; fi
-  if ((10#$a3 > 10#$b3)); then return 0; fi
-  if ((10#$a3 < 10#$b3)); then return 1; fi
-
-  if [[ -z $a_pre && -z $b_pre ]]; then return 1; fi
-  if [[ -z $a_pre ]]; then return 0; fi
-  if [[ -z $b_pre ]]; then return 1; fi
-
-  local -a a_ids b_ids
-  IFS=. read -r -a a_ids <<< "$a_pre"
-  IFS=. read -r -a b_ids <<< "$b_pre"
-  local i x y
-  local LC_ALL=C
-  for ((i = 0; i < ${#a_ids[@]} && i < ${#b_ids[@]}; i++)); do
-    x="${a_ids[i]}"
-    y="${b_ids[i]}"
-    if [[ $x =~ ^[0-9]+$ && $y =~ ^[0-9]+$ ]]; then
-      if ((10#$x > 10#$y)); then return 0; fi
-      if ((10#$x < 10#$y)); then return 1; fi
-    elif [[ $x =~ ^[0-9]+$ ]]; then
-      return 1
-    elif [[ $y =~ ^[0-9]+$ ]]; then
-      return 0
-    elif [[ $x != "$y" ]]; then
-      if [[ $x > $y ]]; then return 0; else return 1; fi
-    fi
-  done
-  if ((${#a_ids[@]} > ${#b_ids[@]})); then return 0; fi
-  return 1
-}
+# Version precedence is shared with the CLI (cli/semver.sh): the tag this
+# publisher picks and the pin the CLI accepts must agree.
+# shellcheck source=../cli/semver.sh
+source "$ROOT/cli/semver.sh"
 
 # newest_other_stable_tag <exclude> — the greatest local stable version tag
 # other than <exclude>. Local tags are the publisher's record of released
@@ -381,7 +328,9 @@ echo "[publish-dist] built $out/$asset.sha256"
 echo "[publish-dist] built $out/pins.toml"
 
 # The release reads version-first: a title a human can pin-tag by, and a
-# body whose first line is the pin to record. `install.sh` without arguments
+# body that opens with the CLI install for this release, then the pin to
+# record. The CLI must be at or above the pin, so installing it first keeps
+# an upgrade from stopping at the first build. `install.sh` without arguments
 # installs Latest, so the install line names the version or rev whenever the
 # channel will not hold Latest (a prerelease or an unversioned release).
 notes_out="$out/release-notes.md"
@@ -389,11 +338,7 @@ if [[ -n $notes_file ]]; then
   cp "$notes_file" "$notes_out"
 else
   {
-    printf '## Upgrade\n\n'
-    printf 'Set `SNALS_REV` in your app'"'"'s `pins.toml`:\n\n```toml\nSNALS_REV="%s"\n```\n\n' "$consumer_pin"
-    printf 'Then run:\n\n```sh\nsnails sync\n```\n\n'
-    printf '`snails pins check` reports a compiler pin mismatch and names the `SPINEL_REV` to set.\n'
-    printf '\n## Install the CLI\n\n'
+    printf '## Install the CLI\n\n'
     if [[ $channel == stable ]]; then
       printf 'This release is Latest, so install or update the CLI with:\n\n```sh\ncurl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash\n```\n'
     elif [[ -n $version ]]; then
@@ -401,6 +346,10 @@ else
     else
       printf 'This edge release does not take Latest, so install the CLI by revision:\n\n```sh\ncurl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash -s -- --rev %s\n```\n' "$rev_full"
     fi
+    printf '\n## Upgrade\n\n'
+    printf 'With the CLI for this release installed, set `SNALS_REV` in your app'"'"'s `pins.toml`:\n\n```toml\nSNALS_REV="%s"\n```\n\n' "$consumer_pin"
+    printf 'Then run:\n\n```sh\nsnails sync\n```\n\n'
+    printf '`snails pins check` reports a compiler pin mismatch and names the `SPINEL_REV` to set.\n'
     prev="$(previous_version_tag "$rev_full" "$version" "$skip_same_base")"
     printf '\n## Changes\n\n'
     if [[ -n $prev ]]; then
