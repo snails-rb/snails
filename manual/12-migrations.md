@@ -73,7 +73,7 @@ The generated file starts with this header:
 20261112090000_add_slug_to_posts applied
 ```
 
-`snails migrate verify` confirms the schema dump still matches a replay of the migrations. `snails migrate check` exits non-zero while the database is uninitialized or anything is pending — the command to run before a deploy. It prints the repair command for the current environment.
+`snails migrate verify` confirms the schema dump still matches a replay of the migrations. Run it in CI before `bin/test`; the test database is built from `db/schema.sql`, so the CI step keeps a stale dump from reaching the suite. `snails migrate check` exits non-zero while the database is uninitialized or anything is pending — the command to run before a deploy. It prints the repair command for the current environment.
 
 ## When another system owns the schema
 
