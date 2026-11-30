@@ -13,10 +13,14 @@
 # comment can never be mistaken for a declaration. The generated file reopens
 # the class where it was declared, so the model's folder is only a layout
 # choice; a model anywhere else under app/ is reported, not generated.
-# Reopening extends the column metadata module and includes the reader
-# module. A method the model defines itself wins over an included module
-# method, so domain readers stay; those names are also excluded from the
-# generated reader and the rbs file so the types do not collide.
+#
+# The schema generates a reader for every column. The model file supplies
+# only the facts the schema cannot: the declared class and table, and the
+# explicit type overrides (datetime_columns, date_columns, json_columns).
+# The generator does not read method names. A model's own instance method
+# wins over the included reader at runtime, and the model's .rbs declaration
+# wins over the generated attr_reader, so both generated forms are defaults
+# that the model overrides by normal Ruby/RBS precedence.
 #
 # The parser is part of the toolchain the app already builds with: the pins
 # file's SPINEL_REV decides which spinel reads the models. A tree without a
@@ -155,9 +159,9 @@ ensure_toolchain() {
   spinel_bin="$(spinel_toolchain_dir "$pins")/spinel"
 }
 
-# One model file per invocation: the declared class, table, and overrides come
-# from the AST, and the emitter re-checks the declared namespace against the
-# path. A file that does not parse is a structural error — the build would
+# One model file per invocation: the declared class, table, and type overrides
+# come from the AST, and the emitter re-checks the declared namespace against
+# the path. A file that does not parse is a structural error — the build would
 # fail later with a less useful message.
 parse_models() {
   local file dump="$tmp/dump"

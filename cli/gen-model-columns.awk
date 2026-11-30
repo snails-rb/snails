@@ -251,17 +251,17 @@ function parse_column_item(table, item,    s, name, rest, up, cut, candidates, c
 # ---------------------------------------------------------------- models ---
 
 # One line per model, tab separated, from gen-model-columns-ast.awk:
-#   <path> <declared class> <table> <datetime override> <date override> <json columns> <readers>
+#   <path> <declared class> <table> <datetime override> <date override> <json columns>
 # "-" marks an empty list. The declared name is the authority; the file's
 # folder is a layout choice, not part of the name. The class and the table
 # must stay unique: two files attaching to one class would emit the same
 # modules twice, and two models cannot share one schema entry.
 function read_model_facts(facts,    line, count, field, i, class_name,
-                          reader_count, reader, col_count, col) {
+                          col_count, col) {
   while ((getline line < facts) > 0) {
     if (line == "") continue
     count = split(line, field, "\t")
-    if (count != 7) die("internal: unreadable model fact: " line)
+    if (count != 6) die("internal: unreadable model fact: " line)
     class_name = field[2]
     if (class_name in model_file) {
       die(field[1] ": model " class_name " is already declared in " model_file[class_name])
@@ -281,12 +281,6 @@ function read_model_facts(facts,    line, count, field, i, class_name,
       for (i = 1; i <= col_count; i++)
         if (col[i] != "") model_json_declared[class_name SUBSEP col[i]] = 1
     }
-    # A method the model defines itself wins over the generated reader, so
-    # the generated module and rbs leave that name to the model.
-    reader_count = split(field[7], reader, " ")
-    for (i = 1; i <= reader_count; i++)
-      if (reader[i] != "" && reader[i] != "-") override[class_name, reader[i]] = 1
-
     model_count++
     model_order[model_count] = class_name
   }
@@ -413,7 +407,6 @@ function emit_rb(class_name,    table, i, col, count, part, module_body, attach_
   emit_wrapper(out_rb, "GeneratedModelReaders", class_name)
   for (i = 1; i <= column_count[table]; i++) {
     col = column_name[table, i]
-    if ((class_name, col) in override) continue
     print module_body "def " col " = read_attribute(:" col ")" > out_rb
   }
   emit_wrapper_end(out_rb, class_name)
@@ -448,7 +441,9 @@ function emit_rbs(class_name,    table, i, col, count, part, module_body, attach
   emit_wrapper(out_rbs, "GeneratedModelReaders", class_name)
   for (i = 1; i <= column_count[table]; i++) {
     col = column_name[table, i]
-    if ((class_name, col) in override) continue
+    # Every column gets a default reader type. A model's own method wins over
+    # the included reader at runtime, and its .rbs declaration wins over this
+    # module's attr_reader, so the generator does not skip either one.
     # A model that lists the column in json_columns owns its reader type:
     # the value arrives decoded (a Hash), so the DDL-derived seed (String for
     # a TEXT column) would be wrong. JSON-typed columns already seed untyped
