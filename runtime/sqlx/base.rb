@@ -83,7 +83,8 @@ module Sqlx
     end
 
     # the projected columns whose stored 1/0 is a boolean: another type
-    # exception of the default `from_row`.
+    # exception of the default `from_row`. NULL stays nil; a non-null 1/0
+    # becomes true/false.
     #
     # @return [Array[String]] the boolean column names; [] when none
     # @example
@@ -131,7 +132,7 @@ module Sqlx
     # projected column is copied by name and the declared type exceptions are
     # converted — `datetime_columns` through the stored-time codec,
     # `date_columns` through `String#to_date`, `boolean_columns` from the stored
-    # 1/0, `json_columns` through `Sqlx::Json` (the same codec the write entries
+    # 1/0 with NULL staying nil, `json_columns` through `Sqlx::Json` (the same codec the write entries
     # encode with, so the column round-trips). A model whose row needs more than
     # the exceptions (value normalization) overrides this wholesale; the
     # declaration stubs still make a bare base call raise.
@@ -181,7 +182,8 @@ module Sqlx
         unless attrs.key?(name.to_sym)
           raise ArgumentError, "from_row: boolean column " + name + " is not in only_columns"
         end
-        attrs[name.to_sym] = row[name] == 1
+        value = attrs[name.to_sym]
+        attrs[name.to_sym] = value.nil? ? nil : value == 1
       end
       json_columns.each do |column|
         name = column.to_s
