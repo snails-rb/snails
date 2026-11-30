@@ -16,11 +16,11 @@
 #
 # The schema generates a reader for every column. The model file supplies
 # only the facts the schema cannot: the declared class and table, and the
-# explicit type overrides (datetime_columns, date_columns, json_columns).
-# The generator does not read method names. A model's own instance method
-# wins over the included reader at runtime, and the model's .rbs declaration
-# wins over the generated attr_reader, so both generated forms are defaults
-# that the model overrides by normal Ruby/RBS precedence.
+# explicit type overrides (datetime_columns, date_columns, json_columns,
+# boolean_columns). The generator does not read method names. A model's own
+# instance method wins over the included reader at runtime, and the model's
+# .rbs declaration wins over the generated attr_reader, so both generated
+# forms are defaults that the model overrides by normal Ruby/RBS precedence.
 #
 # The parser is part of the toolchain the app already builds with: the pins
 # file's SPINEL_REV decides which spinel reads the models. A tree without a

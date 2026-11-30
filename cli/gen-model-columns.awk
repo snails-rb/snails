@@ -251,7 +251,7 @@ function parse_column_item(table, item,    s, name, rest, up, cut, candidates, c
 # ---------------------------------------------------------------- models ---
 
 # One line per model, tab separated, from gen-model-columns-ast.awk:
-#   <path> <declared class> <table> <datetime override> <date override> <json columns>
+#   <path> <declared class> <table> <datetime override> <date override> <json columns> <boolean override> <boolean columns>
 # "-" marks an empty list. The declared name is the authority; the file's
 # folder is a layout choice, not part of the name. The class and the table
 # must stay unique: two files attaching to one class would emit the same
@@ -261,7 +261,7 @@ function read_model_facts(facts,    line, count, field, i, class_name,
   while ((getline line < facts) > 0) {
     if (line == "") continue
     count = split(line, field, "\t")
-    if (count != 6) die("internal: unreadable model fact: " line)
+    if (count != 8) die("internal: unreadable model fact: " line)
     class_name = field[2]
     if (class_name in model_file) {
       die(field[1] ": model " class_name " is already declared in " model_file[class_name])
@@ -280,6 +280,12 @@ function read_model_facts(facts,    line, count, field, i, class_name,
       col_count = split(field[6], col, " ")
       for (i = 1; i <= col_count; i++)
         if (col[i] != "") model_json_declared[class_name SUBSEP col[i]] = 1
+    }
+    model_boolean_override[class_name] = (field[7] == 1)
+    if (field[8] != "-") {
+      col_count = split(field[8], col, " ")
+      for (i = 1; i <= col_count; i++)
+        if (col[i] != "") model_boolean_declared[class_name SUBSEP col[i]] = 1
     }
     model_count++
     model_order[model_count] = class_name
@@ -451,6 +457,17 @@ function emit_rbs(class_name,    table, i, col, count, part, module_body, attach
     if ((class_name, col) in model_json_declared) {
       print module_body "attr_reader " col ": untyped" > out_rbs
       continue
+    }
+    # A model that overrides boolean_columns owns the conversion list. A
+    # listed column reads as bool; a schema BOOLEAN column left out stays the
+    # adapter's 1/0, so the model's .rbs owns that raw type. A non-BOOLEAN
+    # column listed here is converted to bool.
+    if (model_boolean_override[class_name]) {
+      if ((class_name, col) in model_boolean_declared) {
+        print module_body "attr_reader " col ": " (column_notnull[table, i] ? "bool" : "bool?") > out_rbs
+        continue
+      }
+      if (column_is_boolean(table, i)) continue
     }
     # A model that overrides datetime_columns owns those reader types
     # (the scaffold keeps timestamps as stored TEXT); do not seed a

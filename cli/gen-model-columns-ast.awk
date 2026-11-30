@@ -1,7 +1,7 @@
 # Reads one `spinel --dump-ast` output and prints the model facts the
 # emitter needs, one tab-separated line:
 #
-#   <path> <declared class> <table> <datetime override> <date override> <json columns>
+#   <path> <declared class> <table> <datetime override> <date override> <json columns> <boolean override> <boolean columns>
 #
 # Empty lists print as "-". A file without a Sqlx::Base model prints nothing
 # and exits 0; anything the reader cannot represent fails with exit 2.
@@ -126,6 +126,15 @@ function scan_body(body, singleton,    n, parts, i, node, name, value, is_single
           fail("json_columns must be a literal string array (%w[...] or [])")
         if (json != "" && json != value) fail("conflicting json_columns declarations")
         json = value
+      } else if (name == "boolean_columns") {
+        value = literal_string_list(first_statement(reference[node, "body"]))
+        if (value == "" && !has_empty_array(reference[node, "body"]))
+          fail("boolean_columns must be a literal string array (%w[...] or [])")
+        if (boolean_declared && bool_list != value)
+          fail("conflicting boolean_columns declarations")
+        boolean_declared = 1
+        bool_list = value
+        boolean_override = 1
       }
     } else if (type[node] == "SingletonClassNode") {
       scan_body(reference[node, "body"], 1)
@@ -187,10 +196,12 @@ END {
     models++
     name = model_name(id)
     table = ""; datetime_override = 0; date_override = 0; json = ""
+    boolean_override = 0; boolean_declared = 0; bool_list = ""
     scan_body(reference[id, "body"], 0)
     if (table == "") fail("model " name " must declare table_name as a class method (def self.table_name or class << self)")
     if (json == "") json = "-"
-    printf "%s\t%s\t%s\t%d\t%d\t%s\n", path, name, table, datetime_override, date_override, json
+    if (bool_list == "") bool_list = "-"
+    printf "%s\t%s\t%s\t%d\t%d\t%s\t%d\t%s\n", path, name, table, datetime_override, date_override, json, boolean_override, bool_list
   }
   if (models > 1) fail("more than one Sqlx::Base model in one file — one model per file")
   if (models == 0) exit 0
