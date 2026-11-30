@@ -106,6 +106,8 @@ grep -q 'def date_columns: () -> Array\[String\]' app/gen/model_columns.rbs
 chk "the date declaration reaches the rbs" $? 0
 grep -q 'def boolean_columns = %w\[active\]' app/gen/model_columns.rb
 chk "boolean columns are derived" $? 0
+grep -q 'attr_reader active: bool' app/gen/model_columns.rbs
+chk "a boolean column is seeded as bool" $? 0
 grep -q 'def json_columns = %w\[metadata\]' app/gen/model_columns.rb
 chk "json columns are derived" $? 0
 grep -q 'def json_columns: () -> Array\[String\]' app/gen/model_columns.rbs
@@ -687,6 +689,86 @@ grep -q 'def happens_on = read_attribute(:happens_on)' rawdate/gen/model_columns
 chk "the DATE reader is still generated" $? 0
 grep -q 'attr_reader happens_on' rawdate/gen/model_columns.rbs 2>/dev/null
 chk "the rbs leaves the DATE type to the model" $? 1
+
+# 5p. A boolean_columns override owns the conversion list. The INTEGER
+#     column listed here reads as bool; the schema BOOLEAN left out stays
+#     raw 1/0, so the generated rbs must not seed bool for it.
+mk_app boolswap
+cat > boolswap/db/schema.sql <<'SQL'
+CREATE TABLE "flags" (
+  "id" INTEGER PRIMARY KEY,
+  "active" BOOLEAN NOT NULL,
+  "count" INTEGER NOT NULL
+);
+SQL
+cat > boolswap/app/models/flag.rb <<'RB'
+class Flag < Sqlx::Base
+  def self.table_name = "flags"
+  def self.boolean_columns = %w[count]
+end
+RB
+bash "$G" boolswap >/dev/null 2>&1
+chk "a boolean_columns override generates" $? 0
+grep -q 'def active = read_attribute(:active)' boolswap/gen/model_columns.rb
+chk "the raw BOOLEAN reader still exists" $? 0
+grep -q 'def count = read_attribute(:count)' boolswap/gen/model_columns.rb
+chk "the converted INTEGER reader still exists" $? 0
+grep -q 'attr_reader count: bool' boolswap/gen/model_columns.rbs
+chk "the listed INTEGER column is seeded as bool" $? 0
+grep -q 'attr_reader active' boolswap/gen/model_columns.rbs 2>/dev/null
+chk "the unlisted BOOLEAN column is left to the model" $? 1
+
+# 5q. An empty boolean_columns list is a declaration, not the default list.
+#     The BOOLEAN reader stays raw and the generated rbs leaves its type out.
+mk_app boolempty
+cat > boolempty/db/schema.sql <<'SQL'
+CREATE TABLE "flags" ("id" INTEGER PRIMARY KEY, "active" BOOLEAN NOT NULL);
+SQL
+cat > boolempty/app/models/flag.rb <<'RB'
+class Flag < Sqlx::Base
+  def self.table_name = "flags"
+  def self.boolean_columns = []
+end
+RB
+bash "$G" boolempty >/dev/null 2>&1
+chk "an empty boolean_columns override generates" $? 0
+grep -q 'def active = read_attribute(:active)' boolempty/gen/model_columns.rb
+chk "the raw BOOLEAN reader still exists" $? 0
+grep -q 'attr_reader active' boolempty/gen/model_columns.rbs 2>/dev/null
+chk "the empty override leaves the BOOLEAN type to the model" $? 1
+
+# 5r. Listing a schema BOOLEAN column keeps its generated bool seed.
+mk_app boolkeep
+cat > boolkeep/db/schema.sql <<'SQL'
+CREATE TABLE "flags" ("id" INTEGER PRIMARY KEY, "active" BOOLEAN NOT NULL);
+SQL
+cat > boolkeep/app/models/flag.rb <<'RB'
+class Flag < Sqlx::Base
+  def self.table_name = "flags"
+  def self.boolean_columns = %w[active]
+end
+RB
+bash "$G" boolkeep >/dev/null 2>&1
+chk "a matching boolean_columns override generates" $? 0
+grep -q 'attr_reader active: bool' boolkeep/gen/model_columns.rbs
+chk "the listed BOOLEAN column keeps its bool seed" $? 0
+
+# 5s. The generator cannot seed a type from a computed boolean list.
+mk_app boolconst
+cat > boolconst/db/schema.sql <<'SQL'
+CREATE TABLE "flags" ("id" INTEGER PRIMARY KEY, "active" BOOLEAN NOT NULL);
+SQL
+cat > boolconst/app/models/flag.rb <<'RB'
+class Flag < Sqlx::Base
+  FLAG_COLUMNS = %w[active]
+  def self.table_name = "flags"
+  def self.boolean_columns = FLAG_COLUMNS
+end
+RB
+out="$(bash "$G" boolconst 2>&1)"
+chk "a computed boolean_columns declaration is refused" $? 2
+if [[ $out == *"boolean_columns must be a literal string array"* ]]; then match=0; else match=1; fi
+chk "the refusal names the literal list requirement" "$match" 0
 
 # 6. A non-Sqlx class is not a model, even if it declares a table name.
 mk_app nonmodel
