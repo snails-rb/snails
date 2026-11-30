@@ -1,7 +1,7 @@
 # Reads one `spinel --dump-ast` output and prints the model facts the
 # emitter needs, one tab-separated line:
 #
-#   <path> <declared class> <table> <datetime override> <date override> <json columns> <defined readers>
+#   <path> <declared class> <table> <datetime override> <date override> <json columns>
 #
 # Empty lists print as "-". A file without a Sqlx::Base model prints nothing
 # and exits 0; anything the reader cannot represent fails with exit 2.
@@ -88,18 +88,29 @@ function literal_string_list(id,    n, parts, i, out) {
   return out
 }
 
-# Collect the declarations the generator reads. A model keeps them in its own
-# body or inside `class << self`; no other form is accepted, so a stray
-# declaration cannot be mistaken for a fact.
-function scan_body(body,    n, parts, i, node, name, value) {
+# A declaration is a class method: either `def self.name` in the class body
+# or a def inside `class << self`. An instance method with the same name is
+# a domain method, not a declaration.
+function defines_singleton(node,    receiver) {
+  receiver = reference[node, "receiver"]
+  if (receiver == "" || receiver < 0) return 0
+  return type[receiver] == "SelfNode"
+}
+
+# Collect the class-level declarations the generator reads: the table name
+# and the explicit type-override lists. Method definitions are not reader
+# overrides — the generated reader is a default that the model's own instance
+# method wins over at runtime.
+function scan_body(body, singleton,    n, parts, i, node, name, value, is_singleton) {
   if (body == "" || !(body in type)) return
   n = split(array[body, "body"], parts, ",")
   for (i = 1; i <= n; i++) {
     node = parts[i]
     if (node == "") continue
     if (type[node] == "DefNode") {
+      is_singleton = singleton || defines_singleton(node)
+      if (!is_singleton) continue
       name = string[node, "name"]
-      readers = readers == "" ? name : readers " " name
       if (name == "table_name") {
         value = literal_string(first_statement(reference[node, "body"]))
         if (value == "") fail("table_name must be a literal string on the def")
@@ -117,7 +128,7 @@ function scan_body(body,    n, parts, i, node, name, value) {
         json = value
       }
     } else if (type[node] == "SingletonClassNode") {
-      scan_body(reference[node, "body"])
+      scan_body(reference[node, "body"], 1)
     }
   }
 }
@@ -175,12 +186,11 @@ END {
     if (resolve_const(reference[id, "superclass"]) != "Sqlx::Base") continue
     models++
     name = model_name(id)
-    table = ""; datetime_override = 0; date_override = 0; json = ""; readers = ""
-    scan_body(reference[id, "body"])
-    if (table == "") fail("model " name " must declare a literal table_name")
-    if (readers == "") readers = "-"
+    table = ""; datetime_override = 0; date_override = 0; json = ""
+    scan_body(reference[id, "body"], 0)
+    if (table == "") fail("model " name " must declare table_name as a class method (def self.table_name or class << self)")
     if (json == "") json = "-"
-    printf "%s\t%s\t%s\t%d\t%d\t%s\t%s\n", path, name, table, datetime_override, date_override, json, readers
+    printf "%s\t%s\t%s\t%d\t%d\t%s\n", path, name, table, datetime_override, date_override, json
   }
   if (models > 1) fail("more than one Sqlx::Base model in one file — one model per file")
   if (models == 0) exit 0

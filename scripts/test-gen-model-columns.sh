@@ -5,8 +5,9 @@
 # Column metadata is generated automatically for every Sqlx::Base model under
 # app/models. The cases pin the schema grammar it accepts, the type-to-rbs
 # mapping, model discovery (subfolders; the declared class name is the
-# authority), override exclusion, and every clear refusal — a silently
-# dropped column would surface only as a missing API field.
+# authority), reader generation for every column, class-level declaration
+# parsing, and every clear refusal — a silently dropped column would surface
+# only as a missing API field.
 #
 # Usage: bash scripts/test-gen-model-columns.sh
 # Exit: 0=all cases pass, 1=failure.
@@ -80,7 +81,8 @@ end
 RB
 
 # 1. Generate a canonical app; the model is discovered without a marker,
-#    the domain reader is excluded, and the type map reaches the rbs.
+#    the domain reader still gets a generated default, and the type map
+#    reaches the rbs.
 mk_app app
 cp canonical.sql app/db/schema.sql
 cp widget.rb app/app/models/widget.rb
@@ -90,8 +92,10 @@ grep -q 'COLUMNS = %w\[id label amount_cents active metadata created_at updated_
 chk "the schema column order reaches COLUMNS" $? 0
 grep -q 'def order_id' app/gen/model_columns.rb 2>/dev/null
 chk "a column outside the schema is not invented" $? 1
-grep -q 'def label' app/gen/model_columns.rb 2>/dev/null
-chk "the domain reader is excluded from the generated module" $? 1
+grep -q 'def label = read_attribute(:label)' app/gen/model_columns.rb
+chk "the domain reader still gets a generated default" $? 0
+grep -q 'attr_reader label: String' app/gen/model_columns.rbs
+chk "the domain reader type is seeded by default" $? 0
 grep -q 'def amount_cents = read_attribute(:amount_cents)' app/gen/model_columns.rb
 chk "a plain column gets a literal reader" $? 0
 grep -q 'def datetime_columns = %w\[created_at updated_at\]' app/gen/model_columns.rb
@@ -120,6 +124,36 @@ grep -q 'extend GeneratedModelColumns::Widget' app/gen/model_columns.rb
 chk "the model is attached through extend" $? 0
 grep -q 'include GeneratedModelReaders::Widget' app/gen/model_columns.rb
 chk "the model is attached through include" $? 0
+
+# 1a. A class method that shares a column name is not a reader override.
+#     Both `class << self` and `def self.` forms keep the generated reader.
+mk_app classmethods
+cat > classmethods/db/schema.sql <<'SQL'
+CREATE TABLE "spans" ("id" INTEGER PRIMARY KEY, "status_code" INTEGER NOT NULL);
+CREATE TABLE "events" ("id" INTEGER PRIMARY KEY, "status_code" INTEGER NOT NULL);
+SQL
+cat > classmethods/app/models/span.rb <<'RB'
+class Span < Sqlx::Base
+  def self.table_name = "spans"
+
+  class << self
+    def status_code(label) = 200
+  end
+end
+RB
+cat > classmethods/app/models/event.rb <<'RB'
+class Event < Sqlx::Base
+  def self.table_name = "events"
+
+  def self.status_code(label) = 200
+end
+RB
+bash "$G" classmethods >/dev/null 2>&1
+chk "class methods with a column name still generate" $? 0
+reader_count="$(grep -c 'def status_code = read_attribute(:status_code)' classmethods/gen/model_columns.rb)"
+chk "both class-method forms keep the reader" "$reader_count" 2
+rbs_count="$(grep -c 'attr_reader status_code: Integer' classmethods/gen/model_columns.rbs)"
+chk "both class-method forms keep the reader type" "$rbs_count" 2
 
 # 2. Freshness and content-gated write.
 bash "$G" app --check >/dev/null 2>&1
@@ -166,6 +200,20 @@ out="$(bash "$G" notable 2>&1)"
 chk "a model without table_name is refused" $? 2
 if [[ $out == *"must declare"* ]]; then match=0; else match=1; fi
 chk "the refusal names the missing declaration" "$match" 0
+
+# An instance table_name is a domain method, not the class-level declaration
+# the model needs.
+mk_app instancetable
+printf 'CREATE TABLE "widgets" ("id" BIGSERIAL PRIMARY KEY);\n' > instancetable/db/schema.sql
+cat > instancetable/app/models/widget.rb <<'RB'
+class Widget < Sqlx::Base
+  def table_name = "widgets"
+end
+RB
+out="$(bash "$G" instancetable 2>&1)"
+chk "an instance table_name is refused as a declaration" $? 2
+if [[ $out == *"must declare table_name as a class method"* ]]; then match=0; else match=1; fi
+chk "the refusal asks for a class method" "$match" 0
 
 mk_app missing
 printf 'CREATE TABLE "widgets" ("id" BIGSERIAL PRIMARY KEY);\n' > missing/db/schema.sql
@@ -283,8 +331,8 @@ chk "the reader is still generated" $? 0
 grep -q 'attr_reader created_at' rawtime/gen/model_columns.rbs 2>/dev/null
 chk "the rbs leaves the type to the model" $? 1
 
-# 5e. A writer-only column still gets its reader (the writer must not be
-#     mistaken for a reader override).
+# 5e. A column with a writer method still gets its reader. A writer has a
+#     different name (`note=`), so it never affects reader generation.
 mk_app writer
 cat > writer/db/schema.sql <<'SQL'
 CREATE TABLE "widgets" ("id" BIGSERIAL PRIMARY KEY, "note" TEXT);
@@ -653,7 +701,49 @@ chk "a non-Sqlx class is ignored" $? 0
 grep -q 'class Widget' nonmodel/gen/model_columns.rb 2>/dev/null
 chk "the non-Sqlx class is not attached" $? 1
 
-# 7. The engine does not need ruby. A failing ruby shim on PATH must not
+# 7. The generated reader is a default. Ruby resolves an instance method
+#    defined in the class over an included module method, and RBS resolves a
+#    class declaration over the module attr_reader. The generator relies on
+#    that precedence, so the pinned compiler must preserve it.
+spinel_bin="$WORK/.spinel/toolchain/spinel"
+if [[ ! -x $spinel_bin ]]; then
+  echo "the generator did not install the pinned spinel: $spinel_bin" >&2
+  exit 1
+fi
+mkdir -p precedence
+cat > precedence/probe.rb <<'RB'
+module GeneratedModelReaders
+  def status_code = 1
+end
+
+class Span
+  def self.status_code = 2
+  def status_code = 3
+end
+
+class Span
+  include GeneratedModelReaders
+end
+
+puts Span.status_code + 1
+puts Span.new.status_code + 1
+RB
+cat > precedence/probe.rbs <<'RBS'
+module GeneratedModelReaders
+  attr_reader status_code: String
+end
+
+class Span
+  def self.status_code: () -> Integer
+  def status_code: () -> Integer
+  include GeneratedModelReaders
+end
+RBS
+probe_out="$("$spinel_bin" --strict-rbs -E precedence/probe.rb 2>&1)"
+if [[ $probe_out == $'3\n4' ]]; then match=0; else match=1; fi
+chk "the class method and model reader keep their definitions (strict rbs)" "$match" 0
+
+# 8. The engine does not need ruby. A failing ruby shim on PATH must not
 #    change the result.
 mkdir -p shim
 cat > shim/ruby <<'SH'
