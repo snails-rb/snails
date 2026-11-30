@@ -14,7 +14,7 @@ class SqlxDeclaredModel < Sqlx::Base
   def name: () -> String
   def created_at: () -> Time?
   def seen_at: () -> Time?
-  def flag: () -> bool
+  def flag: () -> bool?
 end
 
 class SqlxStamplessModel < Sqlx::Base

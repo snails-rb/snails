@@ -24,7 +24,7 @@ class SqlxTest < TestBase
     # The default-record-building fixture: no model method converts
     # anything — the declaration pair below is the whole contract.
     TestDatabase.exec("CREATE TABLE declared_samples (id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at DATETIME, seen_at DATETIME, flag INTEGER)")
-    TestDatabase.exec("INSERT INTO declared_samples (name, created_at, seen_at, flag) VALUES ('alpha', '2026-10-05 17:32:02.443000', '2026-10-06 08:00:00.000000', 1), ('beta', NULL, NULL, 0)")
+    TestDatabase.exec("INSERT INTO declared_samples (name, created_at, seen_at, flag) VALUES ('alpha', '2026-10-05 17:32:02.443000', '2026-10-06 08:00:00.000000', 1), ('beta', NULL, NULL, 0), ('gamma', NULL, NULL, NULL)")
     # The upsert fixture: a primary-key-less table — the series key
     # is the identity — plus a second unique index an upsert
     # targeting the series key must NOT swallow (it still raises).
@@ -590,8 +590,8 @@ class SqlxTest < TestBase
   # column has a value needs no raw aggregate — the null test is the
   # has-value side of the nil condition, and count inherits it.
   def test_count_is_not_null_condition
-    assert_equal 2, SqlxDeclaredModel.count
-    assert_equal 1, SqlxDeclaredModel.count({ seen_at: nil })
+    assert_equal 3, SqlxDeclaredModel.count
+    assert_equal 2, SqlxDeclaredModel.count({ seen_at: nil })
     assert_equal 1, SqlxDeclaredModel.count({ seen_at: { is_not: nil } })
   end
 
@@ -1437,6 +1437,11 @@ class SqlxTest < TestBase
     assert_equal nil, beta.created_at
     assert_equal nil, beta.seen_at
     assert_equal false, beta.flag
+
+    gamma = SqlxDeclaredModel.find(3)
+    assert_equal nil, gamma.created_at
+    assert_equal nil, gamma.seen_at
+    assert_equal nil, gamma.flag
   end
 
   # The timestamp pair is legal even where the table has no such column:
