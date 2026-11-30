@@ -4,6 +4,8 @@
 
 The harness runs against a real server on purpose. Stubs and mocks are easier to write, and a coding agent left to choose will often produce a suite that describes the system instead of exercising it. Booting the real server makes the integration path the default. A passing suite has exercised the real HTTP server, not a double. See [The Snails Design](https://snails-rb.org/blog/the-snails-design/#integration-tests-against-a-real-server) for the design choice.
 
+Run `snails migrate verify` in CI before `bin/test`. The test database is built from `db/schema.sql`; the CI step proves the dump still matches the migration files, while your local test loop stays fast.
+
 ## Run everything
 
 ```text
