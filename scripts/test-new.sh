@@ -220,22 +220,20 @@ probe_up() {
 
 # Boot bin/dev in the background, wait for /up, then stop it. A failed boot
 # reports the server log when the boot never answers or the process dies.
-# The port is picked immediately before the boot unless the caller passes an
-# override, so a long build cannot lose the pick to another process. The stop
-# is a contract: the stamped wrapper execs into the CLI, the CLI execs into
-# the engine, and the engine execs into the server — one PID for the whole
-# chain — so this kill must reach the server; the probe then verifies no app
-# binary outlived it (a forked engine would leak a live listener holding the
-# port).
+# The port is picked immediately before the boot, so a long build cannot lose
+# the pick to another process. The stop is a contract: the stamped wrapper
+# execs into the CLI, the CLI execs into the engine, and the engine execs into
+# the server — one PID for the whole chain — so this kill must reach the
+# server; the probe then verifies no app binary outlived it (a forked engine
+# would leak a live listener holding the port).
 dev_probe() {
-  local log="$1" app="$2" port="${3:-}"
-  shift 3
-  if [[ -z $port ]]; then
-    port="$(pick_port_excluding "$OCCUPIED_PORT" "$STRAY_PORT" "$PORT_DEMO" "$PORT_PG" "$DEV_PG_PORT" "$MARKER_PORT")" || {
-      echo "[test-new] no free port left for the dev server" >&2
-      exit 1
-    }
-  fi
+  local log="$1" app="$2"
+  shift 2
+  local port
+  port="$(pick_port_excluding "$OCCUPIED_PORT" "$STRAY_PORT" "$PORT_DEMO" "$PORT_PG" "$DEV_PG_PORT" "$MARKER_PORT")" || {
+    echo "[test-new] no free port left for the dev server" >&2
+    exit 1
+  }
   PORT="$port" "$@" >"$log" 2>&1 &
   local pid=$!
   local up=""
@@ -573,7 +571,7 @@ RB
   echo "[test-new] loading the baseline unblocks dev ($APP/bin/dev)"
   "$ROOT/bin/snails" migrate load --app "$APP" >/dev/null
   build_dev_binary "$APP"
-  dev_probe "$WORK/dev.log" "$APP" "" \
+  dev_probe "$WORK/dev.log" "$APP" \
     env SNAILS_DIR="$ROOT" "$APP/bin/dev"
   [[ -f "$APP/storage/development.sqlite3" ]] || {
     echo "[test-new] dev server left no development DB (storage/development.sqlite3)" >&2
@@ -632,7 +630,7 @@ SQL
   }
   echo "[test-new] applying the pending migration unblocks dev ($APP/bin/dev)"
   "$ROOT/bin/snails" migrate apply --app "$APP" >/dev/null
-  dev_probe "$WORK/dev-after-apply.log" "$APP" "" \
+  dev_probe "$WORK/dev-after-apply.log" "$APP" \
     env SNAILS_DIR="$ROOT" "$APP/bin/dev" --skip-build
 
   cat > "$APP/db/migrate/20261030000100_add_fresh_probe.sql" <<'SQL'
@@ -655,7 +653,7 @@ SQL
   }
   "$ROOT/bin/snails" migrate load --app "$APP" >/dev/null
   echo "[test-new] the applied ledger keeps the next boot clean ($APP/bin/dev)"
-  dev_probe "$WORK/dev-fresh-rerun.log" "$APP" "" \
+  dev_probe "$WORK/dev-fresh-rerun.log" "$APP" \
     env SNAILS_DIR="$ROOT" "$APP/bin/dev" --skip-build
 
   # The dev runner shares the declaration gate: a broken pair stops the
@@ -834,7 +832,7 @@ canary_pg() {
   echo "[test-new] loading the pg baseline unblocks dev ($PG_APP/bin/dev)"
   "$ROOT/bin/snails" migrate load --app "$PG_APP" --database "$AUTO_URL" >/dev/null
   build_dev_binary "$PG_APP"
-  dev_probe "$WORK/dev-pg-auto.log" "$PG_APP" "" \
+  dev_probe "$WORK/dev-pg-auto.log" "$PG_APP" \
     env -u PG_URL PG_PORT="$DEV_PG_PORT" \
     PG_CONTAINER_NAME="$AUTO_PG_CONTAINER" SNAILS_DIR="$ROOT" "$PG_APP/bin/dev"
   [[ "$(psql "$AUTO_URL" -tAc "SELECT to_regclass('posts')")" == "posts" ]] || {
@@ -845,7 +843,7 @@ canary_pg() {
   # loader (a developer's rows would be clobbered otherwise).
   psql "$AUTO_URL" -v ON_ERROR_STOP=1 -c \
     "INSERT INTO posts (title, body, created_at, updated_at) VALUES ('kept', 'x', '2026-01-01 00:00:00', '2026-01-01 00:00:00');" >/dev/null
-  dev_probe "$WORK/dev-pg-reuse.log" "$PG_APP" "" \
+  dev_probe "$WORK/dev-pg-reuse.log" "$PG_APP" \
     env -u PG_URL PG_PORT="$DEV_PG_PORT" \
     PG_CONTAINER_NAME="$AUTO_PG_CONTAINER" SNAILS_DIR="$ROOT" "$PG_APP/bin/dev" --skip-build
   [[ "$(psql "$AUTO_URL" -tAc "SELECT title FROM posts WHERE title='kept'")" == "kept" ]] || {
@@ -900,7 +898,7 @@ canary_pg() {
   # applied only a fresh object distinguishes "never loaded" from
   # "loaded again".
   printf 'CREATE TABLE loader_probe (id INTEGER PRIMARY KEY);\n' >> "$PG_APP/db/schema.sql"
-  dev_probe "$WORK/dev-pg.log" "$PG_APP" "" \
+  dev_probe "$WORK/dev-pg.log" "$PG_APP" \
     env PG_URL="$MARKER_URL" SNAILS_DIR="$ROOT" "$PG_APP/bin/dev" --skip-build
   [[ "$(psql "$MARKER_URL" -tAc 'SELECT id FROM dev_marker')" == "42" ]] || {
     echo "[test-new] PG_URL mode touched the developer's data (dev_marker row gone)" >&2
@@ -932,7 +930,7 @@ SQL
     exit 1
   }
   "$ROOT/bin/snails" migrate apply --app "$PG_APP" --database "$AUTO_URL" >/dev/null
-  dev_probe "$WORK/dev-pg-after-apply.log" "$PG_APP" "" \
+  dev_probe "$WORK/dev-pg-after-apply.log" "$PG_APP" \
     env -u PG_URL PG_PORT="$DEV_PG_PORT" \
     PG_CONTAINER_NAME="$AUTO_PG_CONTAINER" SNAILS_DIR="$ROOT" "$PG_APP/bin/dev" --skip-build
 }
