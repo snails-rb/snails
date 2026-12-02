@@ -225,6 +225,41 @@ class FormInclusionOrderForm < Snails::Form
   validates :b, exclusion: { in: %w[y] }
 end
 
+# Typed attributes: the declarations supply the field names and types; the
+# FIELDS line supplies the readers here.
+class FormAttributeForm < Snails::Form
+  attribute :service, :string
+  attribute :count, :integer
+  attribute :received_at, :time
+  attribute :attributes, :hash
+  attribute :tags, :array
+
+  FIELDS = %w[service count received_at attributes tags].each { |n| define_method(n) { read_attribute(n) } }
+
+  validates :service, presence: true
+  validates :service, format: { with: /\A[a-z0-9][a-z0-9_-]*\z/ }, allow_blank: true
+  validates :count, presence: true
+  validates :attributes, presence: true
+end
+
+# A normalize method that calls to_s must not hide the input type: the type
+# check runs before normalize.
+class FormAttributeNormalizeForm < Snails::Form
+  attribute :service, :string
+  FIELDS = %w[service].each { |n| define_method(n) { read_attribute(n) } }
+
+  def normalize
+    write_attribute(:service, service.to_s)
+  end
+end
+
+# The declaration error tests use a form with one declared attribute, so a
+# rejected call can be checked to add nothing.
+class FormAttributeDeclarationForm < Snails::Form
+  attribute :name, :string
+  FIELDS = %w[name].each { |n| define_method(n) { read_attribute(n) } }
+end
+
 class FormTest < TestBase
   def assert_equal(expected, actual, msg = nil)
     raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
@@ -272,10 +307,10 @@ class FormTest < TestBase
     end
   end
 
-  # A form without the FIELDS loop is refused at construction with the
-  # declaration line to copy — not a bare NameError.
+  # A form without fields is refused at construction with the declaration
+  # line to copy — not a bare NameError.
   def test_form_without_fields_is_refused
-    assert_argument_error("must declare: FIELDS") do
+    assert_argument_error("must declare attributes") do
       FormNoFields.new({})
     end
   end
@@ -366,7 +401,7 @@ class FormTest < TestBase
   end
 
   # A uniqueness scope narrows the lookup: the same email is taken for
-  # one kind and free for another; the Symbol and Array scope shapes
+  # one kind and free for another; the Symbol and Array scope forms
   # carry the same condition.
   def test_uniqueness_scope_narrows_lookup
     taken = FormScopedForm.new({ "email" => "scoped@example.test", "kind" => "work" })
@@ -512,6 +547,11 @@ class FormTest < TestBase
     begin
       form.run_rule(:email, :presence, true)
       raise "expected run_rule to be private"
+    rescue NoMethodError
+    end
+    begin
+      form.check_attribute_types
+      raise "expected check_attribute_types to be private"
     rescue NoMethodError
     end
     begin
@@ -719,7 +759,7 @@ class FormTest < TestBase
     assert_equal [ "Kind is not included in the list" ], non_member.errors.full_messages
   end
 
-  # A Set is a valid include? delimiter: the runtime-appended rule registry
+  # A Set is a valid include? delimiter: the runtime-appended rule list
   # carries it and the engine answers the same membership as an Array.
   def test_inclusion_accepts_a_set
     member = FormSetInclusionForm.new({ "kind" => "counter" })
@@ -822,6 +862,129 @@ class FormTest < TestBase
     assert_equal false, guarded_custom.valid?
     assert_equal [ "cross check failed" ], guarded_custom.errors.full_messages
   end
+
+  def attribute_row(overrides = {})
+    {
+      "service" => "svc",
+      "count" => 1,
+      "received_at" => Time.now.utc,
+      "attributes" => { "http.method" => "GET" },
+      "tags" => [ "one" ]
+    }.merge(overrides)
+  end
+
+  # The attribute declarations supply the field names and types; the FIELDS
+  # line supplies the readers here.
+  def test_attribute_declaration_names_fields_and_types
+    assert_equal [ "service", "count", "received_at", "attributes", "tags" ], FormAttributeForm.field_names
+    types = FormAttributeForm.field_types
+    assert_equal :string, types[:service]
+    assert_equal :integer, types[:count]
+    assert_equal :time, types[:received_at]
+    assert_equal :hash, types[:attributes]
+    assert_equal :array, types[:tags]
+
+    form = FormAttributeForm.new(attribute_row)
+    assert_equal "svc", form.service
+    assert_equal 1, form.count
+    assert_equal true, form.valid?
+  end
+
+  # A type error is reported before the format rule, and the field's validation
+  # rules are skipped: a Float service would also fail format if it ran on a
+  # converted string.
+  def test_attribute_type_error_precedes_format_rule
+    form = FormAttributeForm.new(attribute_row("service" => 1.5))
+    assert_equal false, form.valid?
+    assert_equal [ "Service must be a String" ], form.errors.full_messages
+  end
+
+  # An Integer attribute accepts a decimal String and stores the Integer; a
+  # non-decimal String is a type error, not a silent to_i.
+  def test_attribute_integer_accepts_decimal_string
+    cast = FormAttributeForm.new(attribute_row("count" => "42"))
+    assert_equal 42, cast.count
+    assert_equal true, cast.valid?
+
+    invalid = FormAttributeForm.new(attribute_row("count" => "4x"))
+    assert_equal false, invalid.valid?
+    assert_equal [ "Count must be an Integer" ], invalid.errors.full_messages
+  end
+
+  # The hash, array, and time types reject the wrong class, including an empty
+  # value of the other type.
+  def test_attribute_hash_array_and_time_types
+    hash = FormAttributeForm.new(attribute_row("attributes" => []))
+    assert_equal false, hash.valid?
+    assert_equal [ "Attributes must be a Hash" ], hash.errors.full_messages
+
+    array = FormAttributeForm.new(attribute_row("tags" => {}))
+    assert_equal false, array.valid?
+    assert_equal [ "Tags must be an Array" ], array.errors.full_messages
+
+    time = FormAttributeForm.new(attribute_row("received_at" => "2026-12-03 00:00:00"))
+    assert_equal false, time.valid?
+    assert_equal [ "Received at must be a Time" ], time.errors.full_messages
+  end
+
+  # The type check runs before normalize: a to_s in normalize changes the
+  # stored value but leaves the type error on the form.
+  def test_attribute_normalize_cannot_hide_input_type
+    form = FormAttributeNormalizeForm.new({ "service" => 123 })
+    assert_equal "123", form.service
+    assert_equal false, form.valid?
+    assert_equal [ "Service must be a String" ], form.errors.full_messages
+  end
+
+  # Nil and a blank String for a non-String type are treated as missing input:
+  # the type check skips them and presence reports the required field.
+  def test_attribute_nil_and_blank_are_missing
+    form = FormAttributeForm.new(attribute_row(
+      "service" => nil,
+      "count" => nil,
+      "received_at" => nil,
+      "attributes" => nil,
+      "tags" => nil
+    ))
+    assert_equal false, form.valid?
+    assert_equal [
+      "Service can't be blank",
+      "Count can't be blank",
+      "Attributes can't be blank",
+    ], form.errors.full_messages
+
+    blank = FormAttributeForm.new(attribute_row(
+      "count" => "",
+      "received_at" => "",
+      "attributes" => "  ",
+      "tags" => ""
+    ))
+    assert_equal false, blank.valid?
+    assert_equal [
+      "Count can't be blank",
+      "Attributes can't be blank",
+    ], blank.errors.full_messages
+  end
+
+  # Each bad declaration raises at the call and adds nothing.
+  def test_attribute_declaration_rejects_bad_input
+    before = FormAttributeDeclarationForm.field_names
+
+    assert_argument_error("already declared") do
+      FormAttributeDeclarationForm.attribute(:name, :string)
+    end
+    assert_argument_error("unknown type") do
+      FormAttributeDeclarationForm.attribute(:other, :symbol)
+    end
+    assert_argument_error("Symbol name") do
+      FormAttributeDeclarationForm.attribute("other", :string)
+    end
+    assert_argument_error("Symbol type") do
+      FormAttributeDeclarationForm.attribute(:other, "string")
+    end
+
+    assert_equal before, FormAttributeDeclarationForm.field_names
+  end
 end
 
 FixtureRunner.run(FormTest, [
@@ -863,5 +1026,12 @@ FixtureRunner.run(FormTest, [
   "test_unresolvable_custom_key_raises",
   "test_default_scope_used_when_undeclared",
   "test_rule_message_override",
-  "test_allow_nil_and_unless_guard_rules"
+  "test_allow_nil_and_unless_guard_rules",
+  "test_attribute_declaration_names_fields_and_types",
+  "test_attribute_type_error_precedes_format_rule",
+  "test_attribute_integer_accepts_decimal_string",
+  "test_attribute_hash_array_and_time_types",
+  "test_attribute_normalize_cannot_hide_input_type",
+  "test_attribute_nil_and_blank_are_missing",
+  "test_attribute_declaration_rejects_bad_input"
 ])

@@ -1,18 +1,19 @@
-# The per-instance rule engine — read a value, apply the guards, report
-# the rule's failure. It is the runtime half of validation, kept in its
-# own file; `run_rule` stays private on the form so `valid?` is the only
-# entry.
+# Runs each validation rule on one attribute: read the value, apply the rule's
+# conditions, and add the error. The methods stay private so `valid?` is the
+# only entry point. A field that failed the type check skips its rules; the
+# type error is the only message for that field.
 module Snails
   class Form
-    # run_rule — guards first (the condition methods, then `allow_nil`/
-    # `allow_blank`), then the rule itself. Values read through the
-    # `read_attribute` seam — no dynamic dispatch on the value path. A
-    # rule-level `message:` replaces the default message key (a declared
-    # option nothing reads would be a silent failure). `elsif` keeps at
-    # most one error per length violation, and the final `else` raises
-    # so a rule registered without a matching branch can never pass
-    # silently.
+    # run_rule — stop at a field whose input value failed the type check, then
+    # apply the conditions (the condition methods, then `allow_nil`/
+    # `allow_blank`), then run the rule. Values are read through
+    # `read_attribute`, so no method is called by a runtime name. A rule-level
+    # `message:` replaces the default message key (a declared option nothing
+    # reads would be a silent failure). `elsif` keeps at most one error per
+    # length violation, and the final `else` raises so a rule declared without
+    # a matching branch cannot pass silently.
     def run_rule(attribute, rule, options)
+      return if attribute_type_failed?(attribute)
       value = read_attribute(attribute)
       if options.is_a?(Hash)
         return if options.key?(:if) && !send(options[:if])

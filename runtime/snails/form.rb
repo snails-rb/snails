@@ -1,22 +1,24 @@
-# The form object: projection of an input hash onto `FIELDS`, ordered rule
-# runs, and an ordered message list — validation with no persistence surface.
+# The form object: a list of declared attributes, ordered validation rules,
+# and an ordered error list. It validates input and does not write to the
+# database.
 #
-# Rules register in module-level arrays, not class ivars: a subclass does not
-# inherit its parent's rules, and `valid?` selects entries by class name.
+# Rules are stored in module-level arrays, not class instance variables: a
+# subclass does not inherit its parent's rules, and `valid?` selects entries
+# by class name.
 module Snails
   class Form
-    # ---- declaration registries (module-level, owner-partitioned) -----
-    # Array constants, not class ivars: spinel does not carry a class ivar
-    # into a subclass, and a class-body registration lands here with the
-    # owner's class name.
+    # ---- declaration lists (module-level, one per form class) -----
+    # Array constants, not class instance variables: spinel does not copy a
+    # class instance variable into a subclass, and the form class name in each
+    # entry keeps subclasses from sharing rules.
 
     VALIDATIONS = []
     MESSAGE_SCOPES = []
 
     # A form declares its fields by assigning `FIELDS`; the base class holds
-    # an empty array so the lookup in `field_names` has a constant to resolve.
-    # A form that inherits this exact array has not declared its own fields.
-    # The sentinel is private: a subclass's `FIELDS` is the public declaration.
+    # an empty array so `field_names` has a constant to resolve. A form that
+    # inherits this exact array has not declared its own fields. The empty
+    # array is private: a subclass's `FIELDS` is the public declaration.
     FIELDS = []
     private_constant :FIELDS
 
@@ -25,37 +27,47 @@ module Snails
     # :ready?`. A rule-level option of the same name wins.
     DEFAULT_RULE_OPTIONS = [ :if, :unless, :allow_nil, :allow_blank ]
 
-    # the field names this form declares, as written in its `FIELDS` accessor
-    # loop (the projection filter and the `validates`/`errors.add` declaration
-    # check's registry).
+    # The names of the fields this form declares: the names from `attribute`
+    # declarations when there are any, otherwise the older `FIELDS` list. Both
+    # are used to select input keys and to check `validates` and `errors.add`
+    # names.
     #
-    # @return [Array[String]] the names in declaration order — a copy,
-    #   so a caller cannot mutate the `FIELDS` registry
-    # @raise [ArgumentError] the form declares no `FIELDS` loop — a
-    #   form without one cannot project input or check rule targets, so
-    #   the error message explains the missing declaration instead of
-    #   raising a bare NameError
-    # @example
+    # @return [Array[String]] the names in declaration order — a copy, so a
+    #   caller cannot change the declaration
+    # @raise [ArgumentError] the form declares neither attributes nor a
+    #   `FIELDS` list — a form without fields cannot select input or check
+    #   rule names, so the error message names the missing declaration
+    # @example attributes
+    #   attribute :email, :string
+    #   attribute :password, :string
+    # @example older fields
     #   FIELDS = %w[email password].each { |n| define_method(n) { read_attribute(n) } }
     def self.field_names
+      names = []
+      ATTRIBUTES.each do |entry|
+        names << entry[1].to_s if entry[0] == self.name
+      end
+      return names unless names.empty?
+
       fields = const_get("FIELDS")
       if fields.equal?(FIELDS)
-        raise ArgumentError, "#{self.name} must declare: FIELDS = %w[...].each { |n| define_method(n) { read_attribute(n) } }"
+        raise ArgumentError, "#{self.name} must declare attributes: attribute :name, :type (or the older FIELDS = %w[...].each { |n| define_method(n) { read_attribute(n) } })"
       end
       fields.dup
     end
 
-    # register rules for declared fields. Rules run in registration order during
-    # `valid?`, and the errors keep that order — an HTTP 422 body is an ordered
-    # message list, so declaration order is the contract. One call may name
-    # several fields; each rule's attributes are registered together, before the
-    # next rule's (rule-major).
+    # declare validation rules for the form's fields. Rules run in declaration
+    # order during `valid?`, and the errors keep that order — an HTTP 422 body
+    # is an ordered message list, so declaration order is the contract. One
+    # call may name several fields; each rule's attributes are declared
+    # together, before the next rule's (rule-major).
     #
     # Common options may sit at the call level and apply to every rule
     # in the call — `validates :email, presence: true, if: :ready?` —
     # or inside one rule's hash; a rule-level option wins.
     #
-    # @param attributes [Array[Symbol]] field names from the form's `FIELDS` loop
+    # @param attributes [Array[Symbol]] field names from the form's attribute
+    #   declarations or `FIELDS` list
     # @param rules [Hash[Symbol, (true, Hash)]] rule name => `true` or
     #   an option hash — the common options (`message`, `allow_nil`,
     #   `allow_blank`, `if`, `unless`) plus the rule's own (see
@@ -115,11 +127,11 @@ module Snails
       end
     end
 
-    # register an instance method as a custom validation. It runs in
-    # registration order like a rule and reports through `errors.add`, for
+    # declare an instance method as a custom validation. It runs in
+    # declaration order like a rule and reports through `errors.add`, for
     # conditions the declarative rules do not express (short-circuits,
     # cross-field rules). `if:`/`unless:` guard the call with a Symbol method
-    # name, as on a rule. The method is dispatched with `send`, so a typo'd name
+    # name, as on a rule. The method is called with `send`, so a typo'd name
     # raises NoMethodError at the first `valid?` instead of skipping silently.
     #
     # @param method_names [Array[Symbol]] the method names
@@ -162,50 +174,56 @@ module Snails
       MESSAGE_SCOPES << [ self.name, scope ]
     end
 
-    # project the input hash onto the declared fields through the write seam,
-    # then run the `normalize` hook. Keys are matched against `FIELDS` (String
-    # and Symbol input keys both — HTTP params carry Strings; a later key wins
-    # when both spellings are present, following hash order), so keys outside
-    # the declaration are ignored: HTTP input is a superset by nature, and an
-    # input key can never reach framework state (`errors`) because it is not a
-    # field. A field the input never carried reads nil.
+    # Copy the input hash into the declared fields with `write_attribute`,
+    # check the declared attribute types on the input values, then run
+    # `normalize`. The type check runs before `normalize` so a `normalize`
+    # method that changes a value's class cannot hide the input's original
+    # type. Keys are matched against `field_names` (String and Symbol input
+    # keys both — HTTP params are Strings; a later key wins when both
+    # spellings are present, following hash order), so keys outside the
+    # declaration are ignored: HTTP input can include keys the form does not
+    # use, and an input key cannot overwrite `errors` because it is not a
+    # field. A field the input does not include reads nil.
     #
     # @param values [Hash] the input hash
     # @return [Form]
     # @raise [ArgumentError] values is not a Hash (anything else is a
-    #   caller bug, not empty input), or the form declares no `FIELDS`
-    #   loop
+    #   caller bug, not empty input), or the form declares no fields
     # @example
     #   form = SignupForm.new(params)
     def initialize(values = {})
       raise ArgumentError, "form input must be a Hash, got #{values.class}" unless values.is_a?(Hash)
       @errors = Errors.new(self)
       @values = {}
+      @attribute_type_errors = []
+      @failed_type_attributes = []
       fields = self.class.field_names
       values.each do |key, value|
         write_attribute(key, value) if fields.include?(key.to_s)
       end
+      check_attribute_types
       normalize
     end
 
-    # the read seam of the field-storage path: every generated reader and the
-    # rule engine route through this one method, so the value path holds no
-    # dynamic dispatch. A missing field answers nil.
+    # Read a field value. Every form reader and the validation rules call this
+    # method, so no method is called by a runtime name. A missing field returns
+    # nil.
     #
-    # @param name [Symbol, String] the field name (String accepted —
-    #   the accessor loop iterates member names as written)
+    # @param name [Symbol, String] the field name (String accepted — the reader
+    #   loop uses the names as written)
     # @return [untyped] the stored value, or nil when absent
-    # @example the accessor loop a form writes against this seam
+    # @example the reader loop a form writes against this method
     #   FIELDS = %w[email password].each { |n| define_method(n) { read_attribute(n) } }
     def read_attribute(name)
       @values[name.to_sym]
     end
 
-    # the write seam (there are no generated setters: spinel refuses an
-    # interpolated `define_method` name, so writes stay a plain call). The
-    # projection and the `normalize` hook write here. Input only — no dirty
-    # tracking; a name outside `FIELDS` is a caller bug and raises instead
-    # of storing a value no reader will see.
+    # Write a field value. There are no setters: spinel refuses an interpolated
+    # `define_method` name, so writes are a plain call. The input copy and
+    # `normalize` call this method. The type check reads the input values before
+    # `normalize`; a write after `new` is not checked. A name outside
+    # `field_names` is a caller bug and raises instead of storing a value no
+    # reader can see. No dirty tracking.
     #
     # @param name [Symbol, String] the field name
     # @param value [untyped] the value to store
@@ -217,17 +235,21 @@ module Snails
       @values[name.to_sym] = value
     end
 
-    # reset the error list, run this class's registered validations in
-    # registration order, and answer whether the input is clean. Rule guards
-    # (`if`/`unless`/`allow_nil`/`allow_blank`) decide what each rule may
-    # report, and custom `validate` methods run in the same order — so
-    # `errors.full_messages` reflects declaration order, the ordered-list
-    # contract a 422 body depends on. Calling it again starts from an empty
-    # list.
+    # Clear the error list, add the type errors recorded from the input values,
+    # then run this class's validation rules in the order they were declared,
+    # and return whether the input is valid. Rule conditions (`if`/`unless`/`allow_nil`/
+    # `allow_blank`) decide what each rule may report, and custom `validate`
+    # methods run in the same order — so `errors.full_messages` reflects
+    # declaration order, the ordered list a 422 body depends on. A field that
+    # failed the type check skips its validation rules; its type error is the
+    # only message for that field. Calling it again starts from an empty list.
     #
     # @return [bool]
     def valid?
       @errors = Errors.new(self)
+      @attribute_type_errors.each do |entry|
+        @errors.add(entry[0], :type, type_phrase: type_phrase(entry[1]))
+      end
       VALIDATIONS.each do |entry|
         next unless entry[0] == self.class.name
         if entry[1] == :custom
@@ -253,7 +275,7 @@ module Snails
     end
 
     # the display name a full message prefixes (`email` -> `Email`,
-    # `password_confirmation` -> `Password confirmation`). Override to carry
+    # `password_confirmation` -> `Password confirmation`). Override to use
     # locale names.
     #
     # @param attribute [Symbol] the field name
@@ -262,10 +284,12 @@ module Snails
       attribute.to_s.humanize
     end
 
-    # the input-normalization hook, called once from `new` before validation
-    # reads any value. Override it for strips, downcasing, defaults — write
-    # through `write_attribute` (there are no generated setters); input shaping
-    # only, never persistence.
+    # The input normalization method, called once from `new` after the type
+    # check and before validation reads any value. Override it to trim,
+    # downcase, or set defaults, but do not change an attribute's declared type.
+    # A `to_s` on a declared String changes the value after the type check saw
+    # the input; reject the wrong input instead of converting it. Write with
+    # `write_attribute`; change input values only, never write to the database.
     #
     # @return [void]
     def normalize
