@@ -71,9 +71,73 @@ module Snails
         if value.to_s != confirmed.to_s
           @errors.add("#{attribute}_confirmation".to_sym, reported || :confirmation, attribute: human_attribute_name(attribute))
         end
+      elsif rule == :numericality
+        run_numericality(attribute, value, options, reported)
       else
         raise "unhandled validation rule: #{rule}"
       end
+    end
+
+    # run_numericality — the value is a number and satisfies the declared
+    # bounds. A typed `:integer` attribute has already rejected a non-integer
+    # before this rule runs; `only_integer` also covers a `FIELDS`-only form.
+    # A decimal String is read as a number, but `only_integer` still requires
+    # an Integer or an integer String. The first failing bound reports, in
+    # the option order below.
+    def run_numericality(attribute, value, options, reported)
+      number = numerical_value(value)
+      if number.nil?
+        @errors.add(attribute, reported || :not_a_number)
+        return
+      end
+      return unless options.is_a?(Hash)
+
+      if options[:only_integer]
+        integer_input = value.is_a?(Integer) ||
+          (value.is_a?(String) && value.match?(/\A[+-]?[0-9]+\z/))
+        unless integer_input
+          @errors.add(attribute, reported || :not_an_integer)
+          return
+        end
+        number = number.to_i if value.is_a?(String)
+      end
+
+      if options.key?(:greater_than) && !(number > options[:greater_than])
+        @errors.add(attribute, reported || :greater_than, count: options[:greater_than])
+        return
+      end
+      if options.key?(:greater_than_or_equal_to) && !(number >= options[:greater_than_or_equal_to])
+        @errors.add(attribute, reported || :greater_than_or_equal_to, count: options[:greater_than_or_equal_to])
+        return
+      end
+      if options.key?(:equal_to) && !(number == options[:equal_to])
+        @errors.add(attribute, reported || :equal_to, count: options[:equal_to])
+        return
+      end
+      if options.key?(:less_than) && !(number < options[:less_than])
+        @errors.add(attribute, reported || :less_than, count: options[:less_than])
+        return
+      end
+      if options.key?(:less_than_or_equal_to) && !(number <= options[:less_than_or_equal_to])
+        @errors.add(attribute, reported || :less_than_or_equal_to, count: options[:less_than_or_equal_to])
+        return
+      end
+      if options.key?(:other_than) && number == options[:other_than]
+        @errors.add(attribute, reported || :other_than, count: options[:other_than])
+        return
+      end
+    end
+
+    # numerical_value — Integer and Float pass through; an integer String
+    # becomes an Integer and a decimal String becomes a Float. Anything else
+    # is not a number for this rule.
+    def numerical_value(value)
+      return value if value.is_a?(Integer) || value.is_a?(Float)
+      return nil unless value.is_a?(String)
+      return value.to_i if value.match?(/\A[+-]?[0-9]+\z/)
+      return value.to_f if value.match?(/\A[+-]?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?\z/)
+
+      nil
     end
 
     # member? — the inclusion/exclusion membership test: an Array value
@@ -88,6 +152,6 @@ module Snails
       end
     end
 
-    private :run_rule, :member?
+    private :run_rule, :run_numericality, :numerical_value, :member?
   end
 end

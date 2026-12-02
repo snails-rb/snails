@@ -1,6 +1,8 @@
 module Snails
   class Form
     private def run_rule: (Symbol attribute, Symbol rule, untyped options) -> void
+    private def run_numericality: (Symbol attribute, untyped value, untyped options, untyped reported) -> void
+    private def numerical_value: (untyped value) -> untyped
     private def member?: (untyped members, untyped value) -> bool
   end
 end
