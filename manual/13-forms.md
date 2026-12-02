@@ -1,13 +1,16 @@
 # Forms and Validation
 
-When a request brings user input, `Snails::Form` projects it onto declared fields, runs your rules in declaration order, and collects the errors in that order. The controller writes the row only when `valid?` passes. The 422 body is the ordered message list.
+When a request brings user input, `Snails::Form` copies the input hash into the declared fields, checks the declared attribute types, runs your rules in declaration order, and collects the errors in that order. The controller writes the row only when `valid?` passes. The 422 body is the ordered message list.
 
 ## Declare a form
 
-A form declares its fields once, then adds rules to them. The demo app that `--scaffold` adds has a `PostForm` that checks the posts input before the controller writes it:
+A form declares its input attributes with `attribute`, then adds rules to them. Each attribute is one field in the input hash. The demo app that `--scaffold` adds has a `PostForm` that checks the posts input before the controller writes it:
 
 ```ruby
 class PostForm < Snails::Form
+  attribute :title, :string
+  attribute :body, :string
+
   FIELDS = %w[title body].each { |n| define_method(n) { read_attribute(n) } }
 
   validates :title, presence: true
@@ -16,20 +19,40 @@ class PostForm < Snails::Form
   validate :title_cannot_contain_html
 
   def title_cannot_contain_html
-    errors.add(:title, "must not contain HTML") if title.to_s.include?("<")
+    return unless title.is_a?(String)
+
+    errors.add(:title, "must not contain HTML") if title.include?("<")
   end
 end
 ```
 
-`FIELDS` is the list that input is projected onto. A key outside it never reaches a rule. A missing field reads `nil`. The form accepts a Hash and raises `ArgumentError` for anything else. `write_attribute` is the only writer. There are no generated setters. `normalize` runs once after projection when you need to trim or canonicalize input:
+`attribute` declares the field name and the type the input must have. `FIELDS` defines the `title` and `body` readers; it is the same literal loop a Sqlx model uses. An input key outside the declared fields is ignored. A missing field reads `nil`. The form accepts a Hash and raises `ArgumentError` for anything else. `write_attribute` is the only writer. There are no generated setters. `normalize` runs once after the type check when you need to trim or canonicalize input:
 
 ```ruby
 def normalize
-  write_attribute(:title, title.to_s.strip)
+  write_attribute(:title, title.strip) if title.is_a?(String)
 end
 ```
 
-`valid?` clears the error list, runs the rules in declaration order, and returns `true` when none failed. Calling it again starts fresh.
+`normalize` changes a value, not its type. A declared String is already a String; there is no need for `to_s`, and a `to_s` there would turn a wrong input into a String after the type check has already looked at it. `valid?` clears the error list, adds the type errors recorded from the input, runs the rules in declaration order, and returns `true` when none failed. Calling it again starts fresh.
+
+Declare attributes before `validates` uses them; `validates` checks the names against the declared attributes.
+
+## Attribute types
+
+`attribute` accepts five types.
+
+| Type | Accepted input |
+|---|---|
+| `:string` | a String |
+| `:integer` | an Integer, or a strict decimal String (`"42"`, `"-7"`) cast to Integer |
+| `:time` | a Time |
+| `:hash` | a Hash |
+| `:array` | an Array |
+
+The type check runs before `normalize`. A value of the wrong type gets its own error, such as `"Count must be an Integer"`, and the field's `format`, `length`, and `inclusion` rules are skipped. So a wrong type produces one clear error, not a format error from a converted string. A nil value, or a blank String for a non-String type, is treated as missing input: the type check skips it and `presence` reports the required field.
+
+The type check runs only for forms that declare `attribute`. A form that declares only `FIELDS` is not checked; its `format` and `length` rules still see `value.to_s`, so a number can pass a string rule. Add `attribute` declarations to enable the type check.
 
 ## The rules
 
@@ -44,7 +67,7 @@ end
 | `confirmation: true` | — | the `*_confirmation` sibling matches |
 | `validate :method` | `if:`, `unless:` | your own rule, reported with `errors.add` |
 
-`length` takes `minimum:`/`maximum:`/`is:` or one `within:` Range, not both. `is:` is exact. `inclusion` and `exclusion` compare with the collection's own `include?`. For an Array value, every element is checked, which is the collection-field case. `uniqueness` reads `model.find_by` with the column (the attribute name by default) and any `scope:` fields. It doesn't write a lock, so a concurrent insert can still win the race and surface as `Sqlx::RecordNotUnique`.
+`length` takes `minimum:`/`maximum:`/`is:` or one `within:` Range, not both. `is:` is exact. `inclusion` and `exclusion` compare with the collection's own `include?`. For an Array value, every element is checked, which is the collection-field case. `uniqueness` reads `model.find_by` with the column (the attribute name by default) and any `scope:` fields. It doesn't write a lock, so a concurrent insert can still win the race and appear as `Sqlx::RecordNotUnique`.
 
 `confirmation: true` belongs on the field being confirmed, not on the confirmation field. For `validates :password, confirmation: true`, the form must also declare `password_confirmation`. The rule compares `password` with that sibling.
 
@@ -66,7 +89,7 @@ The common options can be declared at the `validates` call level and apply to ev
 validates :nickname, length: { maximum: 40 }, format: { with: /\A[a-z_]+\z/ }, allow_blank: true
 ```
 
-A rule-level value wins over the call-level default. `presence` refuses `allow_blank` and `allow_nil` — a rule that can never fail is a declaration bug. `message:` belongs inside the rule's option hash, not at the call level. A String is used as written, and a Symbol is resolved through the message scope.
+A rule-level value wins over the call-level default. `presence` refuses `allow_blank` and `allow_nil` — a rule that can never fail is a mistake. `message:` belongs inside the rule's option hash, not at the call level. A String is used as written, and a Symbol is resolved through the message scope.
 
 ## Collect the errors
 
@@ -108,4 +131,4 @@ end
 
 The demo app's `render_form_errors` turns `form.errors.full_messages` into `{"errors": [...]}` with a 422 status. The form never touches the database except for `uniqueness`'s read.
 
-[Requests and Parameters](07-requests-and-parameters.md) covers the raw params tree the form receives. [Error Handling](20-error-handling.md) covers the status mapping around a failed write.
+[Requests and Parameters](07-requests-and-parameters.md) covers the params tree the form receives. [Error Handling](20-error-handling.md) covers the status mapping around a failed write.

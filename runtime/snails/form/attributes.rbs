@@ -1,0 +1,10 @@
+module Snails
+  class Form
+    ATTRIBUTES: Array[Array[untyped]]
+    TYPE_NAMES: Hash[Symbol, String]
+    TYPE_PHRASES: Hash[Symbol, String]
+
+    def self.attribute: (untyped name, untyped type) -> void
+    def self.field_types: () -> Hash[Symbol, Symbol]
+  end
+end

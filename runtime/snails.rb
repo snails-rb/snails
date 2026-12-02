@@ -34,6 +34,8 @@ require_relative "snails/version"
 require_relative "snails/application"
 require_relative "snails/cors"
 
+require_relative "snails/form/attributes"
+require_relative "snails/form/type_check"
 require_relative "snails/form/rule_options"
 require_relative "snails/form/rule_engine"
 require_relative "snails/form/errors"

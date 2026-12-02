@@ -1,18 +1,18 @@
-# The form's ordered error list — one entry per failure: the attribute,
-# the raw message, and the display form an HTTP body ships. Message
-# resolution and the English fallback live here because every read of an
-# error goes through this object; the form owns declaration and
-# validation, not display.
+# The form's ordered error list: one entry per failure with the attribute,
+# the message text, and the full message an HTTP body sends. Message lookup
+# and the English fallback live here because every error read goes through
+# this object; the form owns declaration and validation, not display.
 module Snails
   class Form
     class Errors
-      # The messages core ships for the built-in rule keys, so an app
-      # without `I18n` still answers real text and an app with one can
+      # The messages core provides for the built-in rule keys, so an app
+      # without `I18n` still returns real text and an app with one can
       # override per form through `message_scope`.
       DEFAULT_MESSAGES = {
         blank: "can't be blank",
         taken: "has already been taken",
         invalid: "is invalid",
+        type: "must be %{type_phrase}",
         inclusion: "is not included in the list",
         exclusion: "is reserved",
         too_short: "is too short (minimum is %{count} characters)",
@@ -59,8 +59,8 @@ module Snails
         @entries << [ attribute, text, full ]
       end
 
-      # the display strings, in error order (the ordered list an HTTP 422 detail
-      # ships).
+      # The full messages, in error order (the ordered list an HTTP 422 detail
+      # sends).
       #
       # @return [Array[String]]
       def full_messages
@@ -97,9 +97,9 @@ module Snails
         @entries.length
       end
 
-      # the raw (unprefixed) messages recorded for one attribute. A non-Symbol
-      # name is a caller bug: it would answer an empty list for a field that
-      # does have messages, so the entry guard raises here as well.
+      # The messages without the attribute name, recorded for one attribute.
+      # A non-Symbol name is a caller bug: it would return an empty list for a
+      # field that does have messages, so the entry guard raises here as well.
       #
       # @param attribute [Symbol] the attribute
       # @return [Array[String]]
@@ -117,10 +117,10 @@ module Snails
 
       # resolve_message — a String passes through; a Symbol becomes a
       # message key under the form's scope. With `I18n` present the app's
-      # lookup and locale decide, `default:` carrying core's text; without
-      # it core's text interpolates directly. A key with no built-in
+      # lookup and locale decide, and `default:` gives core's text; without
+      # it core's text is interpolated directly. A key with no built-in
       # default and no `I18n` raises, and an unresolvable key under `I18n`
-      # answers that implementation's visible "translation missing" — never
+      # returns that implementation's visible "translation missing" — never
       # an empty message.
       def resolve_message(attribute, message, options)
         return message if message.is_a?(String)
