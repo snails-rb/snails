@@ -11,11 +11,11 @@ Run `snails migrate verify` in CI before `bin/test`. The test database is built 
 ```text
 [snails] pins ok
 [snails] core in sync
-ok   adapter_test.rb
-ok   comments_test.rb
-ok   post_form_test.rb
-ok   posts_test.rb
-ok   up_test.rb
+ok   adapter_test.rb (cached)
+ok   comments_test.rb (cached)
+ok   post_form_test.rb (cached)
+ok   posts_test.rb (cached)
+ok   up_test.rb (cached)
 5/5 passed
 ```
 
