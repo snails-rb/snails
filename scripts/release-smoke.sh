@@ -228,17 +228,24 @@ snails migrate load --app "$app" >"$WORK/load.log" 2>&1 || {
   fail "migrate load failed"
 }
 
-# 5. The project's own gate: build, boot, and the scaffold's CRUD cases. The
+# 5. The project's own gate: compile, boot, and the scaffold's CRUD cases. The
 #    case count is not asserted — a case count is not a contract. The exit
 #    status is: a failed build must stop here, not fall through to the dev
-#    step and report its own missing binary. --verbose is what prints a failed
-#    load's log; without it CI only gets the path to a file the job deletes.
+#    step and hide the failure behind its own build. --verbose is what prints
+#    a failed load's log; without it CI only gets the path to a file the job
+#    deletes.
 stage "run the project harness (bin/test)"
 "$app/bin/test" --verbose || fail "the project harness (bin/test) failed"
 
-# 6. bin/dev is a foreground server. The port is picked free here so a foreign
+# 6. bin/dev is a foreground server. The gate's verification binary is
+#    separate, so build the development server once before picking the port;
+#    the port is then picked free right before the bind, where a foreign
 #    listener cannot answer the readiness probe.
 stage "boot bin/dev and answer GET /up"
+( cd "$app" && snails exec spin build ) >"$WORK/dev-build.log" 2>&1 || {
+  cat "$WORK/dev-build.log" >&2
+  fail "the development server build failed"
+}
 port=""
 for _ in $(seq 1 60); do
   candidate=$((49152 + RANDOM % 16384))

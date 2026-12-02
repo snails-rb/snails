@@ -135,7 +135,9 @@ trap cleanup EXIT
 # port (the stray listener and the pg dev server both defaulted to
 # 4193), and a fixed default collides with a parallel test-new run or
 # any other listener on the machine. Env overrides pin a role to an
-# exact port for debugging.
+# exact port for debugging. DEV_PORT and DEV_PG_HTTP are the pre-serve
+# failure-check ports; dev_probe picks the actual serve port at launch so
+# the first build does not sit between the pick and the bind.
 pick_ports() {
   local taken=" " tries port out="" v
   for v in "$@"; do
@@ -161,6 +163,22 @@ pick_ports() {
   done
   printf '%s\n' "${out% }"
 }
+
+# Pick one free port not in the exclusion list. The dev probe uses this at
+# launch: a long first build must not sit between the pick and the bind.
+pick_port_excluding() {
+  local taken=" $* " tries=0 port
+  while (( tries < 60 )); do
+    tries=$(( tries + 1 ))
+    port=$(( 49152 + RANDOM % 16384 ))
+    case "$taken" in *" $port "*) continue ;; esac
+    if (echo > /dev/tcp/127.0.0.1/"$port") 2>/dev/null; then continue; fi
+    printf '%s\n' "$port"
+    return 0
+  done
+  return 1
+}
+
 read -r OCCUPIED_PORT STRAY_PORT DEV_PORT PORT_DEMO PORT_PG DEV_PG_HTTP DEV_PG_PORT MARKER_PORT <<< "$(
   pick_ports "${OCCUPIED_PORT:-}" "${STRAY_PORT:-}" "${DEV_PORT:-}" \
     "${PORT_DEMO:-}" "${PORT_PG:-}" "${DEV_PG_HTTP:-}" \
@@ -202,15 +220,23 @@ probe_up() {
 
 # Boot bin/dev in the background, wait for /up, then stop it. A failed boot
 # reports the server log when the boot never answers or the process dies.
-# The stop is a contract: the stamped wrapper execs into the CLI, the
-# CLI execs into the engine, and the engine execs into the server — one
-# PID for the whole chain — so this kill must reach the server; the probe
-# then verifies no app binary outlived it (a forked engine would leak a
-# live listener holding the port).
+# The port is picked immediately before the boot unless the caller passes an
+# override, so a long build cannot lose the pick to another process. The stop
+# is a contract: the stamped wrapper execs into the CLI, the CLI execs into
+# the engine, and the engine execs into the server — one PID for the whole
+# chain — so this kill must reach the server; the probe then verifies no app
+# binary outlived it (a forked engine would leak a live listener holding the
+# port).
 dev_probe() {
-  local port="$1" log="$2" app="$3"
+  local log="$1" app="$2" port="${3:-}"
   shift 3
-  "$@" >"$log" 2>&1 &
+  if [[ -z $port ]]; then
+    port="$(pick_port_excluding "$OCCUPIED_PORT" "$STRAY_PORT" "$PORT_DEMO" "$PORT_PG" "$DEV_PG_PORT" "$MARKER_PORT")" || {
+      echo "[test-new] no free port left for the dev server" >&2
+      exit 1
+    }
+  fi
+  PORT="$port" "$@" >"$log" 2>&1 &
   local pid=$!
   local up=""
   local i
@@ -234,6 +260,24 @@ dev_probe() {
     pkill -f "$app/build/bin/" 2>/dev/null || true
     exit 1
   fi
+}
+
+# Build the dev server once before the first serve. The gate compiles a
+# separate verification binary, so build/bin is not present; an explicit
+# build keeps the dev scenarios on the same serve path without making the
+# gate produce the dev artifact as a side effect.
+build_dev_binary() {
+  local app="$1" log="$WORK/dev-build-$(basename "$app").log" bin
+  if ! ( cd "$app" && "$ROOT/bin/snails" exec spin build ) >"$log" 2>&1; then
+    cat "$log" >&2
+    echo "[test-new] dev build failed for $app" >&2
+    exit 1
+  fi
+  for bin in "$app"/build/bin/*; do
+    [[ -x $bin ]] && return 0
+  done
+  echo "[test-new] dev build left no binary for $app" >&2
+  exit 1
 }
 
 canary_demo() {
@@ -419,6 +463,10 @@ RB
 
   echo "[test-new] test gate with the scaffold resources ($APP/bin/test)"
   PORT="$PORT_DEMO" SNAILS_DIR="$ROOT" "$APP/bin/test"
+  [[ ! -e "$APP/build/bin/demo" ]] || {
+    echo "[test-new] the test gate built a separate server binary" >&2
+    exit 1
+  }
   grep -q 'require_relative "../app/models/snails/queue_row"' "$APP/gen/models.rb" || {
     echo "[test-new] the scan spec did not reach the namespaced model file" >&2
     exit 1
@@ -496,10 +544,11 @@ RB
 
   # dev server, default adapter — bin/dev serves in the foreground and its DB
   # must survive (unlike the gate's throwaway database): the development
-  # sqlite file is still there after the server stops. --skip-build: the
-  # gate just built the same binary. The development database does not exist:
-  # the first boot stops and prints the explicit load command. The runner
-  # never creates, loads, or applies anything.
+  # sqlite file is still there after the server stops. The gate's verification
+  # binary is separate, so the dev binary is built once before the first
+  # serve; later restarts use --skip-build. The development database does not
+  # exist: the first boot stops and prints the explicit load command. The
+  # runner never creates, loads, or applies anything.
   echo "[test-new] fresh dev stops on the pending baseline ($APP/bin/dev)"
   if out=$(PORT="$DEV_PORT" SNAILS_DIR="$ROOT" "$APP/bin/dev" --skip-build 2>&1); then
     echo "[test-new] dev served before the explicit load (must stop)" >&2
@@ -523,8 +572,9 @@ RB
   }
   echo "[test-new] loading the baseline unblocks dev ($APP/bin/dev)"
   "$ROOT/bin/snails" migrate load --app "$APP" >/dev/null
-  dev_probe "$DEV_PORT" "$WORK/dev.log" "$APP" \
-    env PORT="$DEV_PORT" SNAILS_DIR="$ROOT" "$APP/bin/dev" --skip-build
+  build_dev_binary "$APP"
+  dev_probe "$WORK/dev.log" "$APP" "" \
+    env SNAILS_DIR="$ROOT" "$APP/bin/dev"
   [[ -f "$APP/storage/development.sqlite3" ]] || {
     echo "[test-new] dev server left no development DB (storage/development.sqlite3)" >&2
     exit 1
@@ -582,8 +632,8 @@ SQL
   }
   echo "[test-new] applying the pending migration unblocks dev ($APP/bin/dev)"
   "$ROOT/bin/snails" migrate apply --app "$APP" >/dev/null
-  dev_probe "$DEV_PORT" "$WORK/dev-after-apply.log" "$APP" \
-    env PORT="$DEV_PORT" SNAILS_DIR="$ROOT" "$APP/bin/dev" --skip-build
+  dev_probe "$WORK/dev-after-apply.log" "$APP" "" \
+    env SNAILS_DIR="$ROOT" "$APP/bin/dev" --skip-build
 
   cat > "$APP/db/migrate/20261030000100_add_fresh_probe.sql" <<'SQL'
 CREATE TABLE IF NOT EXISTS fresh_probe (id INTEGER PRIMARY KEY);
@@ -605,8 +655,8 @@ SQL
   }
   "$ROOT/bin/snails" migrate load --app "$APP" >/dev/null
   echo "[test-new] the applied ledger keeps the next boot clean ($APP/bin/dev)"
-  dev_probe "$DEV_PORT" "$WORK/dev-fresh-rerun.log" "$APP" \
-    env PORT="$DEV_PORT" SNAILS_DIR="$ROOT" "$APP/bin/dev" --skip-build
+  dev_probe "$WORK/dev-fresh-rerun.log" "$APP" "" \
+    env SNAILS_DIR="$ROOT" "$APP/bin/dev" --skip-build
 
   # The dev runner shares the declaration gate: a broken pair stops the
   # server before anything is served.
@@ -783,9 +833,10 @@ canary_pg() {
   }
   echo "[test-new] loading the pg baseline unblocks dev ($PG_APP/bin/dev)"
   "$ROOT/bin/snails" migrate load --app "$PG_APP" --database "$AUTO_URL" >/dev/null
-  dev_probe "$DEV_PG_HTTP" "$WORK/dev-pg-auto.log" "$PG_APP" \
-    env -u PG_URL PORT="$DEV_PG_HTTP" PG_PORT="$DEV_PG_PORT" \
-    PG_CONTAINER_NAME="$AUTO_PG_CONTAINER" SNAILS_DIR="$ROOT" "$PG_APP/bin/dev" --skip-build
+  build_dev_binary "$PG_APP"
+  dev_probe "$WORK/dev-pg-auto.log" "$PG_APP" "" \
+    env -u PG_URL PG_PORT="$DEV_PG_PORT" \
+    PG_CONTAINER_NAME="$AUTO_PG_CONTAINER" SNAILS_DIR="$ROOT" "$PG_APP/bin/dev"
   [[ "$(psql "$AUTO_URL" -tAc "SELECT to_regclass('posts')")" == "posts" ]] || {
     echo "[test-new] pg dev DB did not get the schema (posts missing)" >&2
     exit 1
@@ -794,8 +845,8 @@ canary_pg() {
   # loader (a developer's rows would be clobbered otherwise).
   psql "$AUTO_URL" -v ON_ERROR_STOP=1 -c \
     "INSERT INTO posts (title, body, created_at, updated_at) VALUES ('kept', 'x', '2026-01-01 00:00:00', '2026-01-01 00:00:00');" >/dev/null
-  dev_probe "$DEV_PG_HTTP" "$WORK/dev-pg-reuse.log" "$PG_APP" \
-    env -u PG_URL PORT="$DEV_PG_HTTP" PG_PORT="$DEV_PG_PORT" \
+  dev_probe "$WORK/dev-pg-reuse.log" "$PG_APP" "" \
+    env -u PG_URL PG_PORT="$DEV_PG_PORT" \
     PG_CONTAINER_NAME="$AUTO_PG_CONTAINER" SNAILS_DIR="$ROOT" "$PG_APP/bin/dev" --skip-build
   [[ "$(psql "$AUTO_URL" -tAc "SELECT title FROM posts WHERE title='kept'")" == "kept" ]] || {
     echo "[test-new] reusing the pg dev container clobbered development data (schema reloaded)" >&2
@@ -849,8 +900,8 @@ canary_pg() {
   # applied only a fresh object distinguishes "never loaded" from
   # "loaded again".
   printf 'CREATE TABLE loader_probe (id INTEGER PRIMARY KEY);\n' >> "$PG_APP/db/schema.sql"
-  dev_probe "$DEV_PG_HTTP" "$WORK/dev-pg.log" "$PG_APP" \
-    env PORT="$DEV_PG_HTTP" PG_URL="$MARKER_URL" SNAILS_DIR="$ROOT" "$PG_APP/bin/dev" --skip-build
+  dev_probe "$WORK/dev-pg.log" "$PG_APP" "" \
+    env PG_URL="$MARKER_URL" SNAILS_DIR="$ROOT" "$PG_APP/bin/dev" --skip-build
   [[ "$(psql "$MARKER_URL" -tAc 'SELECT id FROM dev_marker')" == "42" ]] || {
     echo "[test-new] PG_URL mode touched the developer's data (dev_marker row gone)" >&2
     exit 1
@@ -881,8 +932,8 @@ SQL
     exit 1
   }
   "$ROOT/bin/snails" migrate apply --app "$PG_APP" --database "$AUTO_URL" >/dev/null
-  dev_probe "$DEV_PG_HTTP" "$WORK/dev-pg-after-apply.log" "$PG_APP" \
-    env -u PG_URL PORT="$DEV_PG_HTTP" PG_PORT="$DEV_PG_PORT" \
+  dev_probe "$WORK/dev-pg-after-apply.log" "$PG_APP" "" \
+    env -u PG_URL PG_PORT="$DEV_PG_PORT" \
     PG_CONTAINER_NAME="$AUTO_PG_CONTAINER" SNAILS_DIR="$ROOT" "$PG_APP/bin/dev" --skip-build
 }
 
