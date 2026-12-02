@@ -1,0 +1,3 @@
+ok test_reads_the_full_64_bit_range
+ok test_model_keeps_boolean_flags
+IntegerRangeTest: 2 tests passed
