@@ -1,6 +1,6 @@
 #!/bin/bash
 # Regression test for `bin/snails new` — generates
-# projects and runs their test gates (`bin/test`: build, boot, cases
+# projects and runs their test gates (`bin/test`: compile, boot, cases
 # against the live server) and dev servers (`bin/dev`: foreground serve;
 # the sqlite file survives, the boot banner lands in the app tree's
 # tmp/development.log, and the pg canary starts its own dev container when
@@ -210,11 +210,12 @@ probe_up() {
 dev_probe() {
   local port="$1" log="$2" app="$3"
   shift 3
+  local wait_seconds="${DEV_PROBE_WAIT:-60}"
   "$@" >"$log" 2>&1 &
   local pid=$!
   local up=""
   local i
-  for i in $(seq 1 60); do
+  for i in $(seq 1 "$wait_seconds"); do
     if ! kill -0 "$pid" 2>/dev/null; then break; fi
     if probe_up "$port"; then up=1; break; fi
     sleep 1
@@ -419,6 +420,10 @@ RB
 
   echo "[test-new] test gate with the scaffold resources ($APP/bin/test)"
   PORT="$PORT_DEMO" SNAILS_DIR="$ROOT" "$APP/bin/test"
+  [[ ! -e "$APP/build/bin/demo" ]] || {
+    echo "[test-new] the test gate built a separate server binary" >&2
+    exit 1
+  }
   grep -q 'require_relative "../app/models/snails/queue_row"' "$APP/gen/models.rb" || {
     echo "[test-new] the scan spec did not reach the namespaced model file" >&2
     exit 1
@@ -496,10 +501,11 @@ RB
 
   # dev server, default adapter — bin/dev serves in the foreground and its DB
   # must survive (unlike the gate's throwaway database): the development
-  # sqlite file is still there after the server stops. --skip-build: the
-  # gate just built the same binary. The development database does not exist:
-  # the first boot stops and prints the explicit load command. The runner
-  # never creates, loads, or applies anything.
+  # sqlite file is still there after the server stops. The first successful
+  # boot builds the dev binary; later restarts reuse it with --skip-build.
+  # The development database does not exist: the first boot stops and prints
+  # the explicit load command. The runner never creates, loads, or applies
+  # anything.
   echo "[test-new] fresh dev stops on the pending baseline ($APP/bin/dev)"
   if out=$(PORT="$DEV_PORT" SNAILS_DIR="$ROOT" "$APP/bin/dev" --skip-build 2>&1); then
     echo "[test-new] dev served before the explicit load (must stop)" >&2
@@ -523,8 +529,8 @@ RB
   }
   echo "[test-new] loading the baseline unblocks dev ($APP/bin/dev)"
   "$ROOT/bin/snails" migrate load --app "$APP" >/dev/null
-  dev_probe "$DEV_PORT" "$WORK/dev.log" "$APP" \
-    env PORT="$DEV_PORT" SNAILS_DIR="$ROOT" "$APP/bin/dev" --skip-build
+  DEV_PROBE_WAIT=300 dev_probe "$DEV_PORT" "$WORK/dev.log" "$APP" \
+    env PORT="$DEV_PORT" SNAILS_DIR="$ROOT" "$APP/bin/dev"
   [[ -f "$APP/storage/development.sqlite3" ]] || {
     echo "[test-new] dev server left no development DB (storage/development.sqlite3)" >&2
     exit 1
@@ -783,9 +789,9 @@ canary_pg() {
   }
   echo "[test-new] loading the pg baseline unblocks dev ($PG_APP/bin/dev)"
   "$ROOT/bin/snails" migrate load --app "$PG_APP" --database "$AUTO_URL" >/dev/null
-  dev_probe "$DEV_PG_HTTP" "$WORK/dev-pg-auto.log" "$PG_APP" \
+  DEV_PROBE_WAIT=300 dev_probe "$DEV_PG_HTTP" "$WORK/dev-pg-auto.log" "$PG_APP" \
     env -u PG_URL PORT="$DEV_PG_HTTP" PG_PORT="$DEV_PG_PORT" \
-    PG_CONTAINER_NAME="$AUTO_PG_CONTAINER" SNAILS_DIR="$ROOT" "$PG_APP/bin/dev" --skip-build
+    PG_CONTAINER_NAME="$AUTO_PG_CONTAINER" SNAILS_DIR="$ROOT" "$PG_APP/bin/dev"
   [[ "$(psql "$AUTO_URL" -tAc "SELECT to_regclass('posts')")" == "posts" ]] || {
     echo "[test-new] pg dev DB did not get the schema (posts missing)" >&2
     exit 1

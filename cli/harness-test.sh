@@ -1,6 +1,6 @@
 #!/bin/bash
-# Test gate — build the app's server, boot it, run the test bundle
-# against it over real HTTP, then tear down.
+# Test gate — compile one verification binary (the app server and the test
+# cases), boot it, run the cases against it over real HTTP, then tear down.
 #
 # Core engine, run through the CLI (`snails harness test <app_root>`) — the
 # app tree carries no copy of this script (a seeded copy drifts; the
@@ -268,18 +268,16 @@ else
   exit 1
 fi
 
-# 2. Build the server. gen/* is refreshed first (cli/generators.sh), so the
-#    build compiles the tree as it stands and picks up any controller or
-#    migration added since the last run. `spin build` writes build/bin/<name>
-#    (the single bin/*.rb target names the binary).
+# 2. Compile the single verification binary. The bundle also carries the
+#    app server (SNAILS_TEST_SERVER=1 starts it), so the gate compiles the
+#    shared app graph once instead of building a separate server and test
+#    binary. gen/* is refreshed first (cli/generators.sh), so the build
+#    compiles the tree as it stands and picks up any controller or
+#    migration added since the last run.
 run_generators "$CLI" "$SPIN_ROOT" >&2
 
-BINS=("$SPIN_ROOT"/bin/*.rb)
-[[ ${#BINS[@]} -eq 1 ]] || { echo "[snails] expected exactly one bin/*.rb target: ${BINS[*]:-none}" >&2; exit 1; }
-NAME="$(basename "${BINS[0]}" .rb)"
-BIN="$SPIN_ROOT/build/bin/$NAME"
-( cd "$SPIN_ROOT" && spin build ) >&2
-[[ -x $BIN ]] || { echo "[snails] binary not found: $BIN" >&2; exit 1; }
+BUNDLE="$(SPIN_ROOT="$SPIN_ROOT" bash "$ENGINE_DIR/spin-test.sh" "$APP_ROOT" --server-entry --build-only)" || exit 1
+[[ -x $BUNDLE ]] || { echo "[snails] verification binary not found: $BUNDLE" >&2; exit 1; }
 
 # 3. Bring up the DB adapter.
 DB_ADAPTER="$(database_adapter_for "$SPIN_ROOT")" || exit 1
@@ -394,7 +392,9 @@ while :; do
     fi
     # exec: the subshell PID becomes the server. Without it a signal to
     # PID kills the subshell and leaves the server child holding the port.
-    PORT="$RUNNER_PORT" exec "$BIN"
+    # SNAILS_TEST_SERVER selects the bundle's server branch; the test
+    # processes below run without it.
+    PORT="$RUNNER_PORT" SNAILS_TEST_SERVER=1 exec "$BUNDLE"
   ) >"$LOG" 2>&1 &
   PID=$!
   ready=""
@@ -425,6 +425,7 @@ while :; do
   RUNNER_PORT=""
 done
 
-# 5. Run the test bundle against the live server.
+# 5. Run the test cases against the live server. The entry matches step 2,
+#    so the mtime cache already holds the compiled binary.
 export APP_BASE_URL="http://127.0.0.1:$RUNNER_PORT"
-SPIN_ROOT="$SPIN_ROOT" bash "$ENGINE_DIR/spin-test.sh" "$APP_ROOT" ${RUNNER_ARGS[@]+"${RUNNER_ARGS[@]}"}
+SPIN_ROOT="$SPIN_ROOT" bash "$ENGINE_DIR/spin-test.sh" "$APP_ROOT" --server-entry ${RUNNER_ARGS[@]+"${RUNNER_ARGS[@]}"}
