@@ -127,18 +127,30 @@ The framework does not provide sessions. If you need sessions, implement them in
 
 ## Narrow input before it reaches a model
 
-`ActionController::Params` narrows the plain hash before it reaches a model. Call it in the controller, where a bad request is still cheap to reject:
+`ActionController::Params` narrows the plain hash for a one-off read. Call it in the controller, where a bad request is still cheap to reject:
 
 ```ruby
-class SignupForm
-  def initialize(raw)
-    @name = ActionController::Params.require_key(raw, "name")
-    @email = ActionController::Params.str(raw, "email", "")
-  end
-end
+name = ActionController::Params.require_key(params, "name")
+email = ActionController::Params.str(params, "email", "")
 ```
 
 `require_key` raises `ActionController::ParameterMissing` when the key is absent or its value is a blank string. The framework turns that exception into a 400 with `{"error":"bad_request"}`, so a missing field never reaches the model as `nil`. `sub` and `str` are the lenient alternatives: an absent key returns `{}` or the fallback you passed.
+
+For a multi-field input contract, declare a typed form and let it validate the whole hash:
+
+```ruby
+class SignupForm < Snails::Form
+  attribute :name, :string
+  attribute :email, :string
+
+  validates :name, presence: true
+  validates :email, presence: true, format: { with: /\A[^@\s]+@[^@\s]+\z/ }
+end
+```
+
+The form checks the declared types before the rules run and collects the errors in declaration order. A controller builds it from `params`. [Forms and Validation](13-forms.md) covers the declarations and the 422 error list.
+
+A parameter is a string or a nested value, not a typed field. Do not call `to_s` to parse it. `to_s` turns an absent value, a blank value, and an array into one string. Declare the type on a form, or pass the raw value to `Integer` after an explicit nil check so a wrong type is rejected at the boundary.
 
 `permit` keeps a declared subset and drops everything else:
 
