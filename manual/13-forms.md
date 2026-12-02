@@ -48,7 +48,7 @@ Declare attributes before `validates` uses them; `validates` checks the names ag
 | `:hash` | a Hash |
 | `:array` | an Array |
 
-The type check runs before `normalize`. A value of the wrong type gets its own error, such as `"Count must be an Integer"`, and the attribute's `format`, `length`, and `inclusion` rules are skipped. So a wrong type produces one clear error, not a format error from a converted string. A nil value, or a blank String for a non-String type, is treated as missing input: the type check skips it and `presence` reports the required attribute.
+The type check runs before `normalize`. A value of the wrong type gets its own error, such as `"Count must be an Integer"`, and the attribute's validation rules are skipped. So a wrong type produces one clear error, not a format error from a converted string. A nil value, or a blank String for a non-String type, is treated as missing input: the type check skips it and `presence` reports the required attribute.
 
 The type check runs only for forms that declare `attribute`. A form that declares only `FIELDS` is not checked; its `format` and `length` rules still see `value.to_s`, so a number can pass a string rule. Add `attribute` declarations to enable the type check.
 
@@ -61,11 +61,21 @@ The type check runs only for forms that declare `attribute`. A form that declare
 | `format` | `with: Regexp` or `without: Regexp` | the whole string matches, or doesn't match |
 | `inclusion` | `in: collection` | the value is in the collection |
 | `exclusion` | `in: collection` | the value isn't in the collection |
+| `numericality` | `only_integer:`, `greater_than:`, `greater_than_or_equal_to:`, `equal_to:`, `less_than:`, `less_than_or_equal_to:`, `other_than:` | the value is a number and satisfies the bounds |
 | `uniqueness` | `model:`, `column:`, `scope:` | no other row holds this value |
 | `confirmation: true` | — | the `*_confirmation` sibling matches |
 | `validate :method` | `if:`, `unless:` | your own rule, reported with `errors.add` |
 
 `length` takes `minimum:`/`maximum:`/`is:` or one `within:` Range, not both. `is:` is exact. `inclusion` and `exclusion` compare with the collection's own `include?`. For an Array value, every element is checked, which is the collection-field case. `uniqueness` reads `model.find_by` with the column (the attribute name by default) and any `scope:` fields. It doesn't write a lock, so a concurrent insert can still win the race and appear as `Sqlx::RecordNotUnique`.
+
+`numericality` also accepts bare `true` for a number check. A decimal String is read as a number, and `only_integer: true` additionally requires an Integer or an integer String. A form that declares `attribute :integer` already rejects a non-integer, so the rule carries the range there:
+
+```ruby
+validates :account_id, presence: true
+validates :account_id, numericality: { greater_than: 0 }, allow_nil: true
+```
+
+A nil value is not a number by default. With `presence`, add `allow_nil: true` to `numericality` so a missing value reports only the presence error.
 
 `confirmation: true` belongs on the field being confirmed, not on the confirmation field. For `validates :password, confirmation: true`, the form must also declare `password_confirmation`. The rule compares `password` with that sibling.
 

@@ -16,6 +16,15 @@ module Snails
       format: [ :with, :without ],
       inclusion: [ :in ],
       exclusion: [ :in ],
+      numericality: [
+        :only_integer,
+        :greater_than,
+        :greater_than_or_equal_to,
+        :equal_to,
+        :less_than,
+        :less_than_or_equal_to,
+        :other_than
+      ],
       uniqueness: [ :model, :column, :scope ],
       confirmation: [],
     }
@@ -65,8 +74,8 @@ module Snails
         raise ArgumentError, "unknown validation rule :#{rule} (known rules: #{known})"
       end
       if options == true
-        unless rule == :presence || rule == :confirmation
-          raise ArgumentError, "rule :#{rule} needs its option hash — only :presence and :confirmation accept bare `true`"
+        unless rule == :presence || rule == :confirmation || rule == :numericality
+          raise ArgumentError, "rule :#{rule} needs its option hash — only :presence, :confirmation, and :numericality accept bare `true`"
         end
         return options
       end
@@ -162,6 +171,22 @@ module Snails
         if delimiter.respond_to?(:empty?) && delimiter.empty?
           reason = rule == :inclusion ? "inclusion would reject every value" : "exclusion could never fail"
           raise ArgumentError, "rule :#{rule} `in:` is empty — #{reason}"
+        end
+      when :numericality
+        if options.empty?
+          raise ArgumentError, "numericality needs `true` or at least one of only_integer:, greater_than:, greater_than_or_equal_to:, equal_to:, less_than:, less_than_or_equal_to:, other_than:"
+        end
+        if options.key?(:only_integer)
+          value = options[:only_integer]
+          unless value == true || value == false
+            raise ArgumentError, "numericality option :only_integer expects true or false"
+          end
+        end
+        [ :greater_than, :greater_than_or_equal_to, :equal_to, :less_than, :less_than_or_equal_to, :other_than ].each do |key|
+          next unless options.key?(key)
+          unless options[key].is_a?(Numeric)
+            raise ArgumentError, "numericality option :#{key} expects a number, got #{options[key].inspect}"
+          end
         end
       when :uniqueness
         model = options[:model]
