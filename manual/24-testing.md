@@ -1,6 +1,6 @@
 # Testing
 
-`bin/test` builds the app and runs your test harness against a real HTTP server — no mocks. The suite is a set of files under `test/`, and one fresh server serves them.
+`bin/test` compiles the app and its test cases into one native binary. It starts that binary as a real HTTP server and runs the cases against it — no mocks. The suite is a set of files under `test/`, and one fresh server serves them.
 
 The harness runs against a real server on purpose. Stubs and mocks are easier to write, and a coding agent left to choose will often produce a suite that describes the system instead of exercising it. Booting the real server makes the integration path the default. A passing suite has exercised the real HTTP server, not a double. See [The Snails Design](https://snails-rb.org/blog/the-snails-design/#integration-tests-against-a-real-server) for the design choice.
 
@@ -11,16 +11,15 @@ Run `snails migrate verify` in CI before `bin/test`. The test database is built 
 ```text
 [snails] pins ok
 [snails] core in sync
-build manual-demo (up to date)
-ok   adapter_test.rb
-ok   comments_test.rb
-ok   post_form_test.rb
-ok   posts_test.rb
-ok   up_test.rb
+ok   adapter_test.rb (cached)
+ok   comments_test.rb (cached)
+ok   post_form_test.rb (cached)
+ok   posts_test.rb (cached)
+ok   up_test.rb (cached)
 5/5 passed
 ```
 
-Each file reports `ok`, `skip`, or `FAIL` on its own line, and the last line counts case files. A failing case prints its expected and actual output on the `FAIL` line. `--verbose` prints the full server log.
+Each file reports `ok`, `skip`, or `FAIL` on its own line, and the last line counts case files. The first run compiles the binary; later runs reuse it until the app or a case file changes. A failing case prints its expected and actual output on the `FAIL` line. `--verbose` prints the full server log.
 
 ## Run one file
 
