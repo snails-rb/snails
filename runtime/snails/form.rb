@@ -51,22 +51,23 @@ module Snails
 
       fields = const_get("FIELDS")
       if fields.equal?(FIELDS)
-        raise ArgumentError, "#{self.name} must declare attributes: attribute :name, :type (or the legacy FIELDS = %w[...].each { |n| define_method(n) { read_attribute(n) } })"
+        raise ArgumentError, "#{self.name} must declare attributes: attribute :name, :type (or the older FIELDS = %w[...].each { |n| define_method(n) { read_attribute(n) } })"
       end
       fields.dup
     end
 
-    # declare rules for declared fields. Rules run in declaration order during
-    # `valid?`, and the errors keep that order — an HTTP 422 body is an ordered
-    # message list, so declaration order is the contract. One call may name
-    # several fields; each rule's attributes are declared together, before the
-    # next rule's (rule-major).
+    # declare validation rules for the form's fields. Rules run in declaration
+    # order during `valid?`, and the errors keep that order — an HTTP 422 body
+    # is an ordered message list, so declaration order is the contract. One
+    # call may name several fields; each rule's attributes are declared
+    # together, before the next rule's (rule-major).
     #
     # Common options may sit at the call level and apply to every rule
     # in the call — `validates :email, presence: true, if: :ready?` —
     # or inside one rule's hash; a rule-level option wins.
     #
-    # @param attributes [Array[Symbol]] field names from the form's `FIELDS` loop
+    # @param attributes [Array[Symbol]] field names from the form's attribute
+    #   declarations or `FIELDS` list
     # @param rules [Hash[Symbol, (true, Hash)]] rule name => `true` or
     #   an option hash — the common options (`message`, `allow_nil`,
     #   `allow_blank`, `if`, `unless`) plus the rule's own (see

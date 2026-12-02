@@ -1,6 +1,6 @@
 # Forms and Validation
 
-When a request brings user input, `Snails::Form` copies the input hash into the declared fields, checks the declared attribute types, runs your rules in declaration order, and collects the errors in that order. The controller writes the row only when `valid?` passes. The 422 body is the ordered message list.
+When a request brings user input, `Snails::Form` copies the input hash into the declared attributes, checks the declared attribute types, runs your rules in declaration order, and collects the errors in that order. The controller writes the row only when `valid?` passes. The 422 body is the ordered message list.
 
 ## Declare a form
 
@@ -26,7 +26,7 @@ class PostForm < Snails::Form
 end
 ```
 
-`attribute` declares the field name and the type the input must have. `FIELDS` defines the `title` and `body` readers; it is the same literal loop a Sqlx model uses. An input key outside the declared fields is ignored. A missing field reads `nil`. The form accepts a Hash and raises `ArgumentError` for anything else. `write_attribute` is the only writer. There are no generated setters. `normalize` runs once after the type check when you need to trim or canonicalize input:
+`attribute` declares the attribute name and the type the input must have. `FIELDS` defines the `title` and `body` readers; it is the same literal loop a Sqlx model uses. An input key outside the declared attributes is ignored. A missing attribute reads `nil`. The form accepts a Hash and raises `ArgumentError` for anything else. `write_attribute` is the only writer. There are no generated setters. `normalize` runs once after the type check when you need to trim or canonicalize input:
 
 ```ruby
 def normalize
@@ -50,7 +50,7 @@ Declare attributes before `validates` uses them; `validates` checks the names ag
 | `:hash` | a Hash |
 | `:array` | an Array |
 
-The type check runs before `normalize`. A value of the wrong type gets its own error, such as `"Count must be an Integer"`, and the field's `format`, `length`, and `inclusion` rules are skipped. So a wrong type produces one clear error, not a format error from a converted string. A nil value, or a blank String for a non-String type, is treated as missing input: the type check skips it and `presence` reports the required field.
+The type check runs before `normalize`. A value of the wrong type gets its own error, such as `"Count must be an Integer"`, and the attribute's `format`, `length`, and `inclusion` rules are skipped. So a wrong type produces one clear error, not a format error from a converted string. A nil value, or a blank String for a non-String type, is treated as missing input: the type check skips it and `presence` reports the required attribute.
 
 The type check runs only for forms that declare `attribute`. A form that declares only `FIELDS` is not checked; its `format` and `length` rules still see `value.to_s`, so a number can pass a string rule. Add `attribute` declarations to enable the type check.
 

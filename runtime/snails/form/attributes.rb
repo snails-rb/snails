@@ -26,9 +26,9 @@ module Snails
       array: "an Array"
     }
 
-    # Declare one typed attribute. Declare it before `validates` uses it:
-    # `field_names` reads the declarations, so a rule declared before its
-    # attribute cannot find the field.
+    # Declare one attribute and its input type. Declare it before `validates`
+    # uses it: `field_names` reads the declarations, so a rule declared before
+    # its attribute cannot find the field.
     #
     # @param name [Symbol] the attribute name
     # @param type [Symbol] one of :string, :integer, :time, :hash, :array

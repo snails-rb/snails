@@ -873,8 +873,8 @@ class FormTest < TestBase
     }.merge(overrides)
   end
 
-  # Typed attributes register the field names and types, and the no-codegen
-  # path still supplies readers through the literal FIELDS loop.
+  # The attribute declarations supply the field names and types; the FIELDS
+  # line supplies the readers here.
   def test_attribute_declaration_names_fields_and_types
     assert_equal [ "service", "count", "received_at", "attributes", "tags" ], FormAttributeForm.field_names
     types = FormAttributeForm.field_types
@@ -899,8 +899,8 @@ class FormTest < TestBase
     assert_equal [ "Service must be a String" ], form.errors.full_messages
   end
 
-  # An Integer attribute accepts a strict decimal String and stores the
-  # Integer; a non-decimal String is a type error, not a silent to_i.
+  # An Integer attribute accepts a decimal String and stores the Integer; a
+  # non-decimal String is a type error, not a silent to_i.
   def test_attribute_integer_accepts_decimal_string
     cast = FormAttributeForm.new(attribute_row("count" => "42"))
     assert_equal 42, cast.count
