@@ -228,7 +228,7 @@ snails migrate load --app "$app" >"$WORK/load.log" 2>&1 || {
   fail "migrate load failed"
 }
 
-# 5. The project's own gate: build, boot, and the scaffold's CRUD cases. The
+# 5. The project's own gate: compile, boot, and the scaffold's CRUD cases. The
 #    case count is not asserted — a case count is not a contract. The exit
 #    status is: a failed build must stop here, not fall through to the dev
 #    step and report its own missing binary. --verbose is what prints a failed
@@ -237,7 +237,9 @@ stage "run the project harness (bin/test)"
 "$app/bin/test" --verbose || fail "the project harness (bin/test) failed"
 
 # 6. bin/dev is a foreground server. The port is picked free here so a foreign
-#    listener cannot answer the readiness probe.
+#    listener cannot answer the readiness probe. The gate's verification binary
+#    is separate, so this first boot builds the dev binary; the readiness wait
+#    allows a full build.
 stage "boot bin/dev and answer GET /up"
 port=""
 for _ in $(seq 1 60); do
@@ -248,10 +250,10 @@ for _ in $(seq 1 60); do
 done
 [[ -n $port ]] || fail "no free port for the dev server"
 dev_log="$WORK/dev.log"
-PORT="$port" "$app/bin/dev" --skip-build >"$dev_log" 2>&1 &
+PORT="$port" "$app/bin/dev" >"$dev_log" 2>&1 &
 DEV_PID=$!
 up=""
-for _ in $(seq 1 60); do
+for _ in $(seq 1 300); do
   if ! kill -0 "$DEV_PID" 2>/dev/null; then break; fi
   if curl -fsS "http://127.0.0.1:$port/up" >"$WORK/up.json" 2>/dev/null; then
     up=1
