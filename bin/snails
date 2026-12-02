@@ -539,9 +539,10 @@ help_harness_runner() {
       cat <<'HELP'
 Usage: snails harness test [<app_root>] [--force] [--verbose] [-- <case>...]
 
-Internal test gate used by bin/test. Builds the app, boots it on a spare
-port, and runs the test cases. Unknown case names fail; they never
-widen to the whole suite.
+Internal test gate used by bin/test. Compiles the app and its test cases
+into one verification binary, boots it on a spare port, and runs the test
+cases from it. Unknown case names fail; they never widen to the whole
+suite.
 HELP
       ;;
     dev)
