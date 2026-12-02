@@ -101,7 +101,11 @@ module Sqlx
       # current row. The nullable reads need it because `sqlite3_column_int`
       # cannot distinguish a stored 0 from NULL (both come back as 0).
       ffi_func :sqlite3_column_type,       [:ptr, :int],                          :int
+      # `sqlite3_column_int` truncates to 32 bits; SQLite stores INTEGER as a
+      # signed 64-bit value, so the dynamic row read uses the 64-bit accessor.
+      # Boolean columns store 0/1 and keep the 32-bit read.
       ffi_func :sqlite3_column_int,        [:ptr, :int],                          :int
+      ffi_func :sqlite3_column_int64,      [:ptr, :int],                          :long
       ffi_func :sqlite3_column_double,     [:ptr, :int],                          :double
       ffi_func :sqlite3_column_text,       [:ptr, :int],                          :str
       ffi_func :sqlite3_column_count,      [:ptr],                                :int
@@ -1096,6 +1100,8 @@ module Sqlx
       current_conn.step_real(stmt, sql)
     end
 
+    # The boolean readers' accessor: a stored flag is 0/1, so the 32-bit
+    # read is exact here. Other integer reads use the 64-bit accessor.
     def self.column_int(stmt, i)
       SQLite3.sqlite3_column_int(stmt, i)
     end
@@ -1117,7 +1123,7 @@ module Sqlx
       if SQLite3.sqlite3_column_type(stmt, i) == SQLite3::NULL_TYPE
         nil
       else
-        SQLite3.sqlite3_column_int(stmt, i)
+        SQLite3.sqlite3_column_int64(stmt, i)
       end
     end
 
@@ -1358,14 +1364,14 @@ module Sqlx
     # tell a stored 0 from NULL. Caching `sqlite3_column_decltype` once per
     # statement would diverge exactly when storage class and declaration disagree.
     #
-    # Integers read through `sqlite3_column_int` (32-bit), matching `column_int`
-    # and the record-building path; BLOB falls to the text read.
+    # Integers read through `sqlite3_column_int64`, so SQLite's signed 64-bit
+    # INTEGER range survives the dynamic row read. BLOB falls to the text read.
     def self.column_value(stmt, i)
       t = SQLite3.sqlite3_column_type(stmt, i)
       if t == SQLite3::NULL_TYPE
         nil
       elsif t == SQLite3::INTEGER_TYPE
-        SQLite3.sqlite3_column_int(stmt, i)
+        SQLite3.sqlite3_column_int64(stmt, i)
       elsif t == SQLite3::FLOAT_TYPE
         SQLite3.sqlite3_column_double(stmt, i)
       else
