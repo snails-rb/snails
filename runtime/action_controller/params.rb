@@ -46,8 +46,10 @@ module ActionController
     end
 
     # the value the request carried for `key`, turning a missing or blank
-    # parameter into a 400 instead of a nil that fails somewhere later. `sub` is
-    # the forgiving counterpart (absent yields `{}`).
+    # parameter into a 400 instead of a nil that fails somewhere later. "Blank"
+    # is `Object#blank?`: nil, false, an empty Array/Hash, and a whitespace-only
+    # String are refused, while `0` and a non-empty collection are returned.
+    # `sub` is the forgiving counterpart (absent yields `{}`).
     #
     # @param params [Hash] the request's params
     # @param key [String] the required key
@@ -57,11 +59,8 @@ module ActionController
     # @example
     #   ActionController::Params.require_key(params, "url")   # raises when absent
     def self.require_key(params, key)
-      value = params.fetch(key, "")
-      if value.is_a?(String) && value.empty?
-        raise(ActionController::ParameterMissing.new(key))
-      end
-      unless params.key?(key)
+      value = params.fetch(key, nil)
+      if value.blank?
         raise(ActionController::ParameterMissing.new(key))
       end
       value
