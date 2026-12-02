@@ -54,6 +54,8 @@ jobs:
         run: bash scripts/test-gen-route-helpers.sh
       - name: gen-model-columns (AST model parser)
         run: bash scripts/test-gen-model-columns.sh
+      - name: gen-form-readers (AST form parser)
+        run: bash scripts/test-gen-form-readers.sh
       - name: queue generator (generate job_queue)
         run: bash scripts/test-generate-job-queue.sh
       - name: Migration runner regression

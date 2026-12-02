@@ -263,6 +263,7 @@ Internal (used by build, CI, or the generated bin/ scripts)
   gen-require-all    Regenerate gen/* require lists
   gen-route-helpers  Regenerate gen/route_helpers.rb
   gen-model-columns  Regenerate gen/model_columns.rb and .rbs
+  gen-form-readers   Regenerate gen/form_readers.rb and .rbs
 USAGE
 }
 
@@ -596,6 +597,11 @@ help_gen_model_columns() {
   echo "Internal generator used by the build pipeline."
 }
 
+help_gen_form_readers() {
+  echo "Usage: snails gen-form-readers [<app_root>] [--check]"
+  echo "Internal generator used by the build pipeline."
+}
+
 # help_for <topic> [<subcommand>] — print one command's help. Returns 1 for
 # an unknown topic so the caller can emit the unknown-command line.
 help_for() {
@@ -622,6 +628,7 @@ help_for() {
     gen-require-all) help_gen_require_all ;;
     gen-route-helpers) help_gen_route_helpers ;;
     gen-model-columns) help_gen_model_columns ;;
+    gen-form-readers) help_gen_form_readers ;;
     *) return 1 ;;
   esac
 }
@@ -1952,6 +1959,12 @@ cmd_new() {
     require_cli_file "$SNAILS_ROOT/cli/gen-model-columns.sh" "the model-column generator"
     bash "$SNAILS_ROOT/cli/gen-model-columns.sh" "$dir" >/dev/null
   fi
+  # Form readers: the --scaffold overlay adds app/forms, and the generated
+  # module is included after the form class. A minimal tree has no forms.
+  if [[ -d $dir/app/forms ]]; then
+    require_cli_file "$SNAILS_ROOT/cli/gen-form-readers.sh" "the form-reader generator"
+    bash "$SNAILS_ROOT/cli/gen-form-readers.sh" "$dir" >/dev/null
+  fi
 
   if ((full)); then
     echo "[snails] created $dir (GET /up + posts + comments API)"
@@ -2251,6 +2264,11 @@ cmd_gen_model_columns() {
   bash "$SNAILS_ROOT/cli/gen-model-columns.sh" "$@"
 }
 
+cmd_gen_form_readers() {
+  require_cli_file "$SNAILS_ROOT/cli/gen-form-readers.sh" "the form-reader generator"
+  bash "$SNAILS_ROOT/cli/gen-form-readers.sh" "$@"
+}
+
 cmd_generate() {
   if [[ $# -eq 0 || ${1:-} == -h || ${1:-} == --help ]]; then
     help_generate
@@ -2475,7 +2493,7 @@ if (($#)); then shift; fi
 # engine, so `snails <command> --help` is always a read-only query.
 if (($#)) && [[ $1 == -h || $1 == --help ]]; then
   case "$cmd" in
-    sync|new|pins|doctor|build-image|build-binary|compose|exec|install-shim|generate|g|migrate|harness|verify-pin|verify-pins|pins-path|verify-scaffold|gen-require-all|gen-route-helpers|gen-model-columns|help|version)
+    sync|new|pins|doctor|build-image|build-binary|compose|exec|install-shim|generate|g|migrate|harness|verify-pin|verify-pins|pins-path|verify-scaffold|gen-require-all|gen-route-helpers|gen-model-columns|gen-form-readers|help|version)
       help_for "$cmd" "" || exit 2
       exit 0
       ;;
@@ -2496,6 +2514,7 @@ case "$cmd" in
   gen-require-all)   cmd_gen_require_all "$@" ;;
   gen-route-helpers) cmd_gen_route_helpers "$@" ;;
   gen-model-columns) cmd_gen_model_columns "$@" ;;
+  gen-form-readers)  cmd_gen_form_readers "$@" ;;
   generate|g)        cmd_generate "$@" ;;
   migrate)           cmd_migrate "$@" ;;
   exec)              cmd_exec "$@" ;;

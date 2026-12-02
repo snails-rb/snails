@@ -2,11 +2,11 @@
 # `spin build`.
 #
 # spinel is AOT: it analyses the require graph statically, so the folder-wide
-# require list, the route path helpers, and the model column map must be
-# regenerated from the tree as it stands before each compile. A build that
-# skips this step compiles stale output from the previous run: a new
-# controller missing from gen/controllers.rb fails at runtime with a
-# NameError instead of failing the build.
+# require list, the route path helpers, the model column map, and the form
+# reader modules must be regenerated from the tree as it stands before each
+# compile. A build that skips this step compiles stale output from the
+# previous run: a new controller missing from gen/controllers.rb fails at
+# runtime with a NameError instead of failing the build.
 #
 # This used to live in each app's bin/test and bin/dev wrappers, so
 # `snails harness test` — the engine those wrappers call and CI invokes
@@ -28,4 +28,5 @@ run_generators() { # <cli> <app_root>
   "$cli" gen-require-all "$app_root"
   "$cli" gen-route-helpers "$app_root"
   "$cli" gen-model-columns "$app_root"
+  "$cli" gen-form-readers "$app_root"
 }
