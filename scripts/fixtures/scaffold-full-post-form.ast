@@ -1,0 +1,409 @@
+ROOT 0
+SOURCE_FILE scaffold/full/app/forms/post_form.rb
+FILE 0 scaffold/full/app/forms/post_form.rb
+N 0 ProgramNode
+S 0 file_path /home/surimkim/Work/snails-rb/snails/scaffold/full/app/forms/post_form.rb
+S 0 load_root /home/surimkim/Work/snails-rb/snails/.spinel/toolchain/lib
+I 0 node_line 6
+I 0 node_file 0
+I 0 node_col 0
+I 0 load_file 0
+R 0 statements 1
+N 1 StatementsNode
+I 1 node_line 6
+I 1 node_file 0
+I 1 node_col 0
+A 1 body 2
+N 2 ClassNode
+I 2 node_line 6
+I 2 node_file 0
+I 2 node_col 0
+R 2 constant_path 3
+R 2 superclass 4
+R 2 body 6
+N 3 ConstantReadNode
+S 3 name PostForm
+I 3 node_line 6
+I 3 node_file 0
+I 3 node_col 6
+N 4 ConstantPathNode
+S 4 name Form
+I 4 node_line 6
+I 4 node_file 0
+I 4 node_col 17
+R 4 parent 5
+N 5 ConstantReadNode
+S 5 name Snails
+I 5 node_line 6
+I 5 node_file 0
+I 5 node_col 17
+N 6 StatementsNode
+I 6 node_line 7
+I 6 node_file 0
+I 6 node_col 2
+A 6 body 7,11,15,22,38,45,48
+N 7 CallNode
+S 7 name attribute
+I 7 node_line 7
+I 7 node_file 0
+I 7 node_col 2
+I 7 ignore_visibility 1
+R 7 receiver -1
+R 7 arguments 8
+R 7 block -1
+N 8 ArgumentsNode
+I 8 node_line 7
+I 8 node_file 0
+I 8 node_col 12
+A 8 arguments 9,10
+N 9 SymbolNode
+S 9 value title
+I 9 node_line 7
+I 9 node_file 0
+I 9 node_col 12
+N 10 SymbolNode
+S 10 value string
+I 10 node_line 7
+I 10 node_file 0
+I 10 node_col 20
+N 11 CallNode
+S 11 name attribute
+I 11 node_line 8
+I 11 node_file 0
+I 11 node_col 2
+I 11 ignore_visibility 1
+R 11 receiver -1
+R 11 arguments 12
+R 11 block -1
+N 12 ArgumentsNode
+I 12 node_line 8
+I 12 node_file 0
+I 12 node_col 12
+A 12 arguments 13,14
+N 13 SymbolNode
+S 13 value body
+I 13 node_line 8
+I 13 node_file 0
+I 13 node_col 12
+N 14 SymbolNode
+S 14 value string
+I 14 node_line 8
+I 14 node_file 0
+I 14 node_col 19
+N 15 CallNode
+S 15 name validates
+I 15 node_line 10
+I 15 node_file 0
+I 15 node_col 2
+I 15 ignore_visibility 1
+R 15 receiver -1
+R 15 arguments 16
+R 15 block -1
+N 16 ArgumentsNode
+I 16 node_line 10
+I 16 node_file 0
+I 16 node_col 12
+A 16 arguments 17,18
+N 17 SymbolNode
+S 17 value title
+I 17 node_line 10
+I 17 node_file 0
+I 17 node_col 12
+N 18 KeywordHashNode
+I 18 node_line 10
+I 18 node_file 0
+I 18 node_col 20
+A 18 elements 19
+N 19 AssocNode
+I 19 node_line 10
+I 19 node_file 0
+I 19 node_col 20
+R 19 key 20
+R 19 value 21
+N 20 SymbolNode
+S 20 value presence
+I 20 node_line 10
+I 20 node_file 0
+I 20 node_col 20
+N 21 TrueNode
+I 21 node_line 10
+I 21 node_file 0
+I 21 node_col 30
+N 22 CallNode
+S 22 name validates
+I 22 node_line 11
+I 22 node_file 0
+I 22 node_col 2
+I 22 ignore_visibility 1
+R 22 receiver -1
+R 22 arguments 23
+R 22 block -1
+N 23 ArgumentsNode
+I 23 node_line 11
+I 23 node_file 0
+I 23 node_col 12
+A 23 arguments 24,25
+N 24 SymbolNode
+S 24 value title
+I 24 node_line 11
+I 24 node_file 0
+I 24 node_col 12
+N 25 KeywordHashNode
+I 25 node_line 11
+I 25 node_file 0
+I 25 node_col 20
+A 25 elements 26,35
+N 26 AssocNode
+I 26 node_line 11
+I 26 node_file 0
+I 26 node_col 20
+R 26 key 27
+R 26 value 28
+N 27 SymbolNode
+S 27 value length
+I 27 node_line 11
+I 27 node_file 0
+I 27 node_col 20
+N 28 HashNode
+I 28 node_line 11
+I 28 node_file 0
+I 28 node_col 28
+A 28 elements 29,32
+N 29 AssocNode
+I 29 node_line 11
+I 29 node_file 0
+I 29 node_col 30
+R 29 key 30
+R 29 value 31
+N 30 SymbolNode
+S 30 value minimum
+I 30 node_line 11
+I 30 node_file 0
+I 30 node_col 30
+N 31 IntegerNode
+I 31 node_line 11
+I 31 node_file 0
+I 31 node_col 39
+I 31 value 3
+N 32 AssocNode
+I 32 node_line 11
+I 32 node_file 0
+I 32 node_col 42
+R 32 key 33
+R 32 value 34
+N 33 SymbolNode
+S 33 value maximum
+I 33 node_line 11
+I 33 node_file 0
+I 33 node_col 42
+N 34 IntegerNode
+I 34 node_line 11
+I 34 node_file 0
+I 34 node_col 51
+I 34 value 120
+N 35 AssocNode
+I 35 node_line 11
+I 35 node_file 0
+I 35 node_col 58
+R 35 key 36
+R 35 value 37
+N 36 SymbolNode
+S 36 value allow_blank
+I 36 node_line 11
+I 36 node_file 0
+I 36 node_col 58
+N 37 TrueNode
+I 37 node_line 11
+I 37 node_file 0
+I 37 node_col 71
+N 38 CallNode
+S 38 name validates
+I 38 node_line 12
+I 38 node_file 0
+I 38 node_col 2
+I 38 ignore_visibility 1
+R 38 receiver -1
+R 38 arguments 39
+R 38 block -1
+N 39 ArgumentsNode
+I 39 node_line 12
+I 39 node_file 0
+I 39 node_col 12
+A 39 arguments 40,41
+N 40 SymbolNode
+S 40 value body
+I 40 node_line 12
+I 40 node_file 0
+I 40 node_col 12
+N 41 KeywordHashNode
+I 41 node_line 12
+I 41 node_file 0
+I 41 node_col 19
+A 41 elements 42
+N 42 AssocNode
+I 42 node_line 12
+I 42 node_file 0
+I 42 node_col 19
+R 42 key 43
+R 42 value 44
+N 43 SymbolNode
+S 43 value presence
+I 43 node_line 12
+I 43 node_file 0
+I 43 node_col 19
+N 44 TrueNode
+I 44 node_line 12
+I 44 node_file 0
+I 44 node_col 29
+N 45 CallNode
+S 45 name validate
+I 45 node_line 13
+I 45 node_file 0
+I 45 node_col 2
+I 45 ignore_visibility 1
+R 45 receiver -1
+R 45 arguments 46
+R 45 block -1
+N 46 ArgumentsNode
+I 46 node_line 13
+I 46 node_file 0
+I 46 node_col 11
+A 46 arguments 47
+N 47 SymbolNode
+S 47 value title_cannot_contain_html
+I 47 node_line 13
+I 47 node_file 0
+I 47 node_col 11
+N 48 DefNode
+S 48 name title_cannot_contain_html
+I 48 node_line 17
+I 48 node_file 0
+I 48 node_col 2
+R 48 parameters -1
+R 48 body 49
+R 48 receiver -1
+N 49 StatementsNode
+I 49 node_line 18
+I 49 node_file 0
+I 49 node_col 4
+A 49 body 50,57
+N 50 UnlessNode
+I 50 node_line 18
+I 50 node_file 0
+I 50 node_col 4
+R 50 predicate 51
+R 50 statements 55
+R 50 else_clause -1
+N 51 CallNode
+S 51 name is_a?
+I 51 node_line 18
+I 51 node_file 0
+I 51 node_col 18
+R 51 receiver 52
+R 51 arguments 53
+R 51 block -1
+N 52 CallNode
+S 52 name title
+I 52 node_line 18
+I 52 node_file 0
+I 52 node_col 18
+I 52 ignore_visibility 1
+I 52 vcall 1
+R 52 receiver -1
+R 52 arguments -1
+R 52 block -1
+N 53 ArgumentsNode
+I 53 node_line 18
+I 53 node_file 0
+I 53 node_col 30
+A 53 arguments 54
+N 54 ConstantReadNode
+S 54 name String
+I 54 node_line 18
+I 54 node_file 0
+I 54 node_col 30
+N 55 StatementsNode
+I 55 node_line 18
+I 55 node_file 0
+I 55 node_col 4
+A 55 body 56
+N 56 ReturnNode
+I 56 node_line 18
+I 56 node_file 0
+I 56 node_col 4
+R 56 arguments -1
+N 57 IfNode
+I 57 node_line 20
+I 57 node_file 0
+I 57 node_col 4
+R 57 predicate 58
+R 57 statements 62
+R 57 subsequent -1
+N 58 CallNode
+S 58 name include?
+I 58 node_line 20
+I 58 node_file 0
+I 58 node_col 51
+R 58 receiver 59
+R 58 arguments 60
+R 58 block -1
+N 59 CallNode
+S 59 name title
+I 59 node_line 20
+I 59 node_file 0
+I 59 node_col 51
+I 59 ignore_visibility 1
+I 59 vcall 1
+R 59 receiver -1
+R 59 arguments -1
+R 59 block -1
+N 60 ArgumentsNode
+I 60 node_line 20
+I 60 node_file 0
+I 60 node_col 66
+A 60 arguments 61
+N 61 StringNode
+S 61 content <
+I 61 node_line 20
+I 61 node_file 0
+I 61 node_col 66
+I 61 fzl 1
+N 62 StatementsNode
+I 62 node_line 20
+I 62 node_file 0
+I 62 node_col 4
+A 62 body 63
+N 63 CallNode
+S 63 name add
+I 63 node_line 20
+I 63 node_file 0
+I 63 node_col 4
+R 63 receiver 64
+R 63 arguments 65
+R 63 block -1
+N 64 CallNode
+S 64 name errors
+I 64 node_line 20
+I 64 node_file 0
+I 64 node_col 4
+I 64 ignore_visibility 1
+I 64 vcall 1
+R 64 receiver -1
+R 64 arguments -1
+R 64 block -1
+N 65 ArgumentsNode
+I 65 node_line 20
+I 65 node_file 0
+I 65 node_col 15
+A 65 arguments 66,67
+N 66 SymbolNode
+S 66 value title
+I 66 node_line 20
+I 66 node_file 0
+I 66 node_col 15
+N 67 StringNode
+S 67 content must%20not%20contain%20HTML
+I 67 node_line 20
+I 67 node_file 0
+I 67 node_col 23
+I 67 fzl 1

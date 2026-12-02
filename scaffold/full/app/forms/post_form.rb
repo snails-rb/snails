@@ -7,8 +7,6 @@ class PostForm < Snails::Form
   attribute :title, :string
   attribute :body, :string
 
-  FIELDS = %w[title body].each { |n| define_method(n) { read_attribute(n) } }
-
   validates :title, presence: true
   validates :title, length: { minimum: 3, maximum: 120 }, allow_blank: true
   validates :body, presence: true

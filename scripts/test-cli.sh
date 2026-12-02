@@ -57,11 +57,13 @@ cd "$WORK"
 # route template or the pinned parser rev changes:
 #   spinel --dump-ast scaffold/new/config/routes.rb > scripts/fixtures/scaffold-new-routes.ast
 #   spinel --dump-ast scaffold/full/config/routes.rb > scripts/fixtures/scaffold-full-routes.ast
+#   spinel --dump-ast scaffold/full/app/forms/post_form.rb > scripts/fixtures/scaffold-full-post-form.ast
 export XDG_CACHE_HOME="$WORK/cache"
 ROUTE_AST_MIN="$ROOT/scripts/fixtures/scaffold-new-routes.ast"
 ROUTE_AST_FULL="$ROOT/scripts/fixtures/scaffold-full-routes.ast"
-for ast in "$ROUTE_AST_MIN" "$ROUTE_AST_FULL"; do
-  [[ -f $ast ]] || { echo "missing route AST fixture: $ast" >&2; exit 1; }
+FORM_AST_FULL="$ROOT/scripts/fixtures/scaffold-full-post-form.ast"
+for ast in "$ROUTE_AST_MIN" "$ROUTE_AST_FULL" "$FORM_AST_FULL"; do
+  [[ -f $ast ]] || { echo "missing AST fixture: $ast" >&2; exit 1; }
 done
 seed_fake_toolchain() {
   local rev="$1" dir b
@@ -76,6 +78,8 @@ if [[ \${1:-} == "--dump-ast" ]]; then
     cat "$ROUTE_AST_MIN"
   elif cmp -s "\${2:-}" "$ROOT/scaffold/full/config/routes.rb"; then
     cat "$ROUTE_AST_FULL"
+  elif cmp -s "\${2:-}" "$ROOT/scaffold/full/app/forms/post_form.rb"; then
+    cat "$FORM_AST_FULL"
   else
     echo "test toolchain: no canned AST for \${2:-}" >&2
     exit 1
@@ -91,7 +95,7 @@ SH
 # shellcheck source=/dev/null
 source "$ROOT/pins.toml"
 seed_fake_toolchain 1d26ef6         # the fixture rev (pin presence/freshness)
-seed_fake_toolchain "$SPINEL_REV"   # the core pin `new` stamps (route AST only)
+seed_fake_toolchain "$SPINEL_REV"   # the core pin `new` stamps (route and form ASTs)
 
 pass=0
 fail=0
@@ -708,8 +712,8 @@ chk "new stamps the sqlite database configuration" $? 0
 # gen/* refresh live in the engine now, so no wrapper carries a generator
 # call. The engines own the refresh: cli/generators.sh is sourced by every
 # build path.
-! grep -q 'gen-require-all\|gen-route-helpers\|gen-model-columns' newapp/bin/test &&
-  ! grep -q 'gen-require-all\|gen-route-helpers\|gen-model-columns' newapp/bin/dev &&
+! grep -q 'gen-require-all\|gen-route-helpers\|gen-model-columns\|gen-form-readers' newapp/bin/test &&
+  ! grep -q 'gen-require-all\|gen-route-helpers\|gen-model-columns\|gen-form-readers' newapp/bin/dev &&
   grep -q 'SNAILS_DIR' newapp/bin/test
 chk "the stamped wrappers carry no generator copy" $? 0
 grep -q 'harness test "$ROOT"' newapp/bin/test && grep -q 'harness dev "$ROOT"' newapp/bin/dev
@@ -846,7 +850,7 @@ bash "$CLI" new newfull --scaffold >/dev/null 2>&1
 chk "new --scaffold scaffolds project" $? 0
 [[ -d newfull/storage ]]
 chk "new --scaffold creates the sqlite storage directory" $? 0
-[[ -f newfull/app/models/post.rb && -f newfull/app/models/comment.rb && -f newfull/app/forms/post_form.rb && -f newfull/app/controllers/api/posts_controller.rb && -f newfull/app/controllers/api/posts_controller.rbs && -f newfull/app/controllers/api/comments_controller.rb && -f newfull/app/controllers/api/comments_controller.rbs && -f newfull/test/posts_test.rb && -f newfull/test/posts_test.rb.expected && -f newfull/test/comments_test.rb && -f newfull/test/comments_test.rb.expected && -f newfull/test/post_form_test.rb && -f newfull/test/post_form_test.rb.expected && -f newfull/test/adapter_test.rb && -f newfull/test/adapter_test.rb.expected ]]
+[[ -f newfull/app/models/post.rb && -f newfull/app/models/comment.rb && -f newfull/app/forms/post_form.rb && -f newfull/gen/form_readers.rb && -f newfull/gen/form_readers.rbs && -f newfull/app/controllers/api/posts_controller.rb && -f newfull/app/controllers/api/posts_controller.rbs && -f newfull/app/controllers/api/comments_controller.rb && -f newfull/app/controllers/api/comments_controller.rbs && -f newfull/test/posts_test.rb && -f newfull/test/posts_test.rb.expected && -f newfull/test/comments_test.rb && -f newfull/test/comments_test.rb.expected && -f newfull/test/post_form_test.rb && -f newfull/test/post_form_test.rb.expected && -f newfull/test/adapter_test.rb && -f newfull/test/adapter_test.rb.expected ]]
 chk "new --scaffold writes the full template" $? 0
 cmp -s "$MAIN" newfull/main.rb
 chk "new --scaffold keeps the canonical main.rb entry" $? 0

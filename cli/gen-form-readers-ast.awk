@@ -1,0 +1,177 @@
+# Reads one `spinel --dump-ast` output and prints the form attributes the
+# reader generator needs, one tab-separated line per form:
+#
+#   <path> <form class> <attribute: type>...
+#
+# A form with no attribute declarations prints "-". A file without a
+# Snails::Form class prints nothing. Anything the reader cannot represent
+# fails with exit 2.
+#
+# Every lookup goes through node ids, never dump order: spinel revisions
+# order the dump differently, while the id graph stays the same.
+#
+# Invoked by cli/gen-form-readers.sh; POSIX awk only.
+
+function fail(message) {
+  if (probe) exit 0
+  printf "[gen-form-readers] %s: %s\n", path, message > "/dev/stderr"
+  failed = 1
+  exit 2
+}
+
+# The first child of a statements node is the value of an endless def body.
+function first_statement(statements,    n, parts) {
+  if (!(statements in type)) return ""
+  n = split(array[statements, "body"], parts, ",")
+  return n >= 1 ? parts[1] : ""
+}
+
+function resolve_const(id,    parent) {
+  if (!(id in type)) return ""
+  if (type[id] == "ConstantReadNode") return string[id, "name"]
+  if (type[id] == "ConstantPathNode") {
+    parent = reference[id, "parent"]
+    if (parent == "" || parent < 0) return string[id, "name"]
+    return resolve_const(parent) "::" string[id, "name"]
+  }
+  return ""
+}
+
+function join_name(prefix, name) {
+  return prefix == "" ? name : prefix "::" name
+}
+
+# The form's enclosing module scopes, outermost first. A form declared inside a
+# class is refused: the generated file reopens each scope as a module, and a
+# class cannot be reopened that way.
+function enclosing_namespace(id,    out, up, scope) {
+  out = ""
+  up = parent[id]
+  while (up != "") {
+    if (type[up] == "ClassNode") {
+      scope = resolve_const(reference[up, "constant_path"])
+      fail("a form declared inside class " (scope == "" ? "?" : scope) \
+           " is not supported — declare the form inside modules")
+    }
+    if (type[up] == "ModuleNode") {
+      scope = resolve_const(reference[up, "constant_path"])
+      if (scope == "") fail("unreadable module constant path")
+      out = out == "" ? scope : scope "::" out
+    }
+    up = parent[up]
+  }
+  return out
+}
+
+function form_name(id,    path, parts, n, i, namespace) {
+  path = resolve_const(reference[id, "constant_path"])
+  if (path == "") fail("unreadable class constant path")
+  n = split(path, parts, "::")
+  namespace = enclosing_namespace(id)
+  for (i = 1; i < n; i++) namespace = join_name(namespace, parts[i])
+  return join_name(namespace, parts[n])
+}
+
+function known_type(value) {
+  return value == "string" || value == "integer" || value == "time" \
+      || value == "hash" || value == "array"
+}
+
+# Read the direct `attribute :name, :type` calls in a form class body. A
+# declaration inside a conditional, loop, or method is refused: the generator
+# cannot know which fields it would add.
+function scan_body(body, form,    n, parts, i, node, arguments_node, arg_count, \
+                   arg_parts, name_node, type_node, name, attr_type) {
+  if (body == "" || !(body in type)) return
+  n = split(array[body, "body"], parts, ",")
+  for (i = 1; i <= n; i++) {
+    node = parts[i]
+    if (node == "") continue
+    if (type[node] != "CallNode") continue
+    if (string[node, "name"] != "attribute") continue
+    if (reference[node, "receiver"] != -1) fail("attribute must be called without a receiver")
+    arguments_node = reference[node, "arguments"]
+    if (!(arguments_node in type) || type[arguments_node] != "ArgumentsNode") {
+      fail("attribute needs an attribute name and a type")
+    }
+    arg_count = split(array[arguments_node, "arguments"], arg_parts, ",")
+    if (arg_count != 2) fail("attribute takes exactly an attribute name and a type")
+    name_node = arg_parts[1]
+    type_node = arg_parts[2]
+    if (type[name_node] != "SymbolNode") fail("attribute name must be a Symbol")
+    if (type[type_node] != "SymbolNode") fail("attribute type must be a Symbol")
+    name = string[name_node, "value"]
+    attr_type = string[type_node, "value"]
+    if (!known_type(attr_type)) fail("unknown attribute type :" attr_type)
+    if ((form, name) in attribute_seen) fail("attribute :" name " is declared twice")
+    attribute_seen[form, name] = 1
+    attributes[form] = attributes[form] (attributes[form] == "" ? "" : " ") name ":" attr_type
+  }
+}
+
+# The nearest enclosing form class, or "" for a node outside a form.
+function enclosing_form(id,    up) {
+  up = parent[id]
+  while (up != "") {
+    if (type[up] == "ClassNode" && resolve_const(reference[up, "superclass"]) == "Snails::Form") {
+      return up
+    }
+    up = parent[up]
+  }
+  return ""
+}
+
+/^SOURCE_FILE / { path = substr($0, 13); next }
+/^N / { type[$2] = $3; next }
+/^R / {
+  if ($4 != "" && $4 + 0 > 0) parent[$4] = $2
+  reference[$2, $3] = $4
+  next
+}
+/^A / {
+  n = split($4, parts, ",")
+  for (k = 1; k <= n; k++) if (parts[k] != "") parent[parts[k]] = $2
+  array[$2, $3] = $4
+  next
+}
+/^S / {
+  value = $0
+  sub(/^S [^ ]+ [^ ]+ /, "", value)
+  string[$2, $3] = value
+  next
+}
+/^I / { next }
+
+END {
+  if (failed) exit 2
+  forms = 0
+  for (id in type) {
+    if (type[id] != "ClassNode") continue
+    if (resolve_const(reference[id, "superclass"]) != "Snails::Form") continue
+    forms++
+    name = form_name(id)
+    if (name in form_seen) fail("form " name " is declared more than once")
+    form_seen[name] = 1
+    attributes[name] = ""
+    scan_body(reference[id, "body"], name)
+    form_ids[forms] = id
+    form_names[forms] = name
+  }
+  # A declaration inside a conditional or method in a form class is not a
+  # direct body child; fail instead of silently leaving out a reader.
+  for (id in type) {
+    if (type[id] != "CallNode" || string[id, "name"] != "attribute") continue
+    form_id = enclosing_form(id)
+    if (form_id == "" ) continue
+    if (parent[id] != reference[form_id, "body"]) {
+      fail("attribute must be declared directly in the form class body")
+    }
+  }
+  if (forms == 0) exit 0
+  for (i = 1; i <= forms; i++) {
+    name = form_names[i]
+    list = attributes[name]
+    if (list == "") list = "-"
+    printf "%s\t%s\t%s\n", path, name, list
+  }
+}

@@ -11,8 +11,6 @@ class PostForm < Snails::Form
   attribute :title, :string
   attribute :body, :string
 
-  FIELDS = %w[title body].each { |n| define_method(n) { read_attribute(n) } }
-
   validates :title, presence: true
   validates :title, length: { minimum: 3, maximum: 120 }, allow_blank: true
   validates :body, presence: true
@@ -26,7 +24,7 @@ class PostForm < Snails::Form
 end
 ```
 
-`attribute` declares the attribute name and the type the input must have. `FIELDS` defines the `title` and `body` readers; it is the same literal loop a Sqlx model uses. An input key outside the declared attributes is ignored. A missing attribute reads `nil`. The form accepts a Hash and raises `ArgumentError` for anything else. `write_attribute` is the only writer. There are no generated setters. `normalize` runs once after the type check when you need to trim or canonicalize input:
+`attribute` declares the attribute name and the type the input must have. The build generates the `title` and `body` readers from those declarations; `form.title` works after the build. A form that declares only the older `FIELDS` line keeps its own readers and is not type-checked. An input key outside the declared attributes is ignored. A missing attribute reads `nil`. The form accepts a Hash and raises `ArgumentError` for anything else. `write_attribute` is the only writer; there are no generated setters. `normalize` runs once after the type check when you need to trim or canonicalize input:
 
 ```ruby
 def normalize
