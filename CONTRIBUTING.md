@@ -23,6 +23,14 @@ The scripts materialize the pinned spinel toolchain themselves; a global `spinel
 
 The three checks above are a quick subset; the change decides the relevant scripts.
 
+While iterating on the core, name the case files that cover the change:
+
+```sh
+bash scripts/test-runtime.sh test/foo_test.rb
+```
+
+The runner compiles only the named files and reuses the selected bundle on the next run. The full `bash scripts/test-runtime.sh` is not a pre-PR requirement; the PR CI's core harness runs the full sqlite gate. Run the full script locally only when the selection cannot represent the change (the test runner itself, a shared fixture that spans many cases) or to reproduce a CI full-gate failure.
+
 The PR's app e2e jobs run `bash scripts/test-new.sh --only=demo` and `--only=pg` for generated apps. Run either locally only to debug an e2e failure or when changing the e2e path itself — a green PR app e2e job is the routine check, not a reason to repeat it locally.
 
 Ubuntu runner labels are pinned to the current LTS (`ubuntu-26.04`, `ubuntu-26.04-arm`) instead of `ubuntu-latest`. The `-latest` label moves to a new OS on GitHub's schedule, so a runner migration here is a deliberate PR.
