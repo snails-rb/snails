@@ -78,8 +78,6 @@ jobs:
       - uses: ./.github/actions/spinel-toolchain
       - name: Small harness (core spinel compile + contracts)
         run: bash scripts/test-runtime.sh
-      - name: Selected-file fast path (core)
-        run: bash scripts/test-runtime.sh test/cookie_test.rb
 
   e2e-demo:
     name: linux amd64 (app e2e demo)
