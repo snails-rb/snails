@@ -24,7 +24,7 @@ class PostForm < Snails::Form
 end
 ```
 
-`attribute` declares the attribute name and the type the input must have. The build generates the `title` and `body` readers from those declarations; `form.title` works after the build. A form that declares only the older `FIELDS` line keeps its own readers and is not type-checked. An input key outside the declared attributes is ignored. A missing attribute reads `nil` unless the declaration gives it a default. The form accepts a Hash and raises `ArgumentError` for anything else. `write_attribute` is the only writer; there are no generated setters. `normalize` runs once after the type check when you need to trim, downcase, or otherwise clean up input:
+`attribute` declares the attribute name and the type the input must have. The build generates the `title` and `body` readers from those declarations; `form.title` works after the build. Every form declares its attributes this way; there is no untyped form. An input key outside the declared attributes is ignored. A missing attribute reads `nil` unless the declaration gives it a default. The form accepts a Hash and raises `ArgumentError` for anything else. `write_attribute` is the only writer; there are no generated setters. `normalize` runs once after the type check when you need to trim, downcase, or otherwise clean up input:
 
 ```ruby
 def normalize
@@ -72,7 +72,7 @@ The type check rejects any spelling other than the four above, so `include_inter
 validates :limit, numericality: { greater_than_or_equal_to: 1, less_than_or_equal_to: 200 }
 ```
 
-The type check runs only for forms that declare `attribute`. A form that declares only `FIELDS` is not checked; its `format` and `length` rules still see `value.to_s`, so a number can pass a string rule. Add `attribute` declarations to enable the type check.
+The type check runs for every form against its declared attribute types; there is no untyped form.
 
 ## The rules
 
