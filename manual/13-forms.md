@@ -159,6 +159,20 @@ def create
 end
 ```
 
-The demo app's `render_form_errors` turns `form.errors.full_messages` into `{"errors": [...]}` with a 422 status. The form never touches the database except for `uniqueness`'s read.
+The demo app's `render_form_errors` turns `form.errors.full_messages` into `{"errors": [...]}` with a 422 status: the body was received and understood, but its content is not acceptable. The form never touches the database except for `uniqueness`'s read.
 
-[Requests and Parameters](07-requests-and-parameters.md) covers the params tree the form receives. [Error Handling](20-error-handling.md) covers the status mapping around a failed write.
+A query form answers 400 instead. The query is part of the request target, so an invalid value makes the request malformed:
+
+```ruby
+def index
+  form = TraceQueryForm.new(params)
+  unless form.valid?
+    render(json: { "errors" => form.errors.full_messages }, status: :bad_request)
+    return
+  end
+
+  # Read the rows with form.limit, form.service, and the other declared fields.
+end
+```
+
+`Snails::Form` never raises on invalid input; the controller renders the status. [Requests and Parameters](07-requests-and-parameters.md) covers the params tree the form receives. [Error Handling](20-error-handling.md) owns the status table.
