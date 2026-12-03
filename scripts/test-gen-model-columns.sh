@@ -126,6 +126,10 @@ grep -q 'extend GeneratedModelColumns::Widget' app/gen/model_columns.rb
 chk "the model is attached through extend" $? 0
 grep -q 'include GeneratedModelReaders::Widget' app/gen/model_columns.rb
 chk "the model is attached through include" $? 0
+grep -q '^  def self.datetime_columns: () -> Array\[String\]$' app/gen/model_columns.rbs
+chk "the model column methods are seeded on the attach" $? 0
+grep -q '^  def self.date_columns: () -> Array\[String\]$' app/gen/model_columns.rbs
+chk "the model date columns are seeded on the attach" $? 0
 
 # 1a. A class method that shares a column name is not a reader override.
 #     Both `class << self` and `def self.` forms keep the generated reader.
@@ -386,6 +390,8 @@ grep -q 'extend GeneratedModelColumns::Snails::Admin::QueueRow' nested/gen/model
 chk "the namespaced model is extended" $? 0
 grep -q '^        attr_reader seen_at: Time?$' nested/gen/model_columns.rbs
 chk "the rbs seeds the namespaced readers" $? 0
+grep -q '^      def self.datetime_columns: () -> Array\[String\]$' nested/gen/model_columns.rbs
+chk "the rbs seeds the namespaced column methods" $? 0
 bash "$G" nested --check >/dev/null 2>&1
 chk "--check passes after a namespaced generation" $? 0
 

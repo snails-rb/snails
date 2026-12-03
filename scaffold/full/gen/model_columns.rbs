@@ -6,6 +6,7 @@ module GeneratedModelColumns
     COLUMNS: Array[String]
     def only_columns: () -> Array[Symbol]
     def datetime_columns: () -> Array[String]
+    def date_columns: () -> Array[String]
     def boolean_columns: () -> Array[String]
     def json_columns: () -> Array[String]
     def integer_columns: () -> Array[String]
@@ -22,6 +23,11 @@ end
 
 class Comment
   COLUMNS: Array[String]
+  def self.datetime_columns: () -> Array[String]
+  def self.date_columns: () -> Array[String]
+  def self.boolean_columns: () -> Array[String]
+  def self.json_columns: () -> Array[String]
+  def self.integer_columns: () -> Array[String]
   extend GeneratedModelColumns::Comment
   include GeneratedModelReaders::Comment
 end
@@ -31,6 +37,7 @@ module GeneratedModelColumns
     COLUMNS: Array[String]
     def only_columns: () -> Array[Symbol]
     def datetime_columns: () -> Array[String]
+    def date_columns: () -> Array[String]
     def boolean_columns: () -> Array[String]
     def json_columns: () -> Array[String]
     def integer_columns: () -> Array[String]
@@ -47,6 +54,11 @@ end
 
 class Post
   COLUMNS: Array[String]
+  def self.datetime_columns: () -> Array[String]
+  def self.date_columns: () -> Array[String]
+  def self.boolean_columns: () -> Array[String]
+  def self.json_columns: () -> Array[String]
+  def self.integer_columns: () -> Array[String]
   extend GeneratedModelColumns::Post
   include GeneratedModelReaders::Post
 end

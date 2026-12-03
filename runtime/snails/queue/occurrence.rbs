@@ -7,6 +7,8 @@ module Snails
       attr_reader scheduled_at: Time?
       attr_reader created_at: Time?
 
+      def self.datetime_columns: () -> Array[String]
+
       def self.insert!: (String job_name, Time scheduled_at, Time now) -> void
       def self.prune_before!: (Time scheduled_before, limit: Integer) -> Integer
     end
