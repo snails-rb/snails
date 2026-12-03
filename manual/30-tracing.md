@@ -1,6 +1,6 @@
 # Tracing
 
-A trace follows one request or job through its spans: the request, each database read, the job it enqueues, and the job run. Snails creates these spans automatically and exports them as OTLP/HTTP JSON when a trace transport is configured. Tracing is off by default, so the request and job paths stay unchanged until the app opts in.
+A trace follows one request or job through its spans — one timed operation each, such as the request itself, a database read, the job it enqueues, and the job run. Snails creates these spans automatically and exports them as OpenTelemetry Protocol (OTLP) over HTTP JSON when a trace transport is configured. Tracing is off by default, so the request and job paths stay unchanged until the app opts in.
 
 ## Turn it on
 
@@ -15,7 +15,7 @@ Snails.tracer.transport = Snails::Tracer::OTLPTransport.new(
 
 The endpoint is the collector's base URL. The transport appends `v1/traces` to it. The token goes in the `Authorization: Bearer` header. Both values belong in the environment, never in the committed configuration.
 
-Without a transport, Snails creates no spans and keeps no trace buffer. A configured transport turns on automatic request, database, and job spans. A delivery failure is written as a local log line and does not fail the request or job that produced it.
+Without a transport, Snails creates no spans and keeps no trace data. A configured transport turns on automatic request, database, and job spans. If span delivery fails, Snails writes a local log line; the request or job that produced the spans still succeeds.
 
 ## Spans Snails creates
 
@@ -26,25 +26,25 @@ Without a transport, Snails creates no spans and keeps no trace buffer. A config
 | Job enqueue | `SendEmailJob publish` | `producer` | `messaging.destination.name`, `messaging.operation`, `snails.job.name` |
 | Job run | `SendEmailJob process` | `consumer` | `messaging.destination.name`, `messaging.operation`, `snails.job.name`, `snails.job.id`, `snails.job.attempt` |
 
-A request span opens after CORS handling and before the database lease. Its name starts as the HTTP method and becomes the route pattern when a route matches. A valid inbound `traceparent` header continues the caller's trace. A malformed header is ignored and the request starts a new trace.
+A request span opens after CORS handling, before any database work. Its name starts as the HTTP method and becomes the route pattern when a route matches. A valid inbound `traceparent` header (the W3C trace context) continues the caller's trace. A malformed header is ignored and the request starts a new trace.
 
-A database span wraps each `exec`, `exec_read`, `exec_write`, and `exec_query` call. A cached read also creates a span and records `snails.db.cache_hit=true`. The span name and summary contain the operation and table names, not SQL values. A statement with no recognizable operation is named by the database system. Raw SQL does not set `db.operation.name` or `db.collection.name`, because one statement can carry multiple operations and tables; `db.query.summary` keeps them in order. Parameterized SQL text is opt-in with `Snails.tracer.db_query_text = true`; raw `exec` and `exec_query` text is never included.
+A database span wraps each query and write. A cached read also creates a span and records `snails.db.cache_hit` as `true`. The span name and summary contain the operation and table names, not SQL values. When the operation cannot be recognized, the span name falls back to the database system name. A raw SQL statement does not set `db.operation.name` or `db.collection.name`, because one statement can carry multiple operations and tables; `db.query.summary` keeps them in order. Parameterized SQL text is opt-in with `Snails.tracer.db_query_text = true`; raw SQL text is never included.
 
-A job enqueue opens a producer span. The job body opens a consumer span in the worker that drains it. Snails creates no spans for its own trace and log delivery jobs, so delivery cannot feed its own pipeline.
+A job enqueue opens a producer span. The job body opens a consumer span in the worker that runs it. Snails creates no spans for its own trace-delivery and log-delivery jobs, so delivery does not trace itself.
 
-A request span ends with `ok` for 2xx and 3xx responses, `unset` for 4xx, and `error` for 5xx or an exception. An exception is recorded as an `exception` event.
+A request span ends with status `ok` for 2xx and 3xx responses, `unset` for 4xx, and `error` for 5xx or an exception. An exception is recorded as an `exception` event.
 
 ## Connect job runs
 
-By default, a job run starts a new trace and links to the enqueue span. A long wait or retry therefore does not extend the request trace, while the link keeps the enqueue relationship. Set the other mode when the app wants the run to continue the same trace:
+By default, a job run starts a new trace and links it to the enqueue span. A long wait or retry therefore does not extend the request trace, while the link records the enqueue relationship. Set the other mode when the app wants the run to continue the same trace:
 
 ```ruby
 Snails.tracer.job_trace_mode = :child
 ```
 
-The database queue stores the enqueue trace context in `snails_queue_jobs.metadata`, a nullable JSON column separate from the app payload. The keys are `traceparent` and optional `tracestate`. The process queue keeps the same metadata in its in-memory entry.
+The database queue stores the enqueue trace context in `snails_queue_jobs.metadata`, a nullable JSON column separate from the job payload. The keys are `traceparent` and, optionally, `tracestate`. The process queue keeps the same metadata in its in-memory entry.
 
-A job without metadata, or with malformed metadata, starts a new trace. Trace metadata does not turn into a job failure.
+A job without metadata, or with malformed metadata, starts a new trace. Trace metadata never causes a job failure.
 
 ## Add an app span
 
@@ -59,9 +59,9 @@ Snails.tracer.in_span("checkout.charge", attributes: { "cart.items" => 3 }) do |
 end
 ```
 
-When tracing is off or the trace is not sampled, the block receives a no-op span. The block returns its own value and does not branch on nil.
+When tracing is off or the trace is not sampled, the block receives a no-op span. The span is never nil, so the block does not need to check for one; it returns its own value.
 
-Span names must be low-cardinality. Values belong in attributes: strings, integers, floats, and booleans. `set_status(:error, message: "card declined")` records a failure. The span closes automatically, including when the block raises.
+Span names must be low-cardinality — a small fixed set such as `checkout.charge`, not one name per user or id. Values belong in attributes: strings, integers, floats, and booleans. `set_status(:error, message: "card declined")` records a failure. The span closes automatically, including when the block raises.
 
 ## Work with logs
 
@@ -71,15 +71,15 @@ A log written inside a span records the same trace and span ids. The local line 
 request_id=bfac7f3e trace_id=0af7651916cd43dd8448eb211c80319c span_id=b7ad6b7169203331 hello
 ```
 
-The OTLP logs record writes `traceId`, `spanId`, and `flags` at the log record's top level, not in attributes. When no span is active, the trace fields are omitted. The request record still has its request id.
+The OTLP log record carries `traceId`, `spanId`, and `flags` at its top level, not in attributes. When no span is active, the trace fields are omitted. The request record still has its request id.
 
 A job's `job.finished` and `job.failed` records are written after the run span closes, so they do not carry trace fields. Logs written inside the job body do.
 
-[Logging](21-logging.md) covers the local line and OTLP logs record.
+[Logging](21-logging.md) covers the local line and the OTLP log records.
 
 ## Sampling and settings
 
-The sampler decides at the start of a new trace, using the trace id. Child spans follow the root decision. The defaults and settings are:
+The sampler decides at the start of a new trace, using the trace id. Child spans follow the root span's decision. The defaults and settings are:
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -88,7 +88,7 @@ The sampler decides at the start of a new trace, using the trace id. Child spans
 | `Snails.tracer.db_query_text` | `false` | Include parameterized SQL text in database spans |
 | `Snails.tracer.job_trace_mode` | `:link` | Link a job run to the enqueue span, or use `:child` for the same trace |
 
-`Snails.tracer.sample_rate` accepts a number from `0.0` to `1.0`. An inbound `traceparent` can ask to continue a sampled trace. A local rate of `0.0` still starts no trace.
+`Snails.tracer.sample_rate` accepts a number from `0.0` to `1.0`. If the inbound `traceparent` marks the trace as sampled, the request continues it.
 
 Set these values in `config/environment.rb`. [Configuration](16-configuration.md) covers the file.
 
@@ -97,7 +97,7 @@ Set these values in `config/environment.rb`. [Configuration](16-configuration.md
 Snails does not create client spans for outbound HTTP. The app can pass the current trace context to the next service:
 
 ```ruby
-request["traceparent"] = Snails.tracer.traceparent
+headers["traceparent"] = Snails.tracer.traceparent
 ```
 
 `Snails.tracer.traceparent` returns the current span's header value, or `nil` when no span is active. When the value is `nil`, leave the header out.
@@ -106,11 +106,11 @@ request["traceparent"] = Snails.tracer.traceparent
 
 The transport receives span batches. Each span has resource attributes for the service, host, process, environment, and Snails version. Span attributes contain request metadata, SQL summaries, and messaging metadata. Database values, query strings, request bodies, and response bodies are not included by default.
 
-Snails does not store traces. The collector owns storage, retention, and the trace UI. [Deploying](25-deploying.md) covers the container environment and the `GET /up` health check.
+Snails does not store traces. The collector handles storage, retention, and the trace UI. [Deploying](25-deploying.md) covers the container environment and the `GET /up` health check.
 
 ## Limits
 
-- A job's lifecycle records (`job.finished` and `job.failed`) are outside the run span and have no trace fields.
+- The `job.finished` and `job.failed` records are outside the run span and have no trace fields.
 - Outbound HTTP has no automatic client span. The app sets `traceparent` itself.
 - Snails does not create spans for CORS preflight, process start, or scheduler callbacks.
 - Span attribute values are scalar. Arrays and nested values are not supported.

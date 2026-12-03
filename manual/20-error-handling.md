@@ -1,6 +1,6 @@
 # Error Handling
 
-A missing record is a 404, a malformed request is a 400, and an unhandled exception is a 500. The framework owns those defaults so a controller doesn't repeat them. The app decides when a different response — a JSON error document, a conflict status, a redirect — is the better choice.
+A missing record is a 404, a malformed request is a 400, and an unhandled exception is a 500. The framework provides those defaults so a controller doesn't repeat them. The app decides when a different response — a JSON error document, a conflict status, a redirect — is the better choice.
 
 ## Default responses
 
@@ -18,16 +18,16 @@ A response whose status is 500 or higher is also recorded as `request.failed`, e
 
 ## Input validation status
 
-The framework maps a `ParameterMissing` to 400. Past that boundary, the action renders the status, because only the action knows where the input came from. `Snails::Form` never raises on invalid input; it answers `valid?` and `errors`, and the controller turns that into a response.
+The framework turns a `ParameterMissing` into a 400, and a body that does not parse gets the 400 in the default table above. When a form rejects a value, the controller chooses the status, because only the action knows which values it expects from the query string and which from the body. `Snails::Form` never raises on invalid input; it answers `valid?` and `errors`, and the controller renders the response.
 
 | Input | Status | Decided by |
 |---|---:|---|
-| Required or blank parameter | 400 | dispatcher (`ParameterMissing`) |
-| Scalar key carrying a nested Hash or Array (`params.expect`) | 400 | dispatcher (`ParameterMissing`) |
-| Query form type or rule failure | 400 | controller |
-| Body form type or rule failure | 422 | controller |
+| Required or blank parameter | 400 | framework (`ParameterMissing`) |
+| A scalar key whose value is a Hash or Array (`params.expect`) | 400 | framework (`ParameterMissing`) |
+| A query form fails its type check or a rule | 400 | controller |
+| A body form fails its type check or a rule | 422 | controller |
 
-Body transport failures (bad JSON, an invalid escape) stay in the default table above. A query is part of the request target, so an invalid value makes the request malformed: 400. A body is an entity the server received and understood; when its content is not acceptable, the answer is 422. Render that status at the call site — the error body is the app's choice. [Forms and Validation](13-forms.md) covers the forms themselves.
+The query string is part of the URL, so an invalid value makes the request malformed (400). The server received and understood the body; 422 says its content is not acceptable. The controller renders that status in the action, and the error body is the app's choice. [Forms and Validation](13-forms.md) shows how to declare the form.
 
 ## Handle a missing record once
 
@@ -68,7 +68,7 @@ For a case that belongs to one action, use a normal `begin`/`rescue` in that act
 | `Sqlx::Busy` | a database lock wait exceeds the adapter's budget |
 | `Sqlx::ConnectionTimeout` | a connection checkout waits past the pool budget |
 | `Sqlx::ConnectionFailed` | the database session is gone |
-| `ActionController::ParameterMissing` | `params.require` or `params.expect` refuses a missing, blank, or wrong-shape value |
+| `ActionController::ParameterMissing` | `params.require` or `params.expect` refuses a missing, blank, or non-scalar value |
 | `Sqlx::RecordInvalid` | app code constructs it for a failed record |
 | `Sqlx::ValueTooLong` | app code constructs it for an over-long value |
 

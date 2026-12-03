@@ -105,7 +105,7 @@ End a case early with `skip("reason")`. The runner prints `skip` and doesn't fai
 
 Each case file has a `.expected` sibling holding its `ok` lines. The runner diffs against it, so an intentional change to a case's name or output means updating that file in the same change. A new file gets an `.expected` beside it.
 
-The test process doesn't start a worker loop, so a job enqueued from a case runs at the call site. `ActiveJob.schedule` needs a worker loop and raises in that process. Schedule work from a server action instead.
+The test process doesn't start a worker loop, so a job enqueued from a case runs immediately in the test process. `ActiveJob.schedule` needs a worker loop and raises in that process. Schedule work from a server action instead.
 
 `test/support/test.env` holds server-only environment for the test server. Put a test-only `SECRET_KEY_BASE` there when the app signs values. Never a production key. The test process keeps its own environment.
 

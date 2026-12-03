@@ -70,7 +70,7 @@ The database is under contention. `Sqlx::Busy` is a SQLite lock wait past `DATAB
 
 ### A scheduled job raises `schedule needs a worker loop`
 
-`ActiveJob.schedule` was called in a process with no worker loop — a test case, or an app that never started a server. Schedule it from a server action, or use `enqueue` when the work can run at the call site. See [Background Jobs](15-background-jobs.md).
+`ActiveJob.schedule` was called in a process with no worker loop — a test case, or an app that never started a server. Schedule it from a server action, or use `enqueue` when the work can run immediately. See [Background Jobs](15-background-jobs.md).
 
 ### A cached value is missing in another process
 
@@ -82,7 +82,7 @@ The database is under contention. `Sqlx::Busy` is a SQLite lock wait past `DATAB
 
 ### `pins.toml requires snails vX.Y.Z or newer, but this CLI is ...`
 
-The installed CLI is older than the app's pin. It stops `bin/dev` and `bin/test` because the pin's code expects a newer CLI. Install the pinned release, then run the command again. `which -a snails` shows which install runs first when more than one exists. See [Updating Snails](26-updating-snails.md).
+The installed CLI is older than the app's pin. It stops `bin/dev` and `bin/test` because the pinned version expects a newer CLI. Install the pinned release, then run the command again. `which -a snails` shows which install runs first when more than one exists. See [Updating Snails](26-updating-snails.md).
 
 ### The first `snails new` stops in a compiler build
 
