@@ -34,7 +34,8 @@ module Snails
     # not know which app settings are required, and the app owns when the
     # check runs. An app that wants a startup check reopens this class in
     # config/application.rb, overrides this method, and calls it from a
-    # place the app owns. The base implementation does nothing.
+    # place the app owns. The base implementation does nothing; an override
+    # replaces it rather than calling `super`.
     #
     # @return [void]
     def validate_settings!

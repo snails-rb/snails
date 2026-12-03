@@ -20,10 +20,10 @@ module Snails
 
     # Optional startup check. The framework never calls this method; an app
     # that wants the check overrides it and calls it from a place the app
-    # owns. The base implementation does nothing.
+    # owns. The base implementation does nothing, so an override replaces it
+    # without `super`.
     #
     # def validate_settings!
-    #   super
     # end
   end
 end

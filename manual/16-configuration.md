@@ -83,7 +83,6 @@ App code reads `Snails.app.payments_key` and `Snails.app.payments_timeout_second
 module Snails
   class Application
     def validate_settings!
-      super
       payments_timeout_seconds
     end
   end
@@ -93,7 +92,7 @@ end
 Snails.app.validate_settings! if Snails.env.production?
 ```
 
-The base method does nothing. Required values that no check reads still raise when their reader is called.
+The base method does nothing, so an override replaces it rather than calling `super`. Required values that no check reads still raise when their reader is called.
 
 ## Wiring lives in config/environment.rb
 
