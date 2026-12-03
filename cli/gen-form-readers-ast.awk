@@ -73,8 +73,8 @@ function form_name(id,    path, parts, n, i, namespace) {
 }
 
 function known_type(value) {
-  return value == "string" || value == "integer" || value == "time" \
-      || value == "hash" || value == "array"
+  return value == "string" || value == "integer" || value == "float" \
+      || value == "time" || value == "hash" || value == "array"
 }
 
 # Read the direct `attribute :name, :type` calls in a form class body. A

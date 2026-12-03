@@ -38,12 +38,13 @@ Declare attributes before `validates` uses them; `validates` checks the names ag
 
 ## Attribute types
 
-`attribute` accepts five types.
+`attribute` accepts six types.
 
 | Type | Accepted input |
 |---|---|
 | `:string` | a String |
 | `:integer` | an Integer, or a strict decimal String (`"42"`, `"-7"`) cast to Integer |
+| `:float` | a Float, an Integer, or a numeric String (`"0.5"`, `"-2"`, `"1e3"`) cast to Float |
 | `:time` | a Time |
 | `:hash` | a Hash |
 | `:array` | an Array |

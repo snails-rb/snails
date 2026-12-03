@@ -30,6 +30,7 @@ function emit_module_close(out, full_name,    count, part, i) {
 function rbs_type(type) {
   if (type == "string") return "String?"
   if (type == "integer") return "Integer?"
+  if (type == "float") return "Float?"
   if (type == "time") return "Time?"
   if (type == "hash") return "Hash?"
   if (type == "array") return "Array?"
@@ -102,6 +103,7 @@ BEGIN {
   }
   known_type["string"] = 1
   known_type["integer"] = 1
+  known_type["float"] = 1
   known_type["time"] = 1
   known_type["hash"] = 1
   known_type["array"] = 1

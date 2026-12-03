@@ -13,6 +13,7 @@ module Snails
     TYPE_NAMES = {
       string: "String",
       integer: "Integer",
+      float: "Float",
       time: "Time",
       hash: "Hash",
       array: "Array"
@@ -21,6 +22,7 @@ module Snails
     TYPE_PHRASES = {
       string: "a String",
       integer: "an Integer",
+      float: "a Float",
       time: "a Time",
       hash: "a Hash",
       array: "an Array"
@@ -31,7 +33,7 @@ module Snails
     # its attribute cannot find the field.
     #
     # @param name [Symbol] the attribute name
-    # @param type [Symbol] one of :string, :integer, :time, :hash, :array
+    # @param type [Symbol] one of :string, :integer, :float, :time, :hash, :array
     # @return [void]
     # @raise [ArgumentError] a non-Symbol name, a non-Symbol or unknown type,
     #   or the same attribute declared twice — a rejected call adds nothing

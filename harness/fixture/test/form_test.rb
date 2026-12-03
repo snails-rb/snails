@@ -286,6 +286,16 @@ class FormAttributeNormalizeForm < Snails::Form
   end
 end
 
+# A Float attribute accepts a Float, an Integer, or a numeric String and stores
+# the Float. A non-numeric value is a type error before the format rule.
+class FormFloatAttributeForm < Snails::Form
+  attribute :ratio, :float
+  FIELDS = %w[ratio].each { |n| define_method(n) { read_attribute(n) } }
+
+  validates :ratio, presence: true
+  validates :ratio, format: { with: /\A-?[0-9.]+\z/ }, allow_blank: true
+end
+
 # The declaration error tests use a form with one declared attribute, so a
 # rejected call can be checked to add nothing.
 class FormAttributeDeclarationForm < Snails::Form
@@ -1038,6 +1048,36 @@ class FormTest < TestBase
     assert_equal [ "Count must be an Integer" ], invalid.errors.full_messages
   end
 
+  # A Float attribute accepts a Float, an Integer, or a numeric String and
+  # stores the Float; a non-numeric value gets the type error before the
+  # format rule.
+  def test_attribute_float_accepts_numbers_and_numeric_strings
+    assert_equal :float, FormFloatAttributeForm.field_types[:ratio]
+
+    float = FormFloatAttributeForm.new({ "ratio" => 0.5 })
+    assert_equal true, float.valid?
+    assert_equal 0.5, float.ratio
+    assert_equal true, float.ratio.is_a?(Float)
+
+    integer = FormFloatAttributeForm.new({ "ratio" => 1 })
+    assert_equal true, integer.valid?
+    assert_equal 1.0, integer.ratio
+    assert_equal true, integer.ratio.is_a?(Float)
+
+    numeric = FormFloatAttributeForm.new({ "ratio" => "1e3" })
+    assert_equal true, numeric.valid?
+    assert_equal 1000.0, numeric.ratio
+    assert_equal true, numeric.ratio.is_a?(Float)
+
+    wrong = FormFloatAttributeForm.new({ "ratio" => "half" })
+    assert_equal false, wrong.valid?
+    assert_equal [ "Ratio must be a Float" ], wrong.errors.full_messages
+
+    blank = FormFloatAttributeForm.new({ "ratio" => "" })
+    assert_equal false, blank.valid?
+    assert_equal [ "Ratio can't be blank" ], blank.errors.full_messages
+  end
+
   # The hash, array, and time types reject the wrong class, including an empty
   # value of the other type.
   def test_attribute_hash_array_and_time_types
@@ -1162,6 +1202,7 @@ FixtureRunner.run(FormTest, [
   "test_attribute_declaration_names_fields_and_types",
   "test_attribute_type_error_precedes_format_rule",
   "test_attribute_integer_accepts_decimal_string",
+  "test_attribute_float_accepts_numbers_and_numeric_strings",
   "test_attribute_hash_array_and_time_types",
   "test_attribute_normalize_cannot_hide_input_type",
   "test_attribute_nil_and_blank_are_missing",
