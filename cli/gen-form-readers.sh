@@ -8,9 +8,9 @@
 # included after it; a reader the form defines itself wins.
 #
 # What it reads: app/forms/**/*.rb, parsed by the pinned spinel
-# (`spinel --dump-ast`) through cli/gen-form-readers-ast.awk. A form class with
-# no `attribute` declarations is left to its own `FIELDS` readers; a file with
-# no form is ignored.
+# (`spinel --dump-ast`) through cli/gen-form-readers-ast.awk. A form class
+# with no `attribute` declarations is ignored; a form must declare its
+# attributes to load. A file with no form is ignored.
 #
 # Outputs:
 #   gen/form_readers.rb   — reader modules and the include into each form

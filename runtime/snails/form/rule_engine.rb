@@ -80,7 +80,8 @@ module Snails
 
     # run_numericality — the value is a number and satisfies the declared
     # bounds. A typed `:integer` attribute has already rejected a non-integer
-    # before this rule runs; `only_integer` also covers a `FIELDS`-only form.
+    # before this rule runs; `only_integer` also covers a form whose attribute
+    # has no type check.
     # A decimal String is read as a number, but `only_integer` still requires
     # an Integer or an integer String. The first failing bound reports, in
     # the option order below.

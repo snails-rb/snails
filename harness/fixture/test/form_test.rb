@@ -2,9 +2,9 @@ require "set"
 require_relative "test_helper"
 require_relative "harness_runner"
 
-# Snails::Form on the Sqlx row structure: the literal FIELDS accessor loop
-# (readers through read_attribute), input projection through the write
-# seam, declaration-order errors, the private-engine boundary, and
+# Snails::Form on typed attribute declarations: the readers (through
+# read_attribute), input projection through the write seam,
+# declaration-order errors, the private-engine boundary, and
 # every failure that raises at declaration time. This file runs on a graph with
 # NO I18n, so messages come from core's built-in defaults through the
 # interpolation fallback — the locale branch of `resolve_message`
@@ -31,7 +31,14 @@ end
 # spells. The declarations use the call-level common options where one
 # setting covers a whole call, and the rule hash where it is specific.
 class FormSignupForm < Snails::Form
-  FIELDS = %w[email password password_confirmation].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :email, :string
+  attribute :password, :string
+  attribute :password_confirmation, :string
+
+  def email = read_attribute(:email)
+  def password = read_attribute(:password)
+  def password_confirmation = read_attribute(:password_confirmation)
+
   message_scope "activerecord.errors.models.user.attributes"
 
   validates :email, presence: true
@@ -62,20 +69,37 @@ end
 # Uniqueness with a Symbol scope and no explicit column: the lookup uses
 # the attribute name and carries a second field.
 class FormScopedForm < Snails::Form
-  FIELDS = %w[email kind].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :email, :string
+  attribute :kind, :string
+
+  def email = read_attribute(:email)
+  def kind = read_attribute(:kind)
+
   validates :email, uniqueness: { model: FormTakenUser, scope: :kind }
 end
 
 # The same scope as an Array keeps the other declaration form.
 class FormScopedArrayForm < Snails::Form
-  FIELDS = %w[email kind].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :email, :string
+  attribute :kind, :string
+
+  def email = read_attribute(:email)
+  def kind = read_attribute(:kind)
+
   validates :email, uniqueness: { model: FormTakenUser, scope: [ :kind ] }
 end
 
 # Call-level common options: `if:` on presence, `allow_nil:`/`unless:`
 # on length, `allow_blank:` on format, and `if:` on a custom validator.
 class FormCallLevelForm < Snails::Form
-  FIELDS = %w[name nickname email].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :name, :string
+  attribute :nickname, :string
+  attribute :email, :string
+
+  def name = read_attribute(:name)
+  def nickname = read_attribute(:nickname)
+  def email = read_attribute(:email)
+
   validates :name, presence: true, if: :name_given?
   validates :nickname, length: { minimum: 3 }, allow_nil: true, unless: :nickname_exempt?
   validates :email, format: { with: /\A[^@\s]+@[^@\s]+\z/ }, allow_blank: true
@@ -101,7 +125,12 @@ end
 # Canonical confirmation: declared on the primary field, compared with
 # the conventional `_confirmation` field.
 class FormConfirmationForm < Snails::Form
-  FIELDS = %w[password password_confirmation].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :password, :string
+  attribute :password_confirmation, :string
+
+  def password = read_attribute(:password)
+  def password_confirmation = read_attribute(:password_confirmation)
+
   validates :password, confirmation: true
 end
 
@@ -109,43 +138,66 @@ end
 # refuses it (the test calls `validates` inside the case, so the class
 # body loads).
 class FormMissingConfirmationForm < Snails::Form
-  FIELDS = %w[password].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :password, :string
+
+  def password = read_attribute(:password)
+
 end
 
 # Length over a range (inclusive or exclusive); the Array case is the
 # next form.
 class FormLengthForm < Snails::Form
-  FIELDS = %w[code].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :code, :string
+
+  def code = read_attribute(:code)
+
   validates :code, length: { within: 3..5 }
 end
 
 class FormExclusiveLengthForm < Snails::Form
-  FIELDS = %w[code].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :code, :string
+
+  def code = read_attribute(:code)
+
   validates :code, length: { within: 3...5 }
 end
 
 class FormArrayLengthForm < Snails::Form
-  FIELDS = %w[tags].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :tags, :array
+
+  def tags = read_attribute(:tags)
+
   validates :tags, length: { minimum: 3 }
 end
 
 # Format without: the value must not match the pattern.
 class FormFormatWithoutForm < Snails::Form
-  FIELDS = %w[slug].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :slug, :string
+
+  def slug = read_attribute(:slug)
+
   validates :slug, format: { without: /\s/ }
 end
 
 # One call, two fields, two rules: the error order is rule-major, as an
 # HTTP list of errors reads when one rule fails on several fields.
 class FormMultiAttributeForm < Snails::Form
-  FIELDS = %w[a b].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :a, :string
+  attribute :b, :string
+
+  def a = read_attribute(:a)
+  def b = read_attribute(:b)
+
   validates :a, :b, presence: true, length: { minimum: 5 }
 end
 
 # A custom validate method with a Symbol message key that nothing
 # resolves (no locale entry, no I18n): the error path.
 class FormDefaultScopeForm < Snails::Form
-  FIELDS = %w[name].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :name, :string
+
+  def name = read_attribute(:name)
+
   validates :name, presence: true
   validate :name_key_missing
 
@@ -157,7 +209,12 @@ end
 # The guard options end to end: a rule-level `message:` override, a
 # missing value skipped by allow_nil, and an `unless:` exemption.
 class FormMessageForm < Snails::Form
-  FIELDS = %w[title subtitle].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :title, :string
+  attribute :subtitle, :string
+
+  def title = read_attribute(:title)
+  def subtitle = read_attribute(:subtitle)
+
   validates :title, presence: { message: "must have a title" }
   validates :subtitle, length: { minimum: 3, allow_nil: true, unless: :subtitle_exempt? }
 
@@ -180,7 +237,10 @@ class FormKindList
 end
 
 class FormInclusionForm < Snails::Form
-  FIELDS = %w[kind].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :kind, :string
+
+  def kind = read_attribute(:kind)
+
   KINDS = %w[counter delta gauge].freeze
 
   validates :kind, presence: true
@@ -188,39 +248,62 @@ class FormInclusionForm < Snails::Form
 end
 
 class FormExclusionForm < Snails::Form
-  FIELDS = %w[username].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :username, :string
+
+  def username = read_attribute(:username)
+
   RESERVED = %w[admin root].freeze
   validates :username, exclusion: { in: RESERVED }
 end
 
 class FormRangeInclusionForm < Snails::Form
-  FIELDS = %w[age].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :age, :integer
+
+  def age = read_attribute(:age)
+
   validates :age, inclusion: { in: 18..99 }
 end
 
 class FormArrayInclusionForm < Snails::Form
-  FIELDS = %w[tags].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :tags, :array
+
+  def tags = read_attribute(:tags)
+
   validates :tags, inclusion: { in: %w[red green blue] }
 end
 
 class FormCustomInclusionForm < Snails::Form
-  FIELDS = %w[kind].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :kind, :string
+
+  def kind = read_attribute(:kind)
+
   validates :kind, inclusion: { in: FormKindList.new }
 end
 
 class FormSetInclusionForm < Snails::Form
-  FIELDS = %w[kind].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :kind, :string
+
+  def kind = read_attribute(:kind)
+
   KINDS = Set.new([ "counter", "gauge" ]).freeze
   validates :kind, inclusion: { in: KINDS }
 end
 
 class FormInclusionMessageForm < Snails::Form
-  FIELDS = %w[kind].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :kind, :string
+
+  def kind = read_attribute(:kind)
+
   validates :kind, inclusion: { in: %w[a b], message: "must be a or b" }
 end
 
 class FormInclusionOrderForm < Snails::Form
-  FIELDS = %w[a b].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :a, :string
+  attribute :b, :string
+
+  def a = read_attribute(:a)
+  def b = read_attribute(:b)
+
   validates :a, inclusion: { in: %w[x] }
   validates :b, exclusion: { in: %w[y] }
 end
@@ -228,25 +311,41 @@ end
 # Numericality: a decimal String is a number, only_integer narrows the
 # accepted spelling, and the comparison options cover bounds and equality.
 class FormNumericalityForm < Snails::Form
-  FIELDS = %w[count ratio].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :count, :string
+  attribute :ratio, :string
+
+  def count = read_attribute(:count)
+  def ratio = read_attribute(:ratio)
+
   validates :count, numericality: { only_integer: true, greater_than: 0 }
   validates :ratio, numericality: { greater_than_or_equal_to: 0.5, less_than: 1.5 }, allow_nil: true
 end
 
 class FormNumericalityComparisonForm < Snails::Form
-  FIELDS = %w[code rank].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :code, :integer
+  attribute :rank, :integer
+
+  def code = read_attribute(:code)
+  def rank = read_attribute(:rank)
+
   validates :code, numericality: { equal_to: 3 }
   validates :rank, numericality: { other_than: 0, less_than_or_equal_to: 5 }, allow_nil: true
 end
 
 class FormNumericalityMessageForm < Snails::Form
-  FIELDS = %w[count].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :count, :integer
+
+  def count = read_attribute(:count)
+
   validates :count, numericality: { greater_than: 0, message: "must be a positive count" }
 end
 
 # Bare true checks only that the value is a number.
 class FormNumericalityTrueForm < Snails::Form
-  FIELDS = %w[count].each { |n| define_method(n) { read_attribute(n) } }
+  attribute :count, :string
+
+  def count = read_attribute(:count)
+
   validates :count, numericality: true
 end
 
@@ -254,12 +353,13 @@ end
 # the rule adds the range and skips a value whose type check failed.
 class FormNumericalityTypedForm < Snails::Form
   attribute :count, :integer
-  FIELDS = %w[count].each { |n| define_method(n) { read_attribute(n) } }
+  def count = read_attribute(:count)
+
   validates :count, numericality: { greater_than: 0 }, allow_nil: true
 end
 
 # Typed attributes: the declarations supply the field names and types; the
-# FIELDS line supplies the readers here.
+# literal reader lines supply the readers here.
 class FormAttributeForm < Snails::Form
   attribute :service, :string
   attribute :count, :integer
@@ -267,7 +367,12 @@ class FormAttributeForm < Snails::Form
   attribute :attributes, :hash
   attribute :tags, :array
 
-  FIELDS = %w[service count received_at attributes tags].each { |n| define_method(n) { read_attribute(n) } }
+  def service = read_attribute(:service)
+  def count = read_attribute(:count)
+  def received_at = read_attribute(:received_at)
+  def attributes = read_attribute(:attributes)
+  def tags = read_attribute(:tags)
+
 
   validates :service, presence: true
   validates :service, format: { with: /\A[a-z0-9][a-z0-9_-]*\z/ }, allow_blank: true
@@ -279,7 +384,8 @@ end
 # check runs before normalize.
 class FormAttributeNormalizeForm < Snails::Form
   attribute :service, :string
-  FIELDS = %w[service].each { |n| define_method(n) { read_attribute(n) } }
+  def service = read_attribute(:service)
+
 
   def normalize
     write_attribute(:service, service.to_s)
@@ -290,7 +396,8 @@ end
 # the Float. A non-numeric value is a type error before the format rule.
 class FormFloatAttributeForm < Snails::Form
   attribute :ratio, :float
-  FIELDS = %w[ratio].each { |n| define_method(n) { read_attribute(n) } }
+  def ratio = read_attribute(:ratio)
+
 
   validates :ratio, presence: true
   validates :ratio, format: { with: /\A-?[0-9.]+\z/ }, allow_blank: true
@@ -303,7 +410,10 @@ class FormBooleanDefaultForm < Snails::Form
   attribute :limit, :integer, default: 50
   attribute :note, :string
 
-  FIELDS = %w[include_internal limit note].each { |n| define_method(n) { read_attribute(n) } }
+  def include_internal = read_attribute(:include_internal)
+  def limit = read_attribute(:limit)
+  def note = read_attribute(:note)
+
 end
 
 # A cross-field rule reads `input_type_valid?` before it compares fields, so a
@@ -312,7 +422,9 @@ class FormCrossFieldForm < Snails::Form
   attribute :min, :integer
   attribute :max, :integer
 
-  FIELDS = %w[min max].each { |n| define_method(n) { read_attribute(n) } }
+  def min = read_attribute(:min)
+  def max = read_attribute(:max)
+
 
   validate :min_at_most_max
 
@@ -328,7 +440,8 @@ end
 # rejected call can be checked to add nothing.
 class FormAttributeDeclarationForm < Snails::Form
   attribute :name, :string
-  FIELDS = %w[name].each { |n| define_method(n) { read_attribute(n) } }
+  def name = read_attribute(:name)
+
 end
 
 class FormTest < TestBase
@@ -348,8 +461,8 @@ class FormTest < TestBase
   end
 
   # Input projection: String and Symbol keys both land on the fields,
-  # a key outside FIELDS never enters the form (unknown HTTP keys, and
-  # framework state like `errors`), the accessor loop answers through
+  # a key outside the declared attributes never enters the form (unknown HTTP keys, and
+  # framework state like `errors`), the reader answers through
   # read_attribute, and anything that is not a Hash is a caller bug —
   # it raises.
   def test_projects_declared_fields
@@ -915,15 +1028,15 @@ class FormTest < TestBase
     assert_equal false, text.valid?
     assert_equal [ "Count is not a number" ], text.errors.full_messages
 
-    low = FormNumericalityForm.new({ "count" => 1, "ratio" => 0.2 })
+    low = FormNumericalityForm.new({ "count" => "1", "ratio" => "0.2" })
     assert_equal false, low.valid?
     assert_equal [ "Ratio must be greater than or equal to 0.5" ], low.errors.full_messages
 
-    high = FormNumericalityForm.new({ "count" => 1, "ratio" => 2.0 })
+    high = FormNumericalityForm.new({ "count" => "1", "ratio" => "2.0" })
     assert_equal false, high.valid?
     assert_equal [ "Ratio must be less than 1.5" ], high.errors.full_messages
 
-    missing = FormNumericalityForm.new({ "count" => 1 })
+    missing = FormNumericalityForm.new({ "count" => "1" })
     assert_equal true, missing.valid?
   end
 
@@ -1038,8 +1151,8 @@ class FormTest < TestBase
     }.merge(overrides)
   end
 
-  # The attribute declarations supply the field names and types; the FIELDS
-  # line supplies the readers here.
+  # The attribute declarations supply the field names and types; the literal
+  # reader lines supply the readers here.
   def test_attribute_declaration_names_fields_and_types
     assert_equal [ "service", "count", "received_at", "attributes", "tags" ], FormAttributeForm.field_names
     types = FormAttributeForm.field_types

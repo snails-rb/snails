@@ -82,7 +82,7 @@ module Snails
     end
 
     # The type of each declared attribute, by attribute name. A form that
-    # declares no attributes (a FIELDS-only form) returns an empty Hash.
+    # declares no attributes returns an empty Hash.
     #
     # @return [Hash[Symbol, Symbol]] attribute name => type
     def self.field_types

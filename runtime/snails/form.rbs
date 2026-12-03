@@ -1,6 +1,5 @@
 module Snails
   class Form
-    FIELDS: Array[String]
     VALIDATIONS: Array[Array[untyped]]
     MESSAGE_SCOPES: Array[Array[untyped]]
     DEFAULT_RULE_OPTIONS: Array[Symbol]

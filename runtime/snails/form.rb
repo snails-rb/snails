@@ -15,45 +15,31 @@ module Snails
     VALIDATIONS = []
     MESSAGE_SCOPES = []
 
-    # A form declares its fields by assigning `FIELDS`; the base class holds
-    # an empty array so `field_names` has a constant to resolve. A form that
-    # inherits this exact array has not declared its own fields. The empty
-    # array is private: a subclass's `FIELDS` is the public declaration.
-    FIELDS = []
-    private_constant :FIELDS
-
     # Options that may sit at the `validates` call level and apply to
     # every rule in that call — `validates :email, presence: true, if:
     # :ready?`. A rule-level option of the same name wins.
     DEFAULT_RULE_OPTIONS = [ :if, :unless, :allow_nil, :allow_blank ]
 
-    # The names of the fields this form declares: the names from `attribute`
-    # declarations when there are any, otherwise the older `FIELDS` list. Both
-    # are used to select input keys and to check `validates` and `errors.add`
-    # names.
+    # The names of the fields this form declares, from its `attribute`
+    # declarations. They select input keys and check `validates` and
+    # `errors.add` names.
     #
     # @return [Array[String]] the names in declaration order — a copy, so a
     #   caller cannot change the declaration
-    # @raise [ArgumentError] the form declares neither attributes nor a
-    #   `FIELDS` list — a form without fields cannot select input or check
-    #   rule names, so the error message names the missing declaration
-    # @example attributes
+    # @raise [ArgumentError] the form declares no attributes — a form without
+    #   fields cannot select input or check rule names
+    # @example
     #   attribute :email, :string
     #   attribute :password, :string
-    # @example older fields
-    #   FIELDS = %w[email password].each { |n| define_method(n) { read_attribute(n) } }
     def self.field_names
       names = []
       ATTRIBUTES.each do |entry|
         names << entry[1].to_s if entry[0] == self.name
       end
-      return names unless names.empty?
-
-      fields = const_get("FIELDS")
-      if fields.equal?(FIELDS)
-        raise ArgumentError, "#{self.name} must declare attributes: attribute :name, :type (or the older FIELDS = %w[...].each { |n| define_method(n) { read_attribute(n) } })"
+      if names.empty?
+        raise ArgumentError, "#{self.name} must declare attributes: attribute :name, :type"
       end
-      fields.dup
+      names
     end
 
     # declare validation rules for the form's fields. Rules run in declaration
@@ -67,7 +53,7 @@ module Snails
     # or inside one rule's hash; a rule-level option wins.
     #
     # @param attributes [Array[Symbol]] field names from the form's attribute
-    #   declarations or `FIELDS` list
+    #   declarations
     # @param rules [Hash[Symbol, (true, Hash)]] rule name => `true` or
     #   an option hash — the common options (`message`, `allow_nil`,
     #   `allow_blank`, `if`, `unless`) plus the rule's own (see
@@ -79,7 +65,10 @@ module Snails
     #   the rule, or a confirmation field that is not declared — a
     #   rejected call registers nothing
     # @example
-    #   FIELDS = %w[email password password_confirmation kind].each { |n| define_method(n) { read_attribute(n) } }
+    #   attribute :email, :string
+    #   attribute :password, :string
+    #   attribute :password_confirmation, :string
+    #   attribute :kind, :string
     #
     #   validates :email, presence: true, format: { with: /\A...\z/ }, allow_blank: true
     #   validates :kind, inclusion: { in: %w[counter delta gauge] }, allow_blank: true
@@ -214,8 +203,9 @@ module Snails
     # @param name [Symbol, String] the field name (String accepted — the reader
     #   loop uses the names as written)
     # @return [untyped] the stored value, or nil when absent
-    # @example the reader loop a form writes against this method
-    #   FIELDS = %w[email password].each { |n| define_method(n) { read_attribute(n) } }
+    # @example a generated reader calls this method
+    #   attribute :email, :string
+    #   # gen/form_readers.rb: def email = read_attribute(:email)
     def read_attribute(name)
       @values[name.to_sym]
     end
