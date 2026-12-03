@@ -14,8 +14,9 @@ module Snails
   end
 
   # App-owned settings read through `Snails.app.<name>`. Values only — no
-  # adapters, no side effects; config/environment.rb owns
-  # environment-dependent wiring. An app declares its settings by
+  # adapters, no side effects, except the optional validate_settings! hook,
+  # which the app owns and the framework never calls. config/environment.rb
+  # owns environment-dependent wiring. An app declares its settings by
   # reopening this class in config/application.rb; these defaults stand in
   # when it declares none.
   class Application
@@ -27,6 +28,16 @@ module Snails
     # @return [String] the app's name, `"app"` when the app declares none
     def app_name
       "app"
+    end
+
+    # the app's own settings check. The framework never calls it: it does
+    # not know which app settings are required, and the app owns when the
+    # check runs. An app that wants a startup check reopens this class in
+    # config/application.rb, overrides this method, and calls it from a
+    # place the app owns. The base implementation does nothing.
+    #
+    # @return [void]
+    def validate_settings!
     end
 
     # the standard read channel for the app's signing key. The source is the

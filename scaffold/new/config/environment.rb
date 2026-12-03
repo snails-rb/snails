@@ -27,9 +27,9 @@ Snails.time_zone = "UTC"
 
 # Signing key — `Snails.app.secret_key_base` is the standard reader. Its
 # source is the deployment's SECRET_KEY_BASE, and a missing value raises.
-# If this app signs tokens, read it here so a missing key fails at boot:
-#
-#   Snails.app.secret_key_base
+# If this app signs tokens and must fail before serving, read it from
+# validate_settings! (config/application.rb) and call that from a place
+# the app owns.
 
 # Logging — every call writes a local line (stderr by default, tagged with
 # the request id while a request runs) and, once a transport is set, a
@@ -45,13 +45,13 @@ Snails.time_zone = "UTC"
 #
 # Remote delivery stays off until a transport is set; the core ships an
 # OTLP/HTTP one. Its endpoint is the receiver's base address — the transport
-# appends the logs path itself. Endpoint and token are app-owned and come
-# from the environment — never write their values into this file:
+# appends the logs path itself. Endpoint and token are app-owned: declare
+# them as readers in config/application.rb, then pass them here:
 #
 #   Snails.logger.host_name = "api-1"
 #   Snails.logger.transport = Snails::Logger::OTLPTransport.new(
-#     endpoint: ENV.fetch("OTLP_ENDPOINT"),
-#     token: ENV.fetch("OTLP_TOKEN")
+#     endpoint: Snails.app.otlp_endpoint!,
+#     token: Snails.app.otlp_token!
 #   )
 
 # Job queue — in-process by default; any class with the adapter interface

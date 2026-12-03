@@ -35,11 +35,18 @@ class ApplicationSettingsTest < TestBase
   def test_legacy_config_time_zone_is_not_defined
     raise "expected Snails.app.config_time_zone to be removed" if Snails.app.respond_to?(:config_time_zone)
   end
+
+  # `validate_settings!` is an app-owned hook. The base implementation does
+  # nothing, and the framework never calls it.
+  def test_validate_settings_is_a_noop_by_default
+    assert_equal true, Snails.app.validate_settings!.nil?
+  end
 end
 
 FixtureRunner.run(ApplicationSettingsTest, [
   "test_snails_app_returns_one_instance",
   "test_app_settings_read_from_their_owners",
   "test_settings_read_without_a_request",
-  "test_legacy_config_time_zone_is_not_defined"
+  "test_legacy_config_time_zone_is_not_defined",
+  "test_validate_settings_is_a_noop_by_default"
 ])

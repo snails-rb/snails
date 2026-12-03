@@ -1,11 +1,28 @@
-# App settings — read through `Snails.app.<name>`.
+# App settings — one reader per setting, read through `Snails.app.<name>`.
 #
-# Values only: environment-dependent wiring (time zone, queue adapter, mailer,
-# boot settings) lives in config/environment.rb. Seeded once; app-owned afterwards.
+# The name states the contract:
+#   name             optional or defaulted; nil means "not configured"
+#   name!            required; raises when missing
+#   name?            boolean feature flag
+#   name_configured? an optional pair is present as a whole
+#
+# Read ENV here, convert to the type the app uses, and keep the default in
+# the method. App code reads `Snails.app` for its settings, never `ENV`.
+# Environment-dependent wiring (time zone, queue adapter, mailer, boot
+# settings) lives in
+# config/environment.rb. Seeded once; app-owned afterwards.
 module Snails
   class Application
     def app_name
       "app"
     end
+
+    # Optional startup check. The framework never calls this method; an app
+    # that wants the check overrides it and calls it from a place the app
+    # owns. The base implementation does nothing.
+    #
+    # def validate_settings!
+    #   super
+    # end
   end
 end
