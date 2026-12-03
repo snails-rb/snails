@@ -29,7 +29,7 @@ module ActionDispatch
     @env: Hash[String, untyped]
     @headers: ActionDispatch::Http::Headers?
     @user_agent: String
-    @params: Hash[String, untyped]
+    @params: ActionController::Parameters
     @request_parameters: Hash[String, untyped]
     @content_length: Integer
     @cookies: Hash[String, String]
@@ -72,8 +72,8 @@ module ActionDispatch
     def json?: () -> bool
     def content_length: () -> Integer
     def content_length=: (Integer) -> Integer
-    def params: () -> Hash[String, untyped]
-    def params=: (Hash[String, untyped]) -> Hash[String, untyped]
+    def params: () -> ActionController::Parameters
+    def params=: (ActionController::Parameters | Hash[untyped, untyped]) -> ActionController::Parameters
     def request_parameters: () -> Hash[String, untyped]
     def request_parameters=: (Hash[String, untyped]) -> Hash[String, untyped]
     def cookies: () -> Hash[String, String]

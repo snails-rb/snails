@@ -1,4 +1,5 @@
-# Raised by `ActionController::Params.require_key` when a required parameter
+# Raised by `ActionController::Parameters#require`/`#expect` (and the
+# value-layer `ActionController::Params.require_key`) when a required parameter
 # is absent or blank, and rescued by app code as a normal path (a controller
 # turns it into a 400 rather than letting a nil surface somewhere later).
 # The class is real rather than a message string so a `rescue` can name it.

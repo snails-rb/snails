@@ -1,7 +1,7 @@
 module ActionController
   class API
-    def params: () -> Hash[String, untyped]
-    def params=: (Hash[String, untyped]) -> Hash[String, untyped]
+    def params: () -> ActionController::Parameters
+    def params=: (ActionController::Parameters | Hash[untyped, untyped]) -> ActionController::Parameters
     def request_method: () -> String
     def request_method=: (String) -> String
     def request_path: () -> String

@@ -55,7 +55,7 @@ For a case that belongs to one action, use a normal `begin`/`rescue` in that act
 | `Sqlx::Busy` | a database lock wait exceeds the adapter's budget |
 | `Sqlx::ConnectionTimeout` | a connection checkout waits past the pool budget |
 | `Sqlx::ConnectionFailed` | the database session is gone |
-| `ActionController::ParameterMissing` | `Params.require_key` finds no value |
+| `ActionController::ParameterMissing` | `params.require` or `params.expect` refuses a missing, blank, or wrong-shape value |
 | `Sqlx::RecordInvalid` | app code constructs it for a failed record |
 | `Sqlx::ValueTooLong` | app code constructs it for an over-long value |
 

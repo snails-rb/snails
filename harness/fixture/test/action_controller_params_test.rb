@@ -20,9 +20,10 @@ class ParamsTest < TestBase
     false
   end
 
-  # A scalar key survives when its value is truthy; nil, false, unknown
-  # keys, and a missing key are dropped. String and Symbol sources both
-  # read, and the answer keys are Symbols.
+  # A scalar key survives when its value is truthy and not a nested Hash or
+  # Array; nil, false, a nested value, unknown keys, and a missing key are
+  # dropped. String and Symbol sources both read, and the answer keys are
+  # Symbols.
   def test_permit_keeps_named_scalars
     permitted = ActionController::Params.permit(
       { "uuid" => "u", "unknown" => "x" },
@@ -41,6 +42,12 @@ class ParamsTest < TestBase
       [ :blank, :nil_value, :false_value, :missing ]
     )
     assert_equal({ blank: "" }, permitted)
+
+    permitted = ActionController::Params.permit(
+      { "hash_value" => { "x" => 1 }, "array_value" => [ "x" ] },
+      [ :hash_value, :array_value ]
+    )
+    assert_equal({}, permitted)
   end
 
   # A `{}` filter keeps the nested Hash as-is (JSON leaves are already

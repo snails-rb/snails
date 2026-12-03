@@ -111,15 +111,17 @@ module ActionController
     # the strong-parameters filter over the plain request-params Hash: only the
     # named keys survive, each value shaped by its filter.
     #
-    # A Symbol names a scalar key and keeps its value when truthy; `{}`
-    # keeps a nested Hash as-is (JSON leaves are already permitted); an
-    # Array keeps only the listed keys of a Hash, or maps each Hash
-    # element of an Array through the same list and passes non-Hash
-    # elements through. Unknown top-level keys and unshaped values are
-    # dropped.
+    # A Symbol names a scalar key and keeps its value when truthy and not a
+    # nested Hash or Array; `{}` keeps a nested Hash as-is (JSON leaves are
+    # already permitted); an Array keeps only the listed keys of a Hash, or maps
+    # each Hash element of an Array through the same list and passes non-Hash
+    # elements through. Unknown top-level keys and unshaped values are dropped.
     #
-    # The result's top-level keys are Symbols (call sites read them that
-    # way); nested keys keep the objects the request carried.
+    # The result's top-level keys are Symbols, the shape model call sites read
+    # here; nested keys keep the objects the request carried. The controller
+    # surface `ActionController::Parameters#permit` wraps this result and
+    # normalizes every key to String, so a request read through `params` has
+    # one key type.
     #
     # @param source [Hash] the request params (String or Symbol keys)
     # @param filters [Array<Symbol, Hash>] the allowed keys and their shapes
@@ -170,7 +172,10 @@ module ActionController
           end
         elsif filter.is_a?(Symbol)
           key = key_for(source, filter)
-          result[filter] = source[key] if !key.nil? && source[key]
+          next if key.nil?
+          value = source[key]
+          next if value.nil? || value.is_a?(Hash) || value.is_a?(Array)
+          result[filter] = value if value
         else
           raise ArgumentError, "permit filters must be Symbols or Hashes, got #{filter.inspect}"
         end

@@ -138,7 +138,7 @@ module ActionDispatch
       #
       # Every ivar this class declares gets a value here, or the AOT test
       # binary dies on the read.
-      @params = {}
+      @params = ActionController::Parameters.new
       @request_parameters = {}
       # The dispatcher copies the transport's parsed length; 0 is the value
       # outside a dispatch.
@@ -335,16 +335,26 @@ module ActionDispatch
     end
 
     # the merged request params: the body fields, then the query string, then
-    # the route's path captures. The dispatcher assigns the same hash to the
-    # controller's `params`.
+    # the route's path captures. The dispatcher assigns the same Parameters
+    # object to the controller's `params`, so the strong-parameters reads work
+    # from either handle.
     #
-    # @return [Hash{String => untyped}] the merged params
+    # @return [ActionController::Parameters] the merged params
     def params
       @params
     end
 
+    # Assigns the merged params. A plain Hash is wrapped so a hand-built
+    # request keeps the Parameters contract.
+    #
+    # @param value [Hash, ActionController::Parameters] the merged params
+    # @return [ActionController::Parameters] the assigned params
     def params=(value)
-      @params = value
+      if value.is_a?(ActionController::Parameters)
+        @params = value
+      else
+        @params = ActionController::Parameters.new(value)
+      end
     end
 
     # the body-only params: what the request body carried, without the query
@@ -392,9 +402,9 @@ module ActionDispatch
       # `initialize` copies the env into the wide `@env` hash; a caller's
       # narrow literal never lands there directly.
       r = new(env)
-      # The params hash is copied because its own default is an empty literal:
-      # a bare `{}` is Symbol-keyed, which is not what `@params` is declared to
-      # hold. `k.to_s` bridges both the default and a Symbol-keyed caller.
+      # The params are copied out of the caller's hash because the request owns
+      # the Parameters the action reads. `k.to_s` bridges a Symbol-keyed caller
+      # to the String-keyed store.
       params.each { |k, v| r.params[k.to_s] = v }
       # Every read calls `.to_s`: the constructor parameter holds `untyped` BY
       # CONTRACT, so a read is a dynamic value, and these attributes are
