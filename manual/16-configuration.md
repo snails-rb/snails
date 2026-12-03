@@ -1,6 +1,6 @@
 # Configuration
 
-A Snails app has two settings files with different roles. `config/application.rb` holds values and readers: the app's name and version, plus the readers for the signing key and zone. `config/environment.rb` holds the settings that depend on the mode: the time zone, the logger, the job queue adapter, the mail delivery class, and the boot hooks. The split gives each setting one home, so its location tells you whether it affects a value or the process wiring.
+A Snails app has two settings files with different roles. `config/application.rb` holds the app's own settings as reader methods: the app's name and version, the signing key and zone readers, and any setting the app adds. `config/environment.rb` holds the settings that depend on the mode: the time zone, the logger, the job queue adapter, the mail delivery class, and the boot hooks. The split gives each setting one home, so its location tells you whether it affects a value or the process wiring.
 
 ## Values live in config/application.rb
 
@@ -39,6 +39,62 @@ The framework supplies these defaults when an app declares none:
 
 Values are read at call time. A deployment can set `REVISION=...` without rebuilding. A process that reads it once keeps that value.
 
+### App settings
+
+Add an app setting as a reader method under `config/application.rb`. The method name states the contract:
+
+| Method | Contract |
+|---|---|
+| `name` | Optional or defaulted. Returns `nil` when the app has no value. |
+| `name!` | Required. Raises when the app has no value. |
+| `name?` | Boolean feature flag. |
+| `name_configured?` | `true` when both values of an optional pair are present. |
+
+Read `ENV` only in this file, convert the value to the type the app uses, and keep the default in the method:
+
+```ruby
+module Snails
+  class Application
+    def payments_key
+      value = ENV.fetch("PAYMENTS_KEY", "")
+      value.empty? ? nil : value
+    end
+
+    def payments_key!
+      payments_key || raise(ArgumentError, "PAYMENTS_KEY is missing")
+    end
+
+    def payments_timeout_seconds
+      raw = ENV.fetch("PAYMENTS_TIMEOUT_SECONDS", "")
+      raw.empty? ? 5 : Integer(raw)
+    end
+  end
+end
+```
+
+App code reads `Snails.app.payments_key` and `Snails.app.payments_timeout_seconds`; it does not read `ENV` for its own settings. `config/environment.rb` reads the same methods and uses the values to build policies, transports, and adapters. It does not write to `ENV`.
+
+### Check settings at startup
+
+`Snails.app.validate_settings!` is an optional hook. Snails never calls it: the framework does not know which app settings are required, and the app owns when the check runs. An app that wants a startup check overrides the method and calls it from a place the app owns:
+
+```ruby
+# config/application.rb
+module Snails
+  class Application
+    def validate_settings!
+      super
+      payments_timeout_seconds
+    end
+  end
+end
+
+# config/environment.rb
+Snails.app.validate_settings! if Snails.env.production?
+```
+
+The base method does nothing. Required values that no check reads still raise when their reader is called.
+
 ## Wiring lives in config/environment.rb
 
 This file runs once at boot, after the framework and every app file. The generated file sets the time zone, selects the process queue, and registers the test mail capture:
@@ -54,6 +110,8 @@ ActionMailer::Base.delivery_method = ActionMailer::DeliveryLog if Snails.env.tes
 A time-zone name is resolved and validated here. `"Seoul"` and `"Asia/Seoul"` both name the same zone. An unknown name raises at boot, so a typo can't leave the process silently in UTC. Change this line rather than setting `TZ` in the environment — `TZ` is process-global and the framework sets it from this setting.
 
 The logger settings, the mail provider, and any boot override belong here too. A cross-origin (CORS) policy also belongs here; [Routes and Controllers](06-routes-and-controllers.md) covers the policy. The file is app-owned. `snails sync` never rewrites it.
+
+Use the readers from `config/application.rb` for app settings. Do not read or write `ENV` here; the app's own environment reads belong in `config/application.rb`.
 
 ## Boot order
 
@@ -95,6 +153,8 @@ set -a
 . ./.env
 set +a
 ```
+
+The table lists the variables Snails reads. Your app's own variables are read in `config/application.rb`.
 
 | Variable | Applies to | Meaning |
 |---|---|---|

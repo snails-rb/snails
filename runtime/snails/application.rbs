@@ -3,6 +3,7 @@ module Snails
 
   class Application
     def app_name: () -> String
+    def validate_settings!: () -> void
     def secret_key_base: () -> String
     def time_zone: () -> String
     def version: () -> String?
