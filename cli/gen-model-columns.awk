@@ -482,6 +482,11 @@ function emit_rbs(class_name,    table, i, col, count, part, module_body, attach
   for (i = 1; i < count; i++) print indent_of(i - 1) "module " part[i] > out_rbs
   print indent_of(count - 1) "class " part[count] > out_rbs
   print attach_body "COLUMNS: Array[String]" > out_rbs
+  print attach_body "def self.datetime_columns: () -> Array[String]" > out_rbs
+  print attach_body "def self.date_columns: () -> Array[String]" > out_rbs
+  print attach_body "def self.boolean_columns: () -> Array[String]" > out_rbs
+  print attach_body "def self.json_columns: () -> Array[String]" > out_rbs
+  print attach_body "def self.integer_columns: () -> Array[String]" > out_rbs
   print attach_body "extend GeneratedModelColumns::" class_name > out_rbs
   print attach_body "include GeneratedModelReaders::" class_name > out_rbs
   for (i = count - 1; i >= 0; i--) print indent_of(i) "end" > out_rbs

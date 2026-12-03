@@ -16,6 +16,9 @@ module Snails
       attr_reader created_at: Time?
       attr_reader updated_at: Time?
 
+      def self.datetime_columns: () -> Array[String]
+      def self.json_columns: () -> Array[String]
+
       def self.enqueue!: (String name, untyped? payload, Time scheduled_at, Time now, ?metadata: Hash[String, untyped]?) -> void
       def self.claim_due_row: (Time now) -> Hash[String, untyped]?
       def self.claim_due: (Time now) -> Snails::Queue::Job?
