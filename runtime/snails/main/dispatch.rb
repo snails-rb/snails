@@ -115,6 +115,9 @@ module Snails
         res.headers["Content-Type"] = "application/json; charset=utf-8"
         return
       end
+      # One Parameters object shared by the controller and the request: the
+      # strong-parameters reads must see the same tree from either handle.
+      params = ActionController::Parameters.new(params)
       controller = matched.controller.new
       controller.params = params
       controller.path_parameters = matched.path_params

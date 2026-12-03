@@ -1,0 +1,9 @@
+module ActionController
+  class Parameters < Hash[String, untyped]
+    def initialize: (?Hash[untyped, untyped] parameters) -> void
+    def []: (String | Symbol key) -> untyped
+    def require: (String | Symbol name) -> untyped
+    def permit: (*untyped filters) -> Parameters
+    def expect: (*untyped filters) -> untyped
+  end
+end

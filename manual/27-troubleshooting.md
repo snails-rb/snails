@@ -38,7 +38,7 @@ A model exists but `db/schema.sql` doesn't. If the table has no migration yet, w
 
 ### A missing required parameter returns 400
 
-`ActionController::Params.require_key` raises `ParameterMissing` for an absent or blank value, and the framework turns it into `{"error":"bad_request"}`. If a blank string is a valid value for that field, use `str` or `provided` instead of `require_key`. See [Requests and Parameters](07-requests-and-parameters.md).
+`params.require` and `params.expect` raise `ParameterMissing` for an absent or blank value, and the framework turns it into `{"error":"bad_request"}`. If a blank string is a valid value for that field, read it with `ActionController::Params.str` or `params["field"]` instead. See [Requests and Parameters](07-requests-and-parameters.md).
 
 ### A date, boolean, or JSON column raises while a record is built
 

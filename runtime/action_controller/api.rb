@@ -42,10 +42,12 @@ module ActionController
     # sites.
     #
     # The values are the request's scalars, arrays, hashes, and uploaded
-    # files; a key carried without a value is nil. The tree is a mutable
-    # plain Hash, so the accessor stays untyped.
+    # files; a key carried without a value is nil. The tree is a String-keyed
+    # `ActionController::Parameters`, so the strong-parameters reads
+    # (`require`, `permit`, `expect`) live on the value the action already
+    # holds — `params[:id]` is nil and `params["id"]` is the request key.
     #
-    # @return [Hash{String => untyped}] the request params
+    # @return [ActionController::Parameters] the request params
     # @example
     #   params["id"]   # => "42"
     def params
@@ -53,12 +55,17 @@ module ActionController
     end
 
     # Sets the request params. The dispatcher assigns them before the action;
-    # an action reads them through `params`.
+    # an action reads them through `params`. A plain Hash is wrapped so the
+    # accessor's Parameters contract holds even for a hand-built controller.
     #
-    # @param value [Hash{String => untyped}] the request params
-    # @return [Hash{String => untyped}] the assigned params
+    # @param value [Hash, ActionController::Parameters] the request params
+    # @return [ActionController::Parameters] the assigned params
     def params=(value)
-      @_params = value
+      if value.is_a?(ActionController::Parameters)
+        @_params = value
+      else
+        @_params = ActionController::Parameters.new(value)
+      end
     end
 
     # the current action: the run-time context the `only:`/`except:` check reads.
@@ -95,7 +102,7 @@ module ActionController
     attr_reader   :cache_control_max_age, :cache_control_public
 
     def initialize
-      @_params = {}
+      @_params = ActionController::Parameters.new
       @path_parameters = {}
       @status  = 200
       @body    = +""

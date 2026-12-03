@@ -1,0 +1,5 @@
+ok test_reads_string_keys_only
+ok test_require_reads_a_required_value
+ok test_permit_returns_string_keys
+ok test_expect_requires_a_scalar_shape
+ParametersTest: 4 tests passed
