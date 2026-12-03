@@ -175,10 +175,11 @@ module Snails
     end
 
     # Copy the input hash into the declared fields with `write_attribute`,
-    # check the declared attribute types on the input values, then run
-    # `normalize`. The type check runs before `normalize` so a `normalize`
-    # method that changes a value's class cannot hide the input's original
-    # type. Keys are matched against `field_names` (String and Symbol input
+    # check the declared attribute types on the input values, fill declared
+    # defaults into fields still nil, then run `normalize`. The type check runs
+    # before `normalize` so a `normalize` method that changes a value's class
+    # cannot hide the input's original type. Keys are matched against
+    # `field_names` (String and Symbol input
     # keys both — HTTP params are Strings; a later key wins when both
     # spellings are present, following hash order), so keys outside the
     # declaration are ignored: HTTP input can include keys the form does not
@@ -202,6 +203,7 @@ module Snails
         write_attribute(key, value) if fields.include?(key.to_s)
       end
       check_attribute_types
+      apply_defaults
       normalize
     end
 

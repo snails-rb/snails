@@ -49,5 +49,7 @@ ok test_attribute_float_accepts_numbers_and_numeric_strings
 ok test_attribute_hash_array_and_time_types
 ok test_attribute_normalize_cannot_hide_input_type
 ok test_attribute_nil_and_blank_are_missing
+ok test_attribute_boolean_reads_wire_spellings
+ok test_attribute_default_fills_missing_input
 ok test_attribute_declaration_rejects_bad_input
-FormTest: 52 tests passed
+FormTest: 54 tests passed

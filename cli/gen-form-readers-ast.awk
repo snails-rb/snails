@@ -1,7 +1,9 @@
 # Reads one `spinel --dump-ast` output and prints the form attributes the
 # reader generator needs, one tab-separated line per form:
 #
-#   <path> <form class> <attribute: type>...
+#   <path> <form class> <attribute: type: defaulted>...
+#
+# The third attribute field is 1 when the declaration carries `default:`.
 #
 # A form with no attribute declarations prints "-". A file without a
 # Snails::Form class prints nothing. Anything the reader cannot represent
@@ -74,14 +76,36 @@ function form_name(id,    path, parts, n, i, namespace) {
 
 function known_type(value) {
   return value == "string" || value == "integer" || value == "float" \
-      || value == "time" || value == "hash" || value == "array"
+      || value == "time" || value == "hash" || value == "array" \
+      || value == "boolean"
 }
 
-# Read the direct `attribute :name, :type` calls in a form class body. A
-# declaration inside a conditional, loop, or method is refused: the generator
-# cannot know which fields it would add.
+# Read the `default:` keyword hash of one declaration. The reader type is the
+# only thing the generator needs from it: a declared default means the field is
+# never nil after `new`. Any other option is refused so a typo cannot leave the
+# field silently nilable.
+function default_declared(options_node,    count, elements, i, assoc, key_node) {
+  if (type[options_node] != "KeywordHashNode") {
+    fail("attribute options must be named arguments")
+  }
+  count = split(array[options_node, "elements"], elements, ",")
+  for (i = 1; i <= count; i++) {
+    assoc = elements[i]
+    if (type[assoc] != "AssocNode") fail("attribute options must be named arguments")
+    key_node = reference[assoc, "key"]
+    if (type[key_node] != "SymbolNode") fail("attribute options must be named arguments")
+    if (string[key_node, "value"] != "default") {
+      fail("attribute has no option :" string[key_node, "value"] " (allowed: default)")
+    }
+  }
+  return count == 1
+}
+
+# Read the direct `attribute :name, :type[, default: value]` calls in a form
+# class body. A declaration inside a conditional, loop, or method is refused:
+# the generator cannot know which fields it would add.
 function scan_body(body, form,    n, parts, i, node, arguments_node, arg_count, \
-                   arg_parts, name_node, type_node, name, attr_type) {
+                   arg_parts, name_node, type_node, name, attr_type, defaulted) {
   if (body == "" || !(body in type)) return
   n = split(array[body, "body"], parts, ",")
   for (i = 1; i <= n; i++) {
@@ -95,7 +119,9 @@ function scan_body(body, form,    n, parts, i, node, arguments_node, arg_count, 
       fail("attribute needs an attribute name and a type")
     }
     arg_count = split(array[arguments_node, "arguments"], arg_parts, ",")
-    if (arg_count != 2) fail("attribute takes exactly an attribute name and a type")
+    if (arg_count != 2 && arg_count != 3) {
+      fail("attribute takes an attribute name, a type, and optionally default:")
+    }
     name_node = arg_parts[1]
     type_node = arg_parts[2]
     if (type[name_node] != "SymbolNode") fail("attribute name must be a Symbol")
@@ -103,9 +129,11 @@ function scan_body(body, form,    n, parts, i, node, arguments_node, arg_count, 
     name = string[name_node, "value"]
     attr_type = string[type_node, "value"]
     if (!known_type(attr_type)) fail("unknown attribute type :" attr_type)
+    defaulted = 0
+    if (arg_count == 3) defaulted = default_declared(arg_parts[3])
     if ((form, name) in attribute_seen) fail("attribute :" name " is declared twice")
     attribute_seen[form, name] = 1
-    attributes[form] = attributes[form] (attributes[form] == "" ? "" : " ") name ":" attr_type
+    attributes[form] = attributes[form] (attributes[form] == "" ? "" : " ") name ":" attr_type ":" defaulted
   }
 }
 

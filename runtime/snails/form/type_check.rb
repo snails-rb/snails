@@ -1,9 +1,9 @@
 # Checks a form's input values against the declared attribute types before
 # `normalize`. A nil value, or a blank String for a non-String type, is treated
-# as missing input. An Integer attribute also accepts a strict decimal String
-# and stores the Integer, and a Float attribute accepts a Float, an Integer, or
-# a numeric String and stores the Float, so an HTTP form can accept params
-# without a hand-written conversion.
+# as missing input; a declared default then fills it. An Integer attribute also
+# accepts a strict decimal String and stores the Integer, and a Boolean
+# attribute reads the wire spellings "true"/"false"/"1"/"0", so an HTTP form
+# can accept params without a hand-written conversion.
 module Snails
   class Form
     # Check each declared attribute's input value. A value that does not match
@@ -52,12 +52,36 @@ module Snails
           matched = value.is_a?(Hash)
         elsif type == :array
           matched = value.is_a?(Array)
+        elsif type == :boolean
+          if value == true || value == false
+            matched = true
+          elsif value == "true" || value == "1"
+            write_attribute(attribute, true)
+            matched = true
+          elsif value == "false" || value == "0"
+            write_attribute(attribute, false)
+            matched = true
+          else
+            matched = false
+          end
         else
           matched = false
         end
         next if matched
         @attribute_type_errors << [ attribute, type ]
         @failed_type_attributes << attribute
+      end
+    end
+
+    # Fill each declared default into a field the type phase left nil. A
+    # default is a declaration value, not input: `attribute` already checked
+    # it against the type, so this does not cast it again. An input value that
+    # is not nil wins over the default.
+    #
+    # @return [void]
+    def apply_defaults
+      self.class.field_defaults.each do |name, default|
+        write_attribute(name, default) if read_attribute(name).nil?
       end
     end
 
@@ -80,6 +104,6 @@ module Snails
       TYPE_PHRASES[type]
     end
 
-    private :check_attribute_types, :attribute_type_failed?, :type_phrase
+    private :check_attribute_types, :apply_defaults, :attribute_type_failed?, :type_phrase
   end
 end

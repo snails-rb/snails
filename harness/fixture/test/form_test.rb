@@ -296,6 +296,16 @@ class FormFloatAttributeForm < Snails::Form
   validates :ratio, format: { with: /\A-?[0-9.]+\z/ }, allow_blank: true
 end
 
+# The query-flag and default shape: a Boolean reads the wire spellings and a
+# declared default fills the field the input leaves nil.
+class FormBooleanDefaultForm < Snails::Form
+  attribute :include_internal, :boolean, default: false
+  attribute :limit, :integer, default: 50
+  attribute :note, :string
+
+  FIELDS = %w[include_internal limit note].each { |n| define_method(n) { read_attribute(n) } }
+end
+
 # The declaration error tests use a form with one declared attribute, so a
 # rejected call can be checked to add nothing.
 class FormAttributeDeclarationForm < Snails::Form
@@ -1133,6 +1143,45 @@ class FormTest < TestBase
     ], blank.errors.full_messages
   end
 
+  # A Boolean attribute reads the four wire spellings and already-boolean
+  # values, and rejects every other spelling as a type error.
+  def test_attribute_boolean_reads_wire_spellings
+    assert_equal true, FormBooleanDefaultForm.new({ "include_internal" => "true" }).include_internal
+    assert_equal true, FormBooleanDefaultForm.new({ "include_internal" => "1" }).include_internal
+    assert_equal false, FormBooleanDefaultForm.new({ "include_internal" => "false" }).include_internal
+    assert_equal false, FormBooleanDefaultForm.new({ "include_internal" => "0" }).include_internal
+    assert_equal true, FormBooleanDefaultForm.new({ "include_internal" => true }).include_internal
+    assert_equal false, FormBooleanDefaultForm.new({ "include_internal" => false }).include_internal
+
+    invalid = FormBooleanDefaultForm.new({ "include_internal" => "yes" })
+    assert_equal false, invalid.valid?
+    assert_equal [ "Include internal must be a Boolean" ], invalid.errors.full_messages
+  end
+
+  # A declared default fills the field when the input leaves it nil: absent,
+  # an explicit nil, and a blank String for a non-String type. An explicit
+  # value wins, and a blank String for a String attribute is a value.
+  def test_attribute_default_fills_missing_input
+    absent = FormBooleanDefaultForm.new({})
+    assert_equal false, absent.include_internal
+    assert_equal 50, absent.limit
+    assert_equal nil, absent.note
+    assert_equal true, absent.valid?
+
+    explicit_nil = FormBooleanDefaultForm.new({ "limit" => nil, "include_internal" => nil })
+    assert_equal 50, explicit_nil.limit
+    assert_equal false, explicit_nil.include_internal
+
+    blank = FormBooleanDefaultForm.new({ "limit" => "" })
+    assert_equal 50, blank.limit
+
+    explicit = FormBooleanDefaultForm.new({ "limit" => "0" })
+    assert_equal 0, explicit.limit
+
+    blank_string = FormBooleanDefaultForm.new({ "note" => "" })
+    assert_equal "", blank_string.note
+  end
+
   # Each bad declaration raises at the call and adds nothing.
   def test_attribute_declaration_rejects_bad_input
     before = FormAttributeDeclarationForm.field_names
@@ -1148,6 +1197,24 @@ class FormTest < TestBase
     end
     assert_argument_error("Symbol type") do
       FormAttributeDeclarationForm.attribute(:other, "string")
+    end
+    assert_argument_error("no option") do
+      FormAttributeDeclarationForm.attribute(:other, :string, require: true)
+    end
+    assert_argument_error("must not be nil") do
+      FormAttributeDeclarationForm.attribute(:other, :string, default: nil)
+    end
+    assert_argument_error("is not a String") do
+      FormAttributeDeclarationForm.attribute(:other, :string, default: 1)
+    end
+    assert_argument_error("is not an Integer") do
+      FormAttributeDeclarationForm.attribute(:other, :integer, default: "1")
+    end
+    assert_argument_error("is not a Boolean") do
+      FormAttributeDeclarationForm.attribute(:other, :boolean, default: "false")
+    end
+    assert_argument_error("is not a Float") do
+      FormAttributeDeclarationForm.attribute(:other, :float, default: 1)
     end
 
     assert_equal before, FormAttributeDeclarationForm.field_names
@@ -1206,5 +1273,7 @@ FixtureRunner.run(FormTest, [
   "test_attribute_hash_array_and_time_types",
   "test_attribute_normalize_cannot_hide_input_type",
   "test_attribute_nil_and_blank_are_missing",
+  "test_attribute_boolean_reads_wire_spellings",
+  "test_attribute_default_fills_missing_input",
   "test_attribute_declaration_rejects_bad_input"
 ])
