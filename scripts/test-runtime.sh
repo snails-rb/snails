@@ -20,11 +20,13 @@
 # compile one binary per file (and its mtime cache is all-or-nothing), so
 # a one-file change recompiles all of them.
 #
-# Usage: bash scripts/test-runtime.sh [--pg] [--no-cache] [<case file>...]
+# Usage: bash scripts/test-runtime.sh [--pg] [--no-cache] [--shards=N] [<case file>...]
 #   --pg            run the common fixture tests plus the pg-only group
 #                   against a scratch database from PG_URL; skipped when no
 #                   server is reachable
 #   --no-cache      force a bundle recompile
+#   --shards=N      compile N test bundles in parallel (default: up to 4,
+#                   by CPU count; one bundle per shard, each analyzed once)
 #   <case file>     run only these case files (a path under the
 #                   workspace; unknown names fail, never widen)
 # Exit: 0=all cases pass, 1=failure.
@@ -36,24 +38,55 @@ source "$ROOT/cli/vendor-dir.sh"
 # shellcheck source=pg-scratch.sh
 source "$ROOT/scripts/pg-scratch.sh"
 
+# The analysis inside one spinel compile is single-threaded; shards are how
+# the gate uses the host's cores. Cap the default at four (the CI runner
+# size) and at the CPU count, so a small machine does not oversubscribe.
+cpu_count() {
+  if command -v nproc >/dev/null 2>&1; then
+    nproc
+  elif command -v sysctl >/dev/null 2>&1; then
+    sysctl -n hw.ncpu 2>/dev/null || printf '1\n'
+  else
+    printf '1\n'
+  fi
+}
+
 MODE="sqlite"
 if [[ ${1:-} == "--pg" ]]; then
   MODE="pg"
   shift
 fi
 NO_CACHE=0
+SHARDS=""
 CASE_ARGS=()
 for arg in "$@"; do
   if [[ $arg == "--no-cache" ]]; then
     NO_CACHE=1
+  elif [[ $arg == --shards=* ]]; then
+    SHARDS="${arg#--shards=}"
   else
     CASE_ARGS+=("$arg")
   fi
 done
+if [[ -z $SHARDS ]]; then
+  SHARDS=4
+  cpus="$(cpu_count)"
+  if (( cpus < SHARDS )); then
+    SHARDS=$cpus
+  fi
+fi
+case $SHARDS in
+  '' | *[!0-9]*) echo "[test-runtime] --shards needs a positive integer (got: $SHARDS)" >&2; exit 1 ;;
+esac
+if (( SHARDS < 1 )); then
+  echo "[test-runtime] --shards needs a positive integer (got: $SHARDS)" >&2
+  exit 1
+fi
 RUN_ARGS=()
 if (( NO_CACHE == 1 )); then
   RUN_ARGS+=("--no-cache")
 fi
+RUN_ARGS+=("--shards=$SHARDS")
 
 # Layering gate: only the boot entry and its profile files may name
 # app-contract paths. Every other core file must stay app-free — the

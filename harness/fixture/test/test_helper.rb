@@ -48,3 +48,5 @@ class TestBase
   def setup
   end
 end
+
+require_relative "support/dispatch_backstop"
