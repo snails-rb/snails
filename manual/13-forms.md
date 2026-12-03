@@ -103,6 +103,19 @@ A nil value is not a number by default. With `presence`, add `allow_nil: true` t
 
 A custom rule is an instance method that calls `errors.add`. A name that doesn't exist raises on the first `valid?` instead of skipping silently.
 
+A custom rule sees every field, including one that failed its type check. Before a cross-field comparison, call `input_type_valid?(:field)` so the type error stays that field's only message:
+
+```ruby
+validate :min_at_most_max
+
+def min_at_most_max
+  return unless input_type_valid?(:min) && input_type_valid?(:max)
+  return if min.nil? || max.nil?
+
+  errors.add(:min, "must be less than or equal to max") if min > max
+end
+```
+
 ## Options that soften a rule
 
 `allow_blank: true` skips a rule when the value is blank; `allow_nil: true` skips it when the value is nil. `if:` and `unless:` take a Symbol method name and run the rule only when that method says so:
