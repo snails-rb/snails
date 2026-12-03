@@ -1,30 +1,36 @@
 #!/bin/bash
-# Test bundle runner — compile the whole test target once and run
-# each case file in its own process, diffing stdout against that file's
-# `.expected` snapshot.
+# Test bundle runner — compile the test target and run each case file in
+# its own process, diffing stdout against that file's `.expected` snapshot.
 #
-# spinel has no per-file incremental build: `spin test` recompiles the
-# whole app graph for every test file. This bundles every
-# test/**/*_test.rb into one entry point, compiles it once, and
-# dispatches by ENV index — the per-file snapshot contract and process
-# isolation stay intact.
+# Without selectors, every test/**/*_test.rb is required by one entry point
+# and dispatched by ENV index, so the per-file snapshot contract and process
+# isolation stay intact while the suite compiles once.
+#
+# With case files named (and no --server-entry), the runner compiles a
+# selected entry that requires only those files. The unselected test files
+# leave the program, so spinel's single-threaded frontend analyzes only the
+# cases this run will execute — the development-loop fast path. The selected
+# bundle keeps its own mtime cache per selection; the whole build shares
+# spinel's unit cache (`--incremental`). A selected bundle is a preview; the
+# full bundle remains the gate.
 #
 # The bundle is a verification target, not a release artifact: it compiles
-# with spinel's unit cache (`--incremental`) so a test-only edit reuses the
-# cached objects of the unchanged app graph. The frontend still runs in full;
-# this trims the C compile, not the analysis. Production binaries stay
-# release builds.
+# with spinel's unit cache so a test-only edit reuses the cached objects of
+# the unchanged app graph. Production binaries stay release builds.
 #
 # With --server-entry the same binary also carries the app server: the entry
 # starts it when SNAILS_TEST_SERVER=1, so the gate boots one compiled graph
 # instead of building a separate server and test binary. The test helper is
 # required unconditionally before that branch; requiring it inside the branch
-# loses top-level constants such as SessionHelper under spinel AOT.
+# loses top-level constants such as SessionHelper under spinel AOT. That
+# contract fixes the bundle: --server-entry never compiles a selected entry;
+# named case files only filter which processes run.
 #
-# The gate lives in each case file (`Snails::Harness.file_selected?`). For a
-# single file, `cd <spin_root> && spin test test/<file>` works — the test
-# target has no manifest of its own, so it builds from the spin root and
-# shares the app's spin.toml.
+# The gate lives in each case file (`Snails::Harness.file_selected?`). The
+# selected entry numbers its own files; the full entry keeps the suite order.
+# `spin test test/<file>` remains a plain one-file check when no bundle state
+# is wanted — the test target has no manifest of its own, so it builds from
+# the spin root and shares the app's spin.toml.
 #
 # The gate engine (`snails harness test`) invokes this from the core
 # engine tree — the app tree carries no copy of it.
@@ -38,7 +44,10 @@
 #   --build-only   compile (or reuse) the bundle, print its path, and exit
 #   <case file>    run only these case files; a path under the test dir
 #                  or the spin root (no globbing, no basename matching —
-#                  an unknown name fails). Omitted = the whole suite.
+#                  an unknown name fails). Without --server-entry this
+#                  compiles a selected bundle; with --server-entry it only
+#                  filters the run from the full server bundle. Omitted =
+#                  the whole suite.
 set -euo pipefail
 
 die() {
@@ -96,6 +105,7 @@ BUILD_DIR="$TEST_ROOT/build"
 BUILD_TEST="$BUILD_DIR/test"
 ENTRY="$BUILD_DIR/spin_test_bundle.rb"
 BUNDLE="$BUILD_TEST/spin_test_bundle"
+SELECT_DIR="$BUILD_DIR/selected"
 SPINEL="${SPINEL:-spinel}"
 RUNNER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
@@ -230,6 +240,55 @@ else
   done
 fi
 
+# The selection key names the selected bundle's cache slot. A 64-bit slice
+# of a SHA-256 tells a working session's selections apart, and the key input
+# is the suite-relative file list in suite order — naming the same files in a
+# different order reuses the same slot.
+selection_hash() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | cut -c1-16
+  else
+    shasum -a 256 | cut -c1-16
+  fi
+}
+
+# Keep the selected-bundle cache bounded. Old selections are abandoned as
+# the developer moves between files; eight slots cover a working session
+# without letting the build tree grow without limit. `ls -1t` is portable to
+# macOS, where GNU find's -printf is not available.
+prune_selected_bundles() {
+  local keep=8 name
+  local -a names=()
+  # shellcheck disable=SC2012  # the keys are SHA-256 hex, so one name per line is stable
+  while IFS= read -r name; do
+    if [[ $name == *.rb ]]; then
+      continue
+    fi
+    names+=("$name")
+  done < <(cd "$SELECT_DIR" && ls -1t)
+  (( ${#names[@]} > keep )) || return 0
+  for name in "${names[@]:keep}"; do
+    rm -f "$SELECT_DIR/$name" "$SELECT_DIR/$name.rb"
+  done
+}
+
+# A named selection compiles its own entry unless the server entry owns one
+# full binary. `selected` follows the suite order, so the entry keeps the
+# same top-level side-effect order as the full bundle; only the case files
+# that do not run leave the program.
+SELECTED_BUNDLE=0
+SELECT_KEY=""
+if (( ${#selectors[@]} > 0 && SERVER_ENTRY == 0 )); then
+  SELECTED_BUNDLE=1
+  selected_paths=()
+  for i in "${selected[@]}"; do
+    selected_paths+=("${tests[$i]}")
+  done
+  SELECT_KEY="$(printf '%s\n' "${selected_paths[@]#"$TEST_ROOT"/}" | selection_hash)"
+  ENTRY="$SELECT_DIR/$SELECT_KEY.rb"
+  BUNDLE="$SELECT_DIR/$SELECT_KEY"
+fi
+
 # 1. Bundle entry (require order = SPIN_TEST_INDEX order; each file's
 #    `$spin_test_file` assignment is the macro's dispatch gate). Written
 #    only when the content changes — a fresh mtime every run would
@@ -239,7 +298,22 @@ fi
 #    visible to every case under spinel AOT.
 entry="# generated by cli/spin-test.sh — do not edit"$'\n'
 entry+=$'\n'
-entry+='require_relative "../support/test_helper"'$'\n'
+if (( SELECTED_BUNDLE )); then
+  entry_helper="../../support/test_helper"
+  entry_prefix="../../"
+  entry_indices=("${selected[@]}")
+else
+  entry_helper="../support/test_helper"
+  entry_prefix="../"
+  entry_indices=("${!tests[@]}")
+fi
+entry+="require_relative \"$entry_helper\""$'\n'
+# A selected program can lose the route-action arms that the full suite's
+# other case files used to widen; the fixture's dispatch backstop restores
+# them. The file is optional so an app using this runner can bring its own.
+if (( SELECTED_BUNDLE )) && [[ -f "$TEST_ROOT/support/dispatch_backstop.rb" ]]; then
+  entry+='require_relative "../../support/dispatch_backstop"'$'\n'
+fi
 indent=""
 if (( SERVER_ENTRY )); then
   entry+=$'\n'
@@ -249,16 +323,17 @@ if (( SERVER_ENTRY )); then
   indent="  "
 fi
 i=0
-for path in "${tests[@]}"; do
+for index in "${entry_indices[@]}"; do
+  path="${tests[$index]}"
   rel="${path#"$TEST_ROOT"/}"
   entry+="${indent}\$spin_test_file = $i"$'\n'
-  entry+="${indent}require_relative \"../$rel\""$'\n'
+  entry+="${indent}require_relative \"$entry_prefix$rel\""$'\n'
   i=$(( i + 1 ))
 done
 if (( SERVER_ENTRY )); then
   entry+='end'$'\n'
 fi
-mkdir -p "$BUILD_DIR"
+mkdir -p "$(dirname "$ENTRY")"
 if [[ ! -f $ENTRY ]] || ! printf '%s' "$entry" | cmp -s - "$ENTRY"; then
   printf '%s' "$entry" > "$ENTRY"
 fi
@@ -282,6 +357,10 @@ fi
 #    rewritten only when its require list changes, so a REMOVED case
 #    file — which leaves every source mtime alone — still invalidates
 #    the cache (a stale bundle would dispatch the wrong file's cases).
+#    The source scan is whole-tree on purpose: an edit to an unselected
+#    test file still invalidates the selected bundle. The cache is a
+#    convenience, not a correctness boundary, so it does not guess the
+#    require closure.
 cached=0
 if [[ -f $BUNDLE && $NO_CACHE -eq 0 ]]; then
   newer_source="$(find "$SPIN_ROOT" -mindepth 1 \
@@ -301,14 +380,19 @@ if [[ -f $BUNDLE && $NO_CACHE -eq 0 ]]; then
 fi
 
 if (( cached == 0 )); then
-  mkdir -p "$BUILD_TEST"
+  mkdir -p "$(dirname "$BUNDLE")"
   if (( SERVER_ENTRY )); then
     printf '[snails] compiling verification binary (server + %s case files)\n' "${#tests[@]}" >&2
+  elif (( SELECTED_BUNDLE )); then
+    printf '[snails] compiling selected bundle: %s case files\n' "${#selected[@]}" >&2
   else
     printf '[snails] compiling bundle (whole graph once): %s files\n' "${#tests[@]}" >&2
   fi
   ( cd "$SPIN_ROOT" && "$SPINEL" "$ENTRY" ${flags[@]+"${flags[@]}"} -O 1 --incremental -o "$BUNDLE" ) ||
     die "bundle compilation failed"
+  if (( SELECTED_BUNDLE )); then
+    prune_selected_bundles
+  fi
 fi
 [[ -x $BUNDLE ]] || die "bundle not found: $BUNDLE"
 
@@ -325,10 +409,15 @@ fi
 #    diagnostics (a failure diff should not hide it), so a trace or a warning
 #    never changes what a snapshot compares. cwd is the test dir, where
 #    cases read their files by relative path, like a single `spin test`.
-#    `selected` keeps the entry's own index per file (a filtered run still
-#    dispatches through the same gate).
-if (( ${#selected[@]} != ${#tests[@]} )); then
-  printf '[snails] running %s of %s case files\n' "${#selected[@]}" "${#tests[@]}" >&2
+#    The selected entry numbers its own files; the full entry keeps the
+#    suite index (a filtered server-entry run still dispatches through the
+#    same gate).
+total_cases="${#tests[@]}"
+if (( SELECTED_BUNDLE )); then
+  total_cases="${#selected[@]}"
+fi
+if (( ${#selected[@]} != total_cases )); then
+  printf '[snails] running %s of %s case files\n' "${#selected[@]}" "$total_cases" >&2
 fi
 cached_note=""
 if (( cached == 1 )); then
@@ -337,14 +426,22 @@ fi
 actual="$(mktemp "${TMPDIR:-/tmp}/spin-test.XXXXXX")"
 trap 'rm -f "$actual"' EXIT
 fails=0
+entry_index=0
 for i in ${selected[@]+"${selected[@]}"}; do
   path="${tests[$i]}"
   expected="$path.expected"
   [[ -f $expected ]] || die "snapshot missing: $expected"
 
+  if (( SELECTED_BUNDLE )); then
+    dispatch_index="$entry_index"
+    entry_index=$(( entry_index + 1 ))
+  else
+    dispatch_index="$i"
+  fi
+
   # SNAILS_TEST_SERVER=0 pins the case process to the test branch even if the
   # caller exported the server selector for some other run.
-  if ( cd "$TEST_ROOT" && SPIN_TEST_BUNDLE=1 SPIN_TEST_INDEX="$i" SNAILS_TEST_SERVER=0 "$BUNDLE" ) >"$actual"; then
+  if ( cd "$TEST_ROOT" && SPIN_TEST_BUNDLE=1 SPIN_TEST_INDEX="$dispatch_index" SNAILS_TEST_SERVER=0 "$BUNDLE" ) >"$actual"; then
     :
   fi
   if cmp -s "$expected" "$actual"; then
