@@ -16,6 +16,19 @@ The last row is the server's last resort, not a JSON error. A 500 doesn't includ
 
 A response whose status is 500 or higher is also recorded as `request.failed`, even when the action returned it instead of raising. A 4xx response is a completed request.
 
+## Input validation status
+
+The framework maps a `ParameterMissing` to 400. Past that boundary, the action renders the status, because only the action knows where the input came from. `Snails::Form` never raises on invalid input; it answers `valid?` and `errors`, and the controller turns that into a response.
+
+| Input | Status | Decided by |
+|---|---:|---|
+| Required or blank parameter | 400 | dispatcher (`ParameterMissing`) |
+| Scalar key carrying a nested Hash or Array (`params.expect`) | 400 | dispatcher (`ParameterMissing`) |
+| Query form type or rule failure | 400 | controller |
+| Body form type or rule failure | 422 | controller |
+
+Body transport failures (bad JSON, an invalid escape) stay in the default table above. A query is part of the request target, so an invalid value makes the request malformed: 400. A body is an entity the server received and understood; when its content is not acceptable, the answer is 422. Render that status at the call site — the error body is the app's choice. [Forms and Validation](13-forms.md) covers the forms themselves.
+
 ## Handle a missing record once
 
 The base controller in the demo app (`--scaffold`) customizes the default 404 for every action and filter in one place:

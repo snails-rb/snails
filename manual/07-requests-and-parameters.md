@@ -144,6 +144,8 @@ message = params.expect(:message)   # the request's String, or 400
 
 The request parser makes every JSON and urlencoded scalar a String, so a text field gets a String. A file part is an upload, not a String; read it as an upload.
 
+For a multi-field input contract, declare a typed form and pass the params to it. The form's declared types and rules are the input contract, so the action does not repeat a shape or type check. [Forms and Validation](13-forms.md) covers the declarations, and [Error Handling](20-error-handling.md) owns which status to render.
+
 `permit` keeps a declared subset and drops everything else:
 
 ```ruby
