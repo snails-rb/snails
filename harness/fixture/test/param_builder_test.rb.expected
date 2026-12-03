@@ -1,3 +1,4 @@
 ok test_query_string_becomes_nested_params
+ok test_repeated_key_keeps_last_value
 ok test_the_helpers_are_not_reachable_from_outside
-ParamBuilderTest: 2 tests passed
+ParamBuilderTest: 3 tests passed
