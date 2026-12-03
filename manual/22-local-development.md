@@ -36,7 +36,7 @@ With the PostgreSQL adapter, `bin/dev` starts a development container named from
 
 The compile is incremental. A change to a controller, model, form, job, or mailer is recompiled on the next run. A new file is added to `gen/` by the generator step before the build. There's no autoload and no file watcher, so a missing `require` is a build error, not a silent runtime miss.
 
-`bin/test` compiles the app and its test cases into one native binary and serves it against a separate, throwaway database. The test and development commands keep separate binaries, so run `bin/dev` once before using `--skip-build`. Use `bin/test` as the check before you call a change complete. `bin/dev` is for seeing the response yourself. [Testing](24-testing.md) covers the harness.
+`bin/test` compiles the app and its test cases into one native binary and serves it against a separate, throwaway database. It does not build the binary that `bin/dev` serves, so run `bin/dev` once before using `bin/dev --skip-build`. Use `bin/test` as the check before you call a change complete. `bin/dev` is for seeing the response yourself. [Testing](24-testing.md) covers the harness.
 
 ## Running from a checkout
 

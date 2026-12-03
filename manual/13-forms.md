@@ -24,7 +24,7 @@ class PostForm < Snails::Form
 end
 ```
 
-`attribute` declares the attribute name and the type the input must have. The build generates the `title` and `body` readers from those declarations; `form.title` works after the build. A form that declares only the older `FIELDS` line keeps its own readers and is not type-checked. An input key outside the declared attributes is ignored. A missing attribute reads `nil` unless the declaration gives it a default. The form accepts a Hash and raises `ArgumentError` for anything else. `write_attribute` is the only writer; there are no generated setters. `normalize` runs once after the type check when you need to trim or canonicalize input:
+`attribute` declares the attribute name and the type the input must have. The build generates the `title` and `body` readers from those declarations; `form.title` works after the build. A form that declares only the older `FIELDS` line keeps its own readers and is not type-checked. An input key outside the declared attributes is ignored. A missing attribute reads `nil` unless the declaration gives it a default. The form accepts a Hash and raises `ArgumentError` for anything else. `write_attribute` is the only writer; there are no generated setters. `normalize` runs once after the type check when you need to trim, downcase, or otherwise clean up input:
 
 ```ruby
 def normalize
@@ -88,7 +88,7 @@ The type check runs only for forms that declare `attribute`. A form that declare
 | `confirmation: true` | — | the `*_confirmation` sibling matches |
 | `validate :method` | `if:`, `unless:` | your own rule, reported with `errors.add` |
 
-`length` takes `minimum:`/`maximum:`/`is:` or one `within:` Range, not both. `is:` is exact. `inclusion` and `exclusion` compare with the collection's own `include?`. For an Array value, every element is checked, which is the collection-field case. `uniqueness` reads `model.find_by` with the column (the attribute name by default) and any `scope:` fields. It doesn't write a lock, so a concurrent insert can still win the race and appear as `Sqlx::RecordNotUnique`.
+`length` takes `minimum:`/`maximum:`/`is:` or one `within:` Range, not both. `is:` is exact. `inclusion` and `exclusion` compare with the collection's own `include?`. For an Array value, every element is checked. `uniqueness` reads `model.find_by` with the column (the attribute name by default) and any `scope:` fields. It doesn't write a lock, so a concurrent insert can still win the race and appear as `Sqlx::RecordNotUnique`.
 
 `numericality` also accepts bare `true` for a number check. A decimal String is read as a number, and `only_integer: true` additionally requires an Integer or an integer String. A form that declares `attribute :integer` already rejects a non-integer, so the rule carries the range there:
 

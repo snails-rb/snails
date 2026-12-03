@@ -43,7 +43,7 @@ end
 
 ## What each list converts
 
-The generated lists are the type contract between the database and Ruby:
+The generated lists define the type mapping between the database and Ruby:
 
 | Declaration | Column types | Read as | Write input |
 |---|---|---|---|
@@ -56,7 +56,7 @@ The generated lists are the type contract between the database and Ruby:
 
 A `datetime` column read from SQLite text goes through the stored-time parser and comes back in the app's time zone. A `date` column reads through `String#to_date`. The generator loads the optional date codec only when some model projects a `DATE` column. A boolean is stored as `1`/`0` on SQLite and read back as `true`/`false`; a NULL stays `nil`. A JSON column is encoded on every write and decoded on every read, so app code hands over a Hash and reads a Hash. A value JSON can't represent — a `Time`, for example — raises at the write instead of being stringified into the column.
 
-A nullable boolean reads `nil` for NULL. Declare the reader `bool?` when the column is nullable; declare `bool` only when the column has no NULLs. The generated `.rbs` seed follows the schema nullability: a nullable `BOOL` column seeds `bool?`, and a `NOT NULL` column seeds `bool`.
+A nullable boolean reads `nil` for NULL. The generated `.rbs` type follows the schema: a nullable `BOOL` column is `bool?`, and a `NOT NULL` column is `bool`. Keep that type in a model's own `.rbs` when the model overrides the reader.
 
 `integer_columns` is the condition cast list, not a conversion applied when a record is built. A String condition value for a declared column is parsed as a decimal integer before it binds; a non-decimal value raises `Sqlx::CastError`. The literal `where_clause` renderer and raw SQL don't apply the cast. A model that declares a boolean, datetime, date, or json column keeps that type even when the schema backs it with `INTEGER`. Its declaration list wins.
 
@@ -113,8 +113,8 @@ end
 
 ## The `.rbs` sidecar
 
-`gen/model_columns.rbs` is written beside the Ruby file. It gives each generated reader its column type, so the compiler can check a caller against the schema. A model method that overrides a generated reader owns its own type declaration. Add it to the model's `.rbs` when the value differs from the column type.
+`gen/model_columns.rbs` is written beside the Ruby file. It gives each generated reader its column type, so the compiler can check a caller against the schema. A model method that overrides a generated reader declares its own type. Add it to the model's `.rbs` when the value differs from the column type.
 
-The file is the compiler's analysis input, not a portable RBS contract. It only restores the type each generated reader loses through `read_attribute`. The inherited reads (`find`, `find_by`, `fetch_many`) and a model's association reader are inferred from the Ruby source. A tool that reads only `.rbs` files sees the generic `Sqlx` signatures for those methods. App-owned types such as a controller's `@post` belong in your own `.rbs` when a separate checker needs them.
+The file is input to the compiler, not a portable RBS definition. It only restores the type each generated reader loses through `read_attribute`. The inherited reads (`find`, `find_by`, `fetch_many`) and a model's association reader are inferred from the Ruby source. A tool that reads only `.rbs` files sees the generic `Sqlx` signatures for those methods. Types that belong to your app, such as a controller's `@post`, go in your own `.rbs` when a separate checker needs them.
 
 [Querying](10-querying.md) covers the reads and writes these columns feed.

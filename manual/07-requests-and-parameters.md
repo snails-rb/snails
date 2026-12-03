@@ -14,11 +14,11 @@ params["comment"]["body"] # => "hello"
 params["post_id"]       # => "42"       from the route
 ```
 
-A JSON object keeps its nesting, so `{"user": {"name": "Sue"}}` and an urlencoded `user[name]=Sue` build the same tree. A JSON array keeps every element, the same way an urlencoded `tags[]=red&tags[]=blue` does. Scalar values are Strings, as in the other body types: JSON numbers and booleans become `"3"` and `"true"`, and `null` becomes `""`. Read an array directly, or filter the keys of its objects with `params.permit`; `str` is for scalar fields. When you need the JSON values with their own types, parse `request.raw_post`.
+A JSON object keeps its nesting, so `{"user": {"name": "Sue"}}` and an urlencoded `user[name]=Sue` build the same tree. A JSON array keeps every element, the same way an urlencoded `tags[]=red&tags[]=blue` does. Scalar values are Strings, as in the other body types: JSON numbers and booleans become `"3"` and `"true"`, and `null` becomes `""`. Read an array directly, or filter the keys of its objects with `params.permit`; `ActionController::Params.str` is for scalar fields. When you need the JSON values with their own types, parse `request.raw_post`.
 
 To read only the body, use `request.request_parameters`. It holds the body's fields and nothing else; the query string and the path captures are not merged in. A JSON body keeps its arrays and nested objects there too, and scalar values are Strings there as well. Inside a controller, `params` and `request.params` are the same Parameters object.
 
-Request params are mutable and String-keyed. `params[:id]` is always `nil`. Read `params["id"]`. `params.require` accepts a Symbol or a String key. `params.permit` and `params.expect` take Symbols for their filters, because the filters are the code's allow-list; the values and result keys stay String.
+Request params are mutable and String-keyed. `params[:id]` is always `nil`. Read `params["id"]`. `params.require` accepts a Symbol or a String key. `params.permit` and `params.expect` take Symbols for their filters, because the filters are code, not request data; the values and result keys stay String.
 
 Path captures arrive as Strings. The generated model declares its integer columns, so the model casts the value when it builds the condition:
 
@@ -54,7 +54,7 @@ request.content_length   # bytes, 0 when the request has no body
 request.json?            # true for application/json and +json media types
 ```
 
-Headers are a read-only, case-insensitive view. Both the wire name and the internal env key are accepted:
+Headers are a read-only, case-insensitive view. Both the header name and the internal env key are accepted:
 
 ```ruby
 request.headers["Authorization"]       # "Bearer …"
@@ -134,9 +134,9 @@ name = params.require(:name)
 message = params.expect(:message)
 ```
 
-`require` raises `ActionController::ParameterMissing` when the key is absent or its value is blank. The framework turns that exception into a 400 with `{"error":"bad_request"}`, so a missing field never reaches the model as `nil`. `require` is also the nested-resource read: `params.require(:user)` returns the nested Parameters.
+`require` raises `ActionController::ParameterMissing` when the key is absent or its value is blank. The framework turns that exception into a 400 with `{"error":"bad_request"}`, so a missing field never reaches the model as `nil`. For a nested resource, `params.require(:user)` returns the nested Parameters.
 
-`expect` is the scalar read. It requires the key, applies the scalar filter, and refuses a nested Hash or Array with the same 400. That is the check a hand-written `is_a?` used to make:
+`expect` reads one scalar value. It requires the key, applies the scalar filter, and refuses a nested Hash or Array with the same 400. That is the check a hand-written `is_a?` used to make:
 
 ```ruby
 message = params.expect(:message)   # the request's String, or 400
@@ -154,9 +154,9 @@ permitted["title"]   # => "…"
 permitted[:title]    # => nil
 ```
 
-The result is another Parameters with String keys at every level. A Symbol filter keeps a scalar value when it is truthy and not a nested Hash or Array. `{}` keeps a nested Hash as-is. An Array of Symbols keeps only those keys of a nested Hash, and maps each Hash element of an array through the same list. Unknown fields don't raise — they are dropped, which is the point of a permit list. Filter names are Symbols because they are code; result keys are Strings because they are request data.
+The result is another `Parameters` object with String keys at every level. A Symbol filter keeps a scalar value when it is truthy and not a nested Hash or Array. `{}` keeps a nested Hash as-is. An array of Symbols keeps only those keys of a nested Hash, and maps each Hash element of an array through the same list. Unknown fields don't raise — they are dropped, which is the point of a permit list. Filter names are Symbols because they are code; result keys are Strings because they are request data.
 
-`ActionController::Params` keeps the lenient value-layer reads (`sub`, `str`, `provided`) and the `permit` function for a plain Hash source; that function keeps its Symbol-keyed result. Inside a controller, use the methods on `params`, and `params.permit` normalizes the result to String keys. `provided` asks the narrower question: did the request carry a usable scalar for this key? A blank string counts. `nil` and a nested value do not.
+The free functions on `ActionController::Params` (`sub`, `str`, `provided`, `permit`) still take a plain Hash. Inside a controller, use the methods on `params`; `params.permit` returns String keys. `provided` asks the narrower question: did the request carry a usable scalar for this key? A blank string counts. `nil` and a nested value do not.
 
 ## Uploads
 
