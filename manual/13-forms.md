@@ -38,7 +38,7 @@ Declare attributes before `validates` uses them; `validates` checks the names ag
 
 ## Attribute types
 
-`attribute` accepts six types.
+`attribute` accepts seven types.
 
 | Type | Accepted input |
 |---|---|
@@ -48,8 +48,29 @@ Declare attributes before `validates` uses them; `validates` checks the names ag
 | `:time` | a Time |
 | `:hash` | a Hash |
 | `:array` | an Array |
+| `:boolean` | true or false, or the wire spellings `"true"`, `"false"`, `"1"`, `"0"` cast to a boolean |
 
 The type check runs before `normalize`. A value of the wrong type gets its own error, such as `"Count must be an Integer"`, and the attribute's validation rules are skipped. So a wrong type produces one clear error, not a format error from a converted string. A nil value, or a blank String for a non-String type, is treated as missing input: the type check skips it and `presence` reports the required attribute.
+
+`default:` fills a field the input leaves missing. It is a declaration value, not input: it must already have the declared type, and a nil default is refused at declaration. A field with a default is never nil after `new`, so the generated reader type is non-nilable.
+
+```ruby
+class TraceQueryForm < Snails::Form
+  attribute :limit, :integer, default: 50
+  attribute :include_internal, :boolean, default: false
+end
+
+form = TraceQueryForm.new({})
+form.limit             # => 50
+form.include_internal  # => false
+```
+
+With both, a query flag or page limit is declared instead of parsed with `to_i` or a hand-written boolean check:
+
+```ruby
+validates :limit, numericality: { greater_than_or_equal_to: 1, less_than_or_equal_to: 200 }
+validates :include_internal, inclusion: { in: [ true, false ] }
+```
 
 The type check runs only for forms that declare `attribute`. A form that declares only `FIELDS` is not checked; its `format` and `length` rules still see `value.to_s`, so a number can pass a string rule. Add `attribute` declarations to enable the type check.
 

@@ -46,6 +46,8 @@ cat > post_form.rb <<'RB'
 class PostForm < Snails::Form
   attribute :title, :string
   attribute :body, :string
+  attribute :limit, :integer, default: 50
+  attribute :published, :boolean
 end
 RB
 
@@ -65,6 +67,7 @@ class TraceSpanForm < Snails::Form
   attribute :attributes, :hash
   attribute :links, :array
   attribute :ratio, :float
+  attribute :include_internal, :boolean, default: false
 end
 RB
 
@@ -87,6 +90,12 @@ grep -q 'def title = read_attribute(:title)' app/gen/form_readers.rb
 chk "a string attribute gets a reader" $? 0
 grep -q 'def age = read_attribute(:age)' app/gen/form_readers.rb
 chk "a nested form gets a reader" $? 0
+grep -Fq 'def limit: () -> Integer' app/gen/form_readers.rbs
+chk "a defaulted integer is seeded non-nil" $? 0
+grep -Fq 'def published: () -> bool?' app/gen/form_readers.rbs
+chk "a boolean without a default is seeded nilable" $? 0
+grep -Fq 'def include_internal: () -> bool' app/gen/form_readers.rbs
+chk "a defaulted boolean is seeded non-nil" $? 0
 grep -q 'module Admin' app/gen/form_readers.rb
 chk "the nested module is reopened" $? 0
 grep -q 'include GeneratedFormReaders::Admin::SignupForm' app/gen/form_readers.rb
@@ -143,6 +152,15 @@ end
 RB
 bash "$G" duplicate >/dev/null 2>&1
 chk "a duplicate attribute is refused" $? 2
+
+mk_app unknown_option
+cat > unknown_option/app/forms/unknown_option_form.rb <<'RB'
+class UnknownOptionForm < Snails::Form
+  attribute :title, :string, required: true
+end
+RB
+bash "$G" unknown_option >/dev/null 2>&1
+chk "an unknown attribute option is refused" $? 2
 
 mk_app nonliteral
 cat > nonliteral/app/forms/nonliteral_form.rb <<'RB'

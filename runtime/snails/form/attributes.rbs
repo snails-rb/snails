@@ -4,7 +4,8 @@ module Snails
     TYPE_NAMES: Hash[Symbol, String]
     TYPE_PHRASES: Hash[Symbol, String]
 
-    def self.attribute: (untyped name, untyped type) -> void
+    def self.attribute: (untyped name, untyped type, **untyped options) -> void
     def self.field_types: () -> Hash[Symbol, Symbol]
+    def self.field_defaults: () -> Hash[Symbol, untyped]
   end
 end

@@ -1,6 +1,7 @@
 module Snails
   class Form
     private def check_attribute_types: () -> void
+    private def apply_defaults: () -> void
     private def attribute_type_failed?: (Symbol attribute) -> bool
     private def type_phrase: (Symbol type) -> String
   end

@@ -16,7 +16,8 @@ module Snails
       float: "Float",
       time: "Time",
       hash: "Hash",
-      array: "Array"
+      array: "Array",
+      boolean: "Boolean"
     }
 
     TYPE_PHRASES = {
@@ -25,33 +26,59 @@ module Snails
       float: "a Float",
       time: "a Time",
       hash: "a Hash",
-      array: "an Array"
+      array: "an Array",
+      boolean: "a Boolean"
     }
 
     # Declare one attribute and its input type. Declare it before `validates`
     # uses it: `field_names` reads the declarations, so a rule declared before
     # its attribute cannot find the field.
     #
+    # `default:` fills the field when the input leaves it nil (an absent key, a
+    # JSON null, or a blank String for a non-String type). The default must
+    # already be the declared type — it is a declaration, not input, so it is
+    # not cast — and must not be nil, so a field with a default is never nil
+    # after `new`.
+    #
     # @param name [Symbol] the attribute name
-    # @param type [Symbol] one of :string, :integer, :float, :time, :hash, :array
+    # @param type [Symbol] one of :string, :integer, :float, :time, :hash,
+    #   :array, :boolean
     # @return [void]
     # @raise [ArgumentError] a non-Symbol name, a non-Symbol or unknown type,
-    #   or the same attribute declared twice — a rejected call adds nothing
+    #   an unknown option, a nil default, a default that is not the declared
+    #   type, or the same attribute declared twice — a rejected call adds
+    #   nothing
     # @example
     #   attribute :title, :string
     #   attribute :count, :integer
-    def self.attribute(name, type)
+    #   attribute :limit, :integer, default: 50
+    def self.attribute(name, type, **options)
       raise ArgumentError, "attribute expects a Symbol name, got #{name.inspect}" unless name.is_a?(Symbol)
       raise ArgumentError, "attribute expects a Symbol type, got #{type.inspect}" unless type.is_a?(Symbol)
       unless TYPE_NAMES.key?(type)
         raise ArgumentError, "attribute :#{name} has unknown type :#{type} (known types: #{TYPE_NAMES.keys.join(", ")})"
+      end
+      has_default = false
+      default = nil
+      options.each do |key, value|
+        unless key == :default
+          raise ArgumentError, "attribute :#{name} has no option :#{key} (allowed: default)"
+        end
+        if value.nil?
+          raise ArgumentError, "attribute :#{name} default must not be nil (omit default: instead)"
+        end
+        has_default = true
+        default = value
+      end
+      if has_default && !default_matches_type?(type, default)
+        raise ArgumentError, "attribute :#{name} default #{default.inspect} is not #{TYPE_PHRASES[type]} for type :#{type}"
       end
       ATTRIBUTES.each do |entry|
         if entry[0] == self.name && entry[1] == name
           raise ArgumentError, "attribute :#{name} is already declared for #{self.name}"
         end
       end
-      ATTRIBUTES << [ self.name, name, type ]
+      ATTRIBUTES << [ self.name, name, type, default, has_default ]
     end
 
     # The type of each declared attribute, by attribute name. A form that
@@ -66,6 +93,45 @@ module Snails
       types
     end
 
+    # The declared defaults, by attribute name, for the instance to fill in
+    # when the input leaves a field nil. A form without defaults returns an
+    # empty Hash.
+    #
+    # @return [Hash[Symbol, untyped]] attribute name => default value
+    def self.field_defaults
+      defaults = {}
+      ATTRIBUTES.each do |entry|
+        defaults[entry[1]] = entry[3] if entry[0] == self.name && entry[4]
+      end
+      defaults
+    end
+
+    # Whether a declared default already has the attribute's type. The default
+    # is not cast, so a wrong declaration fails at load instead of surfacing a
+    # mistyped field later.
+    def self.default_matches_type?(type, value)
+      if type == :string
+        value.is_a?(String)
+      elsif type == :integer
+        value.is_a?(Integer)
+      elsif type == :float
+        value.is_a?(Float)
+      elsif type == :time
+        value.is_a?(Time)
+      elsif type == :hash
+        value.is_a?(Hash)
+      elsif type == :array
+        value.is_a?(Array)
+      elsif type == :boolean
+        value == true || value == false
+      else
+        false
+      end
+    end
+
     private_constant :ATTRIBUTES, :TYPE_NAMES, :TYPE_PHRASES
+
+    # The declaration check serves `attribute`; an app never calls it.
+    private_class_method :default_matches_type?
   end
 end
