@@ -16,6 +16,13 @@ class ParamBuilderTest < TestBase
     assert_equal({ "a" => { "b" => "1" }, "c" => ["2", "3"], "d" => "4" }, params)
   end
 
+  # A repeated key keeps the last value, the parser contract the manual
+  # states. The same rule applies to a nested key.
+  def test_repeated_key_keeps_last_value
+    params = ActionDispatch::ParamBuilder.from_query_string("limit=1&limit=2&a[b]=1&a[b]=2")
+    assert_equal({ "limit" => "2", "a" => { "b" => "2" } }, params)
+  end
+
   # The helpers behind the builder are private: an app calling one from
   # outside gets NoMethodError rather than a quietly working answer.
   def test_the_helpers_are_not_reachable_from_outside
@@ -34,5 +41,6 @@ end
 
 FixtureRunner.run(ParamBuilderTest, [
   "test_query_string_becomes_nested_params",
+  "test_repeated_key_keeps_last_value",
   "test_the_helpers_are_not_reachable_from_outside"
 ])
