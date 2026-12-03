@@ -71,9 +71,8 @@ class TraceSpanForm < Snails::Form
 end
 RB
 
-cat > legacy_form.rb <<'RB'
-class LegacyForm < Snails::Form
-  FIELDS = %w[title body].each { |n| define_method(n) { read_attribute(n) } }
+cat > no_attributes_form.rb <<'RB'
+class NoAttributesForm < Snails::Form
 end
 RB
 
@@ -83,7 +82,7 @@ cp post_form.rb app/app/forms/post_form.rb
 mkdir -p app/app/forms/admin
 cp admin_form.rb app/app/forms/admin/signup_form.rb
 cp trace_form.rb app/app/forms/trace_span_form.rb
-cp legacy_form.rb app/app/forms/legacy_form.rb
+cp no_attributes_form.rb app/app/forms/no_attributes_form.rb
 bash "$G" app >/dev/null 2>&1
 chk "the canonical app generates" $? 0
 grep -q 'def title = read_attribute(:title)' app/gen/form_readers.rb
@@ -110,8 +109,8 @@ grep -q 'def ratio = read_attribute(:ratio)' app/gen/form_readers.rb
 chk "a float attribute gets a reader" $? 0
 grep -q 'def ratio: () -> Float?' app/gen/form_readers.rbs
 chk "a float attribute is seeded as Float?" $? 0
-grep -q 'LegacyForm' app/gen/form_readers.rb
-chk "a FIELDS-only form gets no generated reader" $? 1
+grep -q 'NoAttributesForm' app/gen/form_readers.rb
+chk "a form with no attributes gets no generated reader" $? 1
 grep -q 'def body = read_attribute(:body)' app/gen/form_readers.rb
 chk "both top-level attributes get readers" $? 0
 

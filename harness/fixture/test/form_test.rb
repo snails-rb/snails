@@ -223,7 +223,7 @@ class FormMessageForm < Snails::Form
   end
 end
 
-# A form that skipped the field loop — construction and validates must
+# A form that declared no attributes — construction and validates must
 # both refuse with the declaration line to copy.
 class FormNoFields < Snails::Form
 end
@@ -716,7 +716,7 @@ class FormTest < TestBase
     end
     # The Symbol/Hash parameter types refuse a String literal at compile
     # where they can; these prove the run-time entry guards raise
-    # too, for values crossing an untyped boundary.
+    # too, for values crossing the run-time boundary.
     begin
       form.errors.add("email", "x")
       raise "expected ArgumentError for a non-Symbol attribute"
