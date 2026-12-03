@@ -12,20 +12,31 @@ module Snails
         def severity: () -> Symbol
       end
 
+      class PolicyWarning < StandardError
+        def initialize: (Exception cause) -> void
+        def severity: () -> Symbol
+      end
+
       @transport: untyped
+      @trace_policy: untyped
+      @trace_selector: Snails::Tracer::TraceSelector?
       @buffer: Array[Snails::Tracer::Span]
       @buffer_lock: Mutex
       @flush_registered: bool
+      @policy_warning_reported: bool
 
       def initialize: () -> void
       def transport: () -> untyped
       def transport=: (untyped value) -> untyped
+      def trace_policy: () -> untyped
+      def trace_policy=: (untyped value) -> untyped
       def after_fork: () -> void
       def register_flush: () -> void
       def deliver: (Snails::Tracer::Span span) -> Exception?
       def flush: () -> Exception?
 
       private def deliver_batch: (Array[Snails::Tracer::Span] spans) -> Exception?
+      private def note_policy_warning: (Exception failure) -> Snails::Tracer::Delivery::PolicyWarning?
     end
   end
 end

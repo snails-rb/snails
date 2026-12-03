@@ -1,0 +1,17 @@
+module Snails
+  class Tracer
+    class Trace
+      @trace_id: String
+      @spans: Array[Snails::Tracer::Span]
+      @root: Snails::Tracer::Span?
+
+      attr_reader trace_id: String
+
+      def initialize: (String trace_id) -> void
+      def root: () -> Snails::Tracer::Span?
+      def spans: () -> Array[Snails::Tracer::Span]
+      def each_span: () { (Snails::Tracer::Span span) -> void } -> void
+      def add: (Snails::Tracer::Span span) -> void
+    end
+  end
+end

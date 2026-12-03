@@ -87,10 +87,31 @@ The sampler decides at the start of a new trace, using the trace id. Child spans
 | `Snails.tracer.sample_rate` | `1.0` in development and test, `0.1` elsewhere | Share of new traces to record. `0.0` starts no new trace |
 | `Snails.tracer.db_query_text` | `false` | Include parameterized SQL text in database spans |
 | `Snails.tracer.job_trace_mode` | `:link` | Link a job run to the enqueue span, or use `:child` for the same trace |
+| `Snails.tracer.trace_policy` | `nil` | The collection policy. `nil` delivers every span |
 
 `Snails.tracer.sample_rate` accepts a number from `0.0` to `1.0`. If the inbound `traceparent` marks the trace as sampled, the request continues it.
 
 Set these values in `config/environment.rb`. [Configuration](16-configuration.md) covers the file.
+
+## Choose what to collect
+
+Set `Snails.tracer.trace_policy` to a `Snails::Tracer::TracePolicy` subclass. The policy makes two decisions: keep this span, and keep this trace.
+
+```ruby
+class HealthCheckPolicy < Snails::Tracer::TracePolicy
+  def keep_trace?(trace)
+    trace.root.nil? || trace.root.attributes["http.route"] != "/up"
+  end
+end
+
+Snails.tracer.trace_policy = HealthCheckPolicy.new
+```
+
+`keep_span?` drops one finished span. `keep_trace?` receives the spans of one trace in the current batch and drops the rest together. `trace.root` is the parentless span, or `nil` when the batch holds only children; `trace.spans` returns a copy and `trace.each_span` yields each span. The base class keeps every span and trace, so a policy implements only the decision it needs.
+
+The policy is not a sampler. `sample_rate` decides whether a new trace is recorded; the policy decides what leaves the process after the spans exist. It is also not tail sampling: a span already delivered in an earlier batch cannot be recalled. The collector owns exact trace-level filtering.
+
+If a predicate raises or returns something other than `true` or `false`, Snails writes a local warning and delivers the batch unfiltered. The policy runs in request and flush threads, so it must be thread-safe and cheap.
 
 ## Outbound HTTP
 
@@ -104,7 +125,7 @@ headers["traceparent"] = Snails.tracer.traceparent
 
 ## What leaves the process
 
-The transport receives span batches. Each span has resource attributes for the service, host, process, environment, and Snails version. Span attributes contain request metadata, SQL summaries, and messaging metadata. Database values, query strings, request bodies, and response bodies are not included by default.
+After the trace policy runs, the transport receives span batches. Each span has resource attributes for the service, host, process, environment, and Snails version. Span attributes contain request metadata, SQL summaries, and messaging metadata. Database values, query strings, request bodies, and response bodies are not included by default.
 
 Snails does not store traces. The collector handles storage, retention, and the trace UI. [Deploying](25-deploying.md) covers the container environment and the `GET /up` health check.
 
@@ -114,5 +135,6 @@ Snails does not store traces. The collector handles storage, retention, and the 
 - Outbound HTTP has no automatic client span. The app sets `traceparent` itself.
 - Snails does not create spans for CORS preflight, process start, or scheduler callbacks.
 - Span attribute values are scalar. Arrays and nested values are not supported.
+- The trace policy is per batch. A trace whose root is not in the batch cannot be dropped as a whole.
 
 [Background Jobs](15-background-jobs.md) covers job execution and the database queue. [Logging](21-logging.md) covers records and log delivery.

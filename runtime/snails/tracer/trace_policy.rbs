@@ -1,0 +1,8 @@
+module Snails
+  class Tracer
+    class TracePolicy
+      def keep_span?: (Snails::Tracer::Span span) -> bool
+      def keep_trace?: (Snails::Tracer::Trace trace) -> bool
+    end
+  end
+end
