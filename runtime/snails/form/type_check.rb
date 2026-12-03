@@ -1,8 +1,9 @@
 # Checks a form's input values against the declared attribute types before
 # `normalize`. A nil value, or a blank String for a non-String type, is treated
 # as missing input. An Integer attribute also accepts a strict decimal String
-# and stores the Integer, so an HTTP form can accept params without a
-# hand-written conversion.
+# and stores the Integer, and a Float attribute accepts a Float, an Integer, or
+# a numeric String and stores the Float, so an HTTP form can accept params
+# without a hand-written conversion.
 module Snails
   class Form
     # Check each declared attribute's input value. A value that does not match
@@ -34,6 +35,16 @@ module Snails
             matched = true
           else
             matched = false
+          end
+        elsif type == :float
+          # The same numeric String forms numericality reads, so a value
+          # accepted here is also a number to the rule.
+          number = numerical_value(value)
+          if number.nil?
+            matched = false
+          else
+            write_attribute(attribute, number.to_f)
+            matched = true
           end
         elsif type == :time
           matched = value.is_a?(Time)

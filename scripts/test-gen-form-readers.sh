@@ -64,6 +64,7 @@ class TraceSpanForm < Snails::Form
   attribute :started_at, :time
   attribute :attributes, :hash
   attribute :links, :array
+  attribute :ratio, :float
 end
 RB
 
@@ -96,6 +97,10 @@ grep -q 'attr_reader' app/gen/form_readers.rbs 2>/dev/null
 chk "the rbs uses method signatures, not attr_reader" $? 1
 grep -q 'def links: () -> Array?' app/gen/form_readers.rbs
 chk "an array attribute is seeded as Array?" $? 0
+grep -q 'def ratio = read_attribute(:ratio)' app/gen/form_readers.rb
+chk "a float attribute gets a reader" $? 0
+grep -q 'def ratio: () -> Float?' app/gen/form_readers.rbs
+chk "a float attribute is seeded as Float?" $? 0
 grep -q 'LegacyForm' app/gen/form_readers.rb
 chk "a FIELDS-only form gets no generated reader" $? 1
 grep -q 'def body = read_attribute(:body)' app/gen/form_readers.rb
