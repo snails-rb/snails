@@ -15,18 +15,22 @@
 # file removed from the repo must disappear from the gate too.
 #
 # The runner is cli/spin-test.sh — the same bundle runner the app
-# harness uses: the whole graph is compiled once and each case file runs
-# in its own process against its .expected snapshot. `spin test` would
-# compile one binary per file (and its mtime cache is all-or-nothing), so
-# a one-file change recompiles all of them.
+# harness uses. With no case files it compiles the whole graph once and
+# runs each case file in its own process against its .expected snapshot.
+# With case files it compiles a selected entry that leaves the other test
+# files out, so the single-threaded frontend analyzes only the cases being
+# developed; the full gate still compiles the whole suite. `spin test` would
+# compile one binary per file and its mtime cache is all-or-nothing, so a
+# one-file change recompiles all of them.
 #
 # Usage: bash scripts/test-runtime.sh [--pg] [--no-cache] [<case file>...]
 #   --pg            run the common fixture tests plus the pg-only group
 #                   against a scratch database from PG_URL; skipped when no
 #                   server is reachable
-#   --no-cache      force a bundle recompile
+#   --no-cache      force a bundle recompile (full or selected)
 #   <case file>     run only these case files (a path under the
-#                   workspace; unknown names fail, never widen)
+#                   workspace; unknown names fail, never widen); the
+#                   selected bundle compiles those files only
 # Exit: 0=all cases pass, 1=failure.
 set -euo pipefail
 
