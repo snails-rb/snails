@@ -1,27 +1,25 @@
 # App settings — one reader per setting, read through `Snails.app.<name>`.
 #
-# The name states the contract:
-#   name             optional or defaulted; nil means "not configured"
-#   name!            required; raises when missing
+# The method name tells you how the reader behaves:
+#   name             optional, or has a default (nil means "not set")
+#   name!            required (raises when the value is missing)
 #   name?            boolean feature flag
-#   name_configured? an optional pair is present as a whole
+#   name_configured? true when both values of an optional feature are present
 #
-# Read ENV here, convert to the type the app uses, and keep the default in
-# the method. App code reads `Snails.app` for its settings, never `ENV`.
-# Environment-dependent wiring (time zone, queue adapter, mailer, boot
-# settings) lives in
-# config/environment.rb. Project template: `snails new` fills in app_name;
-# app-owned afterwards.
+# Read `ENV` here. Convert the value to the type your app uses, and put the
+# default in the method. App code reads its settings from `Snails.app`, never
+# from `ENV`. Environment-dependent wiring (time zone, job queue, mailer,
+# boot settings) lives in `config/environment.rb`. `snails new` fills in
+# `app_name`; the file belongs to the app after that.
 module Snails
   class Application
     def app_name
       "__APP_NAME__"
     end
 
-    # Optional startup check. The framework never calls this method; an app
-    # that wants the check overrides it and calls it from a place the app
-    # owns. The base implementation does nothing, so an override replaces it
-    # without `super`.
+    # Optional startup check. The framework never calls this method. If your
+    # app wants the check, override it and call it from your own startup
+    # path. The base implementation does nothing, so do not call `super`.
     #
     # def validate_settings!
     # end
