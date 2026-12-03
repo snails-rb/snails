@@ -306,6 +306,24 @@ class FormBooleanDefaultForm < Snails::Form
   FIELDS = %w[include_internal limit note].each { |n| define_method(n) { read_attribute(n) } }
 end
 
+# A cross-field rule reads `input_type_valid?` before it compares fields, so a
+# type error stays that field's only message.
+class FormCrossFieldForm < Snails::Form
+  attribute :min, :integer
+  attribute :max, :integer
+
+  FIELDS = %w[min max].each { |n| define_method(n) { read_attribute(n) } }
+
+  validate :min_at_most_max
+
+  def min_at_most_max
+    return unless input_type_valid?(:min) && input_type_valid?(:max)
+    return if min.nil? || max.nil?
+
+    errors.add(:min, "must be less than or equal to max") if min > max
+  end
+end
+
 # The declaration error tests use a form with one declared attribute, so a
 # rejected call can be checked to add nothing.
 class FormAttributeDeclarationForm < Snails::Form
@@ -1182,6 +1200,26 @@ class FormTest < TestBase
     assert_equal "", blank_string.note
   end
 
+  # The cross-field rule compares only typed values: a wrong type reports its
+  # own error and the custom rule stays out of the way. A valid pair is
+  # accepted; a reversed pair is rejected.
+  def test_cross_field_rule_reads_input_type_valid
+    ordered = FormCrossFieldForm.new({ "min" => "1", "max" => "5" })
+    assert_equal true, ordered.valid?
+
+    reversed = FormCrossFieldForm.new({ "min" => "5", "max" => "1" })
+    assert_equal false, reversed.valid?
+    assert_equal [ "Min must be less than or equal to max" ], reversed.errors.full_messages
+
+    bad_min = FormCrossFieldForm.new({ "min" => "abc", "max" => "5" })
+    assert_equal false, bad_min.valid?
+    assert_equal [ "Min must be an Integer" ], bad_min.errors.full_messages
+
+    bad_max = FormCrossFieldForm.new({ "min" => "1", "max" => "abc" })
+    assert_equal false, bad_max.valid?
+    assert_equal [ "Max must be an Integer" ], bad_max.errors.full_messages
+  end
+
   # Each bad declaration raises at the call and adds nothing.
   def test_attribute_declaration_rejects_bad_input
     before = FormAttributeDeclarationForm.field_names
@@ -1275,5 +1313,6 @@ FixtureRunner.run(FormTest, [
   "test_attribute_nil_and_blank_are_missing",
   "test_attribute_boolean_reads_wire_spellings",
   "test_attribute_default_fills_missing_input",
+  "test_cross_field_rule_reads_input_type_valid",
   "test_attribute_declaration_rejects_bad_input"
 ])

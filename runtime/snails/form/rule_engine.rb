@@ -13,7 +13,7 @@ module Snails
     # length violation, and the final `else` raises so a rule declared without
     # a matching branch cannot pass silently.
     def run_rule(attribute, rule, options)
-      return if attribute_type_failed?(attribute)
+      return if input_type_failed?(attribute)
       value = read_attribute(attribute)
       if options.is_a?(Hash)
         return if options.key?(:if) && !send(options[:if])

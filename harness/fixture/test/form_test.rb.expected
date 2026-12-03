@@ -51,5 +51,6 @@ ok test_attribute_normalize_cannot_hide_input_type
 ok test_attribute_nil_and_blank_are_missing
 ok test_attribute_boolean_reads_wire_spellings
 ok test_attribute_default_fills_missing_input
+ok test_cross_field_rule_reads_input_type_valid
 ok test_attribute_declaration_rejects_bad_input
-FormTest: 54 tests passed
+FormTest: 55 tests passed

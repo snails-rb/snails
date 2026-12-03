@@ -85,13 +85,33 @@ module Snails
       end
     end
 
+    # True when an attribute's input value has the declared type. A custom
+    # `validate` method runs even when a field failed its type check, so a
+    # cross-field rule reads this predicate before it compares fields and
+    # leaves the type error as that field's only message.
+    #
+    # @param attribute [Symbol] the attribute name
+    # @return [bool] true when the input passed the declared type check
+    # @example
+    #   validate :min_at_most_max
+    #
+    #   def min_at_most_max
+    #     return unless input_type_valid?(:min) && input_type_valid?(:max)
+    #     return if min.nil? || max.nil?
+    #
+    #     errors.add(:min, "must be less than or equal to max") if min > max
+    #   end
+    def input_type_valid?(attribute)
+      !input_type_failed?(attribute)
+    end
+
     # True when an attribute's input value failed the type check. Its
     # validation rules are skipped so the type error is the only message for
-    # that field.
+    # that field. `input_type_valid?` is the public reader custom rules use.
     #
     # @param attribute [Symbol] the attribute name
     # @return [bool]
-    def attribute_type_failed?(attribute)
+    def input_type_failed?(attribute)
       @failed_type_attributes.include?(attribute)
     end
 
@@ -104,6 +124,6 @@ module Snails
       TYPE_PHRASES[type]
     end
 
-    private :check_attribute_types, :apply_defaults, :attribute_type_failed?, :type_phrase
+    private :check_attribute_types, :apply_defaults, :input_type_failed?, :type_phrase
   end
 end
