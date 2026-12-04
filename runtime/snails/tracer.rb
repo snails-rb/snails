@@ -5,10 +5,11 @@
 # transport is set, so framework instrumentation can ask for a span on every
 # request without paying for one when the app collects no traces.
 #
-# The app sets the transport and sample rate in config/environment.rb.
-# `Delivery` buffers finished spans and hands batches to the transport; the
-# scheduler flushes once per interval and `TraceDeliveryJob` performs the HTTP
-# call outside request and job threads.
+# The app sets the transport, sample rate, and optional trace policy in
+# config/environment.rb. `Delivery` buffers finished spans, applies the policy,
+# and hands kept batches to the transport; the scheduler flushes once per
+# interval and `TraceDeliveryJob` performs the HTTP call outside request and
+# job threads.
 require "securerandom"
 
 module Snails
@@ -77,6 +78,26 @@ module Snails
     # @return [untyped] the assigned transport
     def transport=(value)
       @delivery.transport = value
+    end
+
+    # the policy that chooses which finished spans and traces leave the
+    # tracer, or nil when every span is delivered. The policy is not a
+    # sampler; it decides after the spans exist.
+    #
+    # @return [TracePolicy, nil] the current trace policy
+    def trace_policy
+      @delivery.trace_policy
+    end
+
+    # replace the trace policy. The policy implements `keep_span?(span)` and
+    # `keep_trace?(trace)`; nil keeps every span. The change applies to the
+    # next batch. Validation and failure isolation live in the delivery layer.
+    #
+    # @param value [TracePolicy, nil] the collection policy
+    # @raise [ArgumentError] value does not implement both predicates
+    # @return [TracePolicy, nil] the assigned policy
+    def trace_policy=(value)
+      @delivery.trace_policy = value
     end
 
     # whether DB spans may carry the parameterized SQL as `db.query.text`.

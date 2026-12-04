@@ -1,0 +1,15 @@
+module Snails
+  class Tracer
+    class TraceSelector
+      @policy: untyped
+
+      def initialize: (untyped policy) -> void
+      def select: (Array[Snails::Tracer::Span] spans) -> Array[Snails::Tracer::Span]
+
+      private def keep_span?: (Snails::Tracer::Span span) -> bool
+      private def keep_trace?: (Snails::Tracer::Trace trace) -> bool
+      private def validate_decision: (untyped value, String name) -> void
+      private def traces: (Array[Snails::Tracer::Span] spans) -> Array[Snails::Tracer::Trace]
+    end
+  end
+end
