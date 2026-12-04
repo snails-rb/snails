@@ -84,7 +84,7 @@ Snails::Main.route_table.each do |route|
 end
 ```
 
-`Snails::Main.routes_for("Api::PostsController", "show")` returns every route declared for that controller and action, in table order. A pair can sit on more than one verb row, so the result is an Array; an unknown pair returns an empty Array.
+`Snails::Main.routes_for(controller: "Api::PostsController", action: "show")` returns every route declared for that controller and action, in table order. A pair can sit on more than one verb row, so the result is an Array; an unknown pair returns an empty Array.
 
 The route table is read-only. `verb`, `pattern`, `controller`, and `action` are the app-facing fields; the remaining readers are matcher internals, not app API.
 

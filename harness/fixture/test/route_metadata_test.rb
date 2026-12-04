@@ -9,7 +9,7 @@ class RouteMetadataTest < TestBase
   # A controller/action pair can sit on more than one verb row; every match
   # comes back in table order.
   def test_routes_for_returns_every_matching_row
-    rows = Snails::Main.routes_for("HarnessRequestProbeController", "show")
+    rows = Snails::Main.routes_for(controller: "HarnessRequestProbeController", action: "show")
     assert_equal 2, rows.length
     assert_equal "GET", rows[0].verb
     assert_equal "POST", rows[1].verb
@@ -22,13 +22,13 @@ class RouteMetadataTest < TestBase
   # The action is accepted as the Symbol a route row carries, without the
   # caller converting it first.
   def test_routes_for_accepts_a_symbol_action
-    rows = Snails::Main.routes_for("HarnessRequestProbeController", :show)
+    rows = Snails::Main.routes_for(controller: "HarnessRequestProbeController", action: :show)
     assert_equal 2, rows.length
   end
 
   # No route for the identity is an empty result, not a nil sentinel.
   def test_routes_for_returns_empty_when_no_route_matches
-    assert_equal [], Snails::Main.routes_for("HarnessBoomController", "missing")
+    assert_equal [], Snails::Main.routes_for(controller: "HarnessBoomController", action: "missing")
   end
 
   # The table and its metadata are read-only: dispatch reads the same rows,

@@ -19,23 +19,26 @@ module Snails
     # One controller/action pair may sit on more than one row (GET and POST on
     # one path, or an alias), so every match is returned in table order.
     #
-    # @param controller_name [String] the controller class name, e.g. "Api::PostsController"
-    # @param action_name [String, Symbol] the action name, e.g. "show" or :show
+    # The names are keywords so a call states which identity each value is; two
+    # positional strings could be swapped and silently return nothing.
+    #
+    # @param controller [String] the controller class name, e.g. "Api::PostsController"
+    # @param action [String, Symbol] the action name, e.g. "show" or :show
     # @return [Array<ActionDispatch::Router::Route>] every matching row; empty when none
     # @raise [ArgumentError] the controller name is not a String, or the action is neither a String nor a Symbol
     # @example
-    #   Snails::Main.routes_for("Api::PostsController", "show")
-    def self.routes_for(controller_name, action_name)
-      unless controller_name.is_a?(String)
-        raise ArgumentError, "routes_for: controller_name must be a String"
+    #   Snails::Main.routes_for(controller: "Api::PostsController", action: "show")
+    def self.routes_for(controller:, action:)
+      unless controller.is_a?(String)
+        raise ArgumentError, "routes_for: controller must be a String"
       end
-      unless action_name.is_a?(String) || action_name.is_a?(Symbol)
-        raise ArgumentError, "routes_for: action_name must be a String or Symbol"
+      unless action.is_a?(String) || action.is_a?(Symbol)
+        raise ArgumentError, "routes_for: action must be a String or Symbol"
       end
-      wanted_action = action_name.to_s
+      wanted_action = action.to_s
       rows = []
       Snails::Main.route_table.each do |route|
-        next if route.controller.name != controller_name
+        next if route.controller.name != controller
         next if route.action.to_s != wanted_action
         rows << route
       end
