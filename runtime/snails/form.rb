@@ -210,6 +210,31 @@ module Snails
       @values[name.to_sym]
     end
 
+    # Read every declared field in declaration order, with a Symbol key for
+    # each field name. The value is what the form holds after it reads the
+    # input, fills declared defaults, and runs `normalize` — a missing field
+    # is nil, and a value keeps its type. Each call returns a new Hash, so a
+    # later `write_attribute` cannot change an earlier result. A field named
+    # `attributes` shadows this method with its reader; `to_h` still returns
+    # the whole form.
+    #
+    # @return [Hash[Symbol, untyped]] field name => current value
+    # @example
+    #   SignupForm.new({ email: "a@b.test" }).attributes
+    #   # => { email: "a@b.test", password: nil, password_confirmation: nil }
+    def attributes
+      attributes_hash
+    end
+
+    # Return the same Hash as `attributes` using Ruby's `to_h` convention.
+    # A field named `attributes` shadows the `attributes` method; `to_h`
+    # still returns every declared field.
+    #
+    # @return [Hash[Symbol, untyped]] field name => current value
+    def to_h
+      attributes_hash
+    end
+
     # Write a field value. There are no setters: spinel refuses an interpolated
     # `define_method` name, so writes are a plain call. The input copy and
     # `normalize` call this method. The type check reads the input values before
@@ -286,5 +311,19 @@ module Snails
     # @return [void]
     def normalize
     end
+
+    # Build the Hash that `attributes` and `to_h` return; private on purpose
+    # so the two public methods are the surface. A new Hash each call keeps
+    # the result independent of later writes.
+    #
+    # @return [Hash[Symbol, untyped]] field name => current value
+    def attributes_hash
+      values = {}
+      self.class.field_names.each do |name|
+        values[name.to_sym] = read_attribute(name)
+      end
+      values
+    end
+    private :attributes_hash
   end
 end
