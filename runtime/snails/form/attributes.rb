@@ -9,6 +9,10 @@ module Snails
     # keeps subclasses from sharing declarations.
     ATTRIBUTES = []
 
+    # Field names that would shadow the whole-form reads. A generated reader
+    # with one of these names would replace `attributes` or `to_h`.
+    RESERVED_FIELD_NAMES = %w[attributes to_h]
+
     # The attribute types, and the phrase used in the type error message.
     TYPE_NAMES = {
       string: "String",
@@ -32,7 +36,9 @@ module Snails
 
     # Declare one attribute and its input type. Declare it before `validates`
     # uses it: `field_names` reads the declarations, so a rule declared before
-    # its attribute cannot find the field.
+    # its attribute cannot find the field. A name from the form API is
+    # rejected: `attributes` and `to_h` would be shadowed by the generated
+    # reader.
     #
     # `default:` fills the field when the input leaves it nil (an absent key, a
     # JSON null, or a blank String for a non-String type). The default must
@@ -44,16 +50,19 @@ module Snails
     # @param type [Symbol] one of :string, :integer, :float, :time, :hash,
     #   :array, :boolean
     # @return [void]
-    # @raise [ArgumentError] a non-Symbol name, a non-Symbol or unknown type,
-    #   an unknown option, a nil default, a default that is not the declared
-    #   type, or the same attribute declared twice — a rejected call adds
-    #   nothing
+    # @raise [ArgumentError] a reserved name (`attributes` or `to_h`), a
+    #   non-Symbol name, a non-Symbol or unknown type, an unknown option, a
+    #   nil default, a default that is not the declared type, or the same
+    #   attribute declared twice — a rejected call adds nothing
     # @example
     #   attribute :title, :string
     #   attribute :count, :integer
     #   attribute :limit, :integer, default: 50
     def self.attribute(name, type, **options)
       raise ArgumentError, "attribute expects a Symbol name, got #{name.inspect}" unless name.is_a?(Symbol)
+      if RESERVED_FIELD_NAMES.include?(name.to_s)
+        raise ArgumentError, "attribute :#{name} is reserved by Snails::Form; choose another field name"
+      end
       raise ArgumentError, "attribute expects a Symbol type, got #{type.inspect}" unless type.is_a?(Symbol)
       unless TYPE_NAMES.key?(type)
         raise ArgumentError, "attribute :#{name} has unknown type :#{type} (known types: #{TYPE_NAMES.keys.join(", ")})"
@@ -129,7 +138,7 @@ module Snails
       end
     end
 
-    private_constant :ATTRIBUTES, :TYPE_NAMES, :TYPE_PHRASES
+    private_constant :ATTRIBUTES, :RESERVED_FIELD_NAMES, :TYPE_NAMES, :TYPE_PHRASES
 
     # The declaration check serves `attribute`; an app never calls it.
     private_class_method :default_matches_type?

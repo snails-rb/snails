@@ -86,7 +86,7 @@ form.to_h
 # => { title: "Hello", body: "World" }
 ```
 
-A form that declares a field named `attributes` returns that field's value from `form.attributes` instead of the whole form. `form.to_h` still returns every declared field, so use `to_h` when the form has a field with that name.
+`attributes` and `to_h` are reserved field names. A field with either name would replace that method with its reader, so `attribute` raises an `ArgumentError` for them.
 
 ## The rules
 

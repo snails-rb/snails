@@ -88,12 +88,12 @@ class FormAttributeTest < FormTestBase
   # The attribute declarations supply the field names and types; the literal
   # reader lines supply the readers here.
   def test_attribute_declaration_names_fields_and_types
-    assert_equal [ "service", "count", "received_at", "attributes", "tags" ], FormAttributeForm.field_names
+    assert_equal [ "service", "count", "received_at", "payload", "tags" ], FormAttributeForm.field_names
     types = FormAttributeForm.field_types
     assert_equal :string, types[:service]
     assert_equal :integer, types[:count]
     assert_equal :time, types[:received_at]
-    assert_equal :hash, types[:attributes]
+    assert_equal :hash, types[:payload]
     assert_equal :array, types[:tags]
 
     form = FormAttributeForm.new(attribute_row)
@@ -156,9 +156,9 @@ class FormAttributeTest < FormTestBase
   # The hash, array, and time types reject the wrong class, including an empty
   # value of the other type.
   def test_attribute_hash_array_and_time_types
-    hash = FormAttributeForm.new(attribute_row("attributes" => []))
+    hash = FormAttributeForm.new(attribute_row("payload" => []))
     assert_equal false, hash.valid?
-    assert_equal [ "Attributes must be a Hash" ], hash.errors.full_messages
+    assert_equal [ "Payload must be a Hash" ], hash.errors.full_messages
 
     array = FormAttributeForm.new(attribute_row("tags" => {}))
     assert_equal false, array.valid?
@@ -185,26 +185,26 @@ class FormAttributeTest < FormTestBase
       "service" => nil,
       "count" => nil,
       "received_at" => nil,
-      "attributes" => nil,
+      "payload" => nil,
       "tags" => nil
     ))
     assert_equal false, form.valid?
     assert_equal [
       "Service can't be blank",
       "Count can't be blank",
-      "Attributes can't be blank",
+      "Payload can't be blank",
     ], form.errors.full_messages
 
     blank = FormAttributeForm.new(attribute_row(
       "count" => "",
       "received_at" => "",
-      "attributes" => "  ",
+      "payload" => "  ",
       "tags" => ""
     ))
     assert_equal false, blank.valid?
     assert_equal [
       "Count can't be blank",
-      "Attributes can't be blank",
+      "Payload can't be blank",
     ], blank.errors.full_messages
   end
 
@@ -264,24 +264,28 @@ class FormAttributeTest < FormTestBase
     assert_equal nil, signup.to_h[:password]
 
     bag = { "http.method" => "GET" }
-    form = FormAttributeForm.new(attribute_row("attributes" => bag))
+    form = FormAttributeForm.new(attribute_row("payload" => bag))
     values = form.to_h
-    assert_equal bag, values[:attributes]
+    assert_equal bag, values[:payload]
     assert_equal "svc", values[:service]
     assert_equal 1, values[:count]
-    assert_equal [ :service, :count, :received_at, :attributes, :tags ], values.keys
+    assert_equal [ :service, :count, :received_at, :payload, :tags ], values.keys
 
     values[:service] = "changed"
     assert_equal "svc", form.to_h[:service]
   end
 
-  # A field named `attributes` keeps its reader; `to_h` still returns every
-  # declared field, so the whole form stays reachable.
-  def test_field_named_attributes_shadows_attributes_method
-    form = FormAttributeForm.new(attribute_row)
-    assert_equal({ "http.method" => "GET" }, form.attributes)
-    assert_equal "svc", form.to_h[:service]
-    assert_equal [ :service, :count, :received_at, :attributes, :tags ], form.to_h.keys
+  # A field named `attributes` or `to_h` would replace that method with its
+  # reader, so the declaration rejects it and adds nothing.
+  def test_attribute_declaration_rejects_form_api_names
+    before = FormAttributeDeclarationForm.field_names
+    assert_argument_error("is reserved") do
+      FormAttributeDeclarationForm.attribute(:attributes, :string)
+    end
+    assert_argument_error("is reserved") do
+      FormAttributeDeclarationForm.attribute(:to_h, :string)
+    end
+    assert_equal before, FormAttributeDeclarationForm.field_names
   end
 
   # Each bad declaration raises at the call and adds nothing.
@@ -338,6 +342,6 @@ FixtureRunner.run(FormAttributeTest, [
   "test_attribute_boolean_reads_wire_spellings",
   "test_attribute_default_fills_missing_input",
   "test_attributes_and_to_h_read_declared_fields",
-  "test_field_named_attributes_shadows_attributes_method",
+  "test_attribute_declaration_rejects_form_api_names",
   "test_attribute_declaration_rejects_bad_input"
 ])
