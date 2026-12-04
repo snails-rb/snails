@@ -1,21 +1,15 @@
 require_relative "test_helper"
 require_relative "harness_runner"
+require_relative "support/request"
 
 # CORS at the dispatch boundary: a preflight is answered before routing and
 # auth, actual responses carry the allow headers, a denied origin gets no
 # allow header, and the server's 500 keeps the headers the dispatch placed.
 class CorsTest < TestBase
+  include TestRequest
+
   def assert_absent(headers, name)
     raise("expected #{name.inspect} to be absent") if headers.key?(name)
-  end
-
-  def build_request(verb, path)
-    req = Tep::Request.new
-    req.verb = verb
-    req.path = path
-    req.raw_path = path
-    req.remote_host = +"127.0.0.1"
-    req
   end
 
   def preflight_request(origin, method, headers = nil)

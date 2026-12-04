@@ -1,5 +1,6 @@
 require_relative "test_helper"
 require_relative "harness_runner"
+require_relative "support/request"
 
 # Cookies are HTTP transport: the request's parsed hash reaches
 # `request.cookies`, the controller jar reads the same inbound values, and
@@ -8,19 +9,12 @@ require_relative "harness_runner"
 Snails.env = "test"
 
 class CookieTest < TestBase
-  def build_request(path)
-    req = Tep::Request.new
-    req.verb = "GET"
-    req.path = path
-    req.raw_path = path
-    req.remote_host = +"127.0.0.1"
-    req
-  end
+  include TestRequest
 
   # A request cookie reaches both the request hash and the controller jar;
   # a missing cookie reads "" in both.
   def test_inbound_cookie_reaches_request_and_jar
-    req = build_request("/cookie-read")
+    req = build_request("GET", "/cookie-read")
     req.cookies["session"] = "abc"
     res = Tep::Response.new
     Snails::Main.dispatch(req, res)
@@ -33,7 +27,7 @@ class CookieTest < TestBase
   # plain value gets the jar defaults (Path=/ and SameSite=Lax).
   def test_write_emits_multiple_set_cookie_lines_with_options
     res = Tep::Response.new
-    Snails::Main.dispatch(build_request("/cookie-write"), res)
+    Snails::Main.dispatch(build_request("GET", "/cookie-write"), res)
 
     assert_equal 204, res.status
     assert_equal 2, res.set_cookies.length
@@ -55,7 +49,7 @@ class CookieTest < TestBase
   # value.
   def test_delete_emits_cleared_cookie
     res = Tep::Response.new
-    Snails::Main.dispatch(build_request("/cookie-delete"), res)
+    Snails::Main.dispatch(build_request("GET", "/cookie-delete"), res)
 
     assert_equal 1, res.set_cookies.length
     line = res.set_cookies[0]
@@ -67,7 +61,7 @@ class CookieTest < TestBase
   # `cookies.permanent` adds a far-future Expires to a write.
   def test_permanent_sets_expiry
     res = Tep::Response.new
-    Snails::Main.dispatch(build_request("/cookie-permanent"), res)
+    Snails::Main.dispatch(build_request("GET", "/cookie-permanent"), res)
 
     assert_equal 1, res.set_cookies.length
     line = res.set_cookies[0]

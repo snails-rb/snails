@@ -1,32 +1,17 @@
 require_relative "test_helper"
 require_relative "harness_runner"
+require_relative "support/request"
 
 # JSON body arrays in the params views: a JSON array keeps every element, the
 # same shape an urlencoded `tags[]` produces, while scalar values stay Strings.
 # The cases run the real dispatcher so the body reader and the query merge
 # contract are exercised together.
 class RequestJsonArrayTest < TestBase
+  include TestRequest
+
   # A request the dispatcher can route: the body is parsed through the real
   # transport reader, so `json_body` and the parse-failure flag are set the way
   # a server request sets them.
-  def build_request(method, path, query, content_type, body)
-    req = Tep::Request.new
-    req.verb = method
-    req.path = path
-    req.raw_path = query.empty? ? path : path + "?" + query
-    req.raw_query = query
-    req.remote_host = +"127.0.0.1"
-    unless content_type.nil?
-      req.req_headers["content-type"] = content_type
-    end
-    unless body.nil?
-      req.raw_body = body
-      req.req_headers["content-length"] = body.bytesize.to_s
-      req.parse_body_params
-    end
-    req
-  end
-
   def dispatch(method, path, query, content_type, body)
     res = Tep::Response.new
     Snails::Main.dispatch(build_request(method, path, query, content_type, body), res)

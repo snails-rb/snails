@@ -1,5 +1,6 @@
 require_relative "test_helper"
 require_relative "harness_runner"
+require_relative "support/span_capture"
 
 # Job tracing on the process queue: enqueue is a producer span, the drain is a
 # consumer span, and the log delivery job is left out of both.
@@ -20,20 +21,6 @@ class JobTraceBoomJob < ActiveJob::Base
 end
 
 class JobTraceTest < TestBase
-  class SpanCapture
-    def initialize
-      @spans = []
-    end
-
-    def spans
-      @spans
-    end
-
-    def deliver(spans)
-      spans.each { |span| @spans.push(span) }
-    end
-  end
-
   def setup
     Snails.logger.transport = nil
     Snails.logger.output = CapturedLog.new

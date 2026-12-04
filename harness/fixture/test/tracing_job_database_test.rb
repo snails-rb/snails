@@ -1,6 +1,7 @@
 require_relative "test_helper"
 require_relative "harness_runner"
 require_relative "test_database"
+require_relative "support/span_capture"
 
 # Job tracing on the database queue: the consumer span carries the row wait,
 # a raising body and a delivery failure both close it as error, and the log
@@ -22,20 +23,6 @@ class JobTraceDbBoomJob < ActiveJob::Base
 end
 
 class JobTraceDatabaseTest < TestBase
-  class SpanCapture
-    def initialize
-      @spans = []
-    end
-
-    def spans
-      @spans
-    end
-
-    def deliver(spans)
-      spans.each { |span| @spans.push(span) }
-    end
-  end
-
   def setup
     Snails.logger.transport = nil
     Snails.logger.output = CapturedLog.new
