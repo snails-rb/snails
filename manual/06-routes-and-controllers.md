@@ -71,6 +71,23 @@ RouteHelpers.profile_path            # "/profile"
 
 A path with a dynamic segment takes one argument per segment. The generator refuses two entries that derive the same path helper name from different patterns and tells you to add a `# as:` marker. A `resources` or `resource` entry can't carry a marker. Name a hand-written entry instead when its path helper name must differ.
 
+## Route metadata
+
+`RouteHelpers` only builds paths. When code needs the verb, pattern, controller, or action of a route — a filter, a policy, or an observability tool — read the route table:
+
+```ruby
+Snails::Main.route_table.each do |route|
+  route.verb        # "GET"
+  route.pattern     # "/posts/:id"
+  route.controller  # Api::PostsController
+  route.action      # :show
+end
+```
+
+`Snails::Main.routes_for(controller: "Api::PostsController", action: "show")` returns every route declared for that controller and action, in table order. A pair can sit on more than one verb row, so the result is an Array; an unknown pair returns an empty Array.
+
+The route table is read-only. `verb`, `pattern`, `controller`, and `action` are the app-facing fields; the remaining readers are matcher internals, not app API.
+
 ## Write the controller
 
 The demo app's `PostsController` shows the pattern: a filter resolves the record once, then each action renders one response.

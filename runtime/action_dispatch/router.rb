@@ -38,16 +38,17 @@ module ActionDispatch
       # @param req_format [Symbol, nil] route-forced response format
       # @param int_params [String] space-joined digit-constrained param names
       def initialize(verb, pattern, controller, action, req_format = nil, int_params = +"")
-        @verb        = verb
-        @pattern     = pattern
+        @verb        = verb.freeze
+        @pattern     = pattern.freeze
         @controller  = controller
         @action      = action
         @req_format  = req_format
-        @int_params  = int_params
+        @int_params  = int_params.freeze
         # Split ONCE, at table-construction time: the table is built at boot,
         # while `Router.match` is a linear scan that would otherwise split every
-        # candidate pattern on every request.
-        @pattern_parts = pattern.split("/")
+        # candidate pattern on every request. Frozen with the table: it is
+        # dispatch state, not an app-writable cache.
+        @pattern_parts = pattern.split("/").freeze
       end
 
     end

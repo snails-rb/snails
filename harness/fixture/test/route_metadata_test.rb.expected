@@ -1,0 +1,5 @@
+ok test_routes_for_returns_every_matching_row
+ok test_routes_for_accepts_a_symbol_action
+ok test_routes_for_returns_empty_when_no_route_matches
+ok test_route_table_is_frozen
+RouteMetadataTest: 4 tests passed
