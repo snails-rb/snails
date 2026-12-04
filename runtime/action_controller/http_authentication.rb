@@ -2,7 +2,7 @@
 # `authenticate_with_*` forms answer the block's value (nil when the scheme's
 # header is absent), and the `or_request` forms answer 401 and mark the
 # response performed, halting the filter chain. Token options are String-keyed;
-# a pair with no value maps to "" so the Hash stays one concrete type.
+# a pair with no value maps to "".
 module ActionController
   class API
     # yield the presented token and its options to the block. No challenge goes
@@ -20,11 +20,6 @@ module ActionController
     # yield the presented token and its options to the block. A falsy answer, or
     # no token at all, sends a 401 with the Token challenge and marks the
     # response performed, which halts the filter chain.
-    #
-    # The block is yielded to directly rather than forwarded to
-    # `authenticate_with_http_token`: an explicit `&block` parameter is a Proc
-    # value, which the AOT path types far less precisely than a `yield` it
-    # can see the caller's block for.
     #
     # @param realm [String] realm the 401 challenge states
     # @param message [String, nil] the 401 body; nil sends the default text

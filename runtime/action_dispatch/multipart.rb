@@ -6,9 +6,7 @@
 module ActionDispatch
   module Http
     # A multipart part, and what `fixture_file_upload` hands a test: the name
-    # it was uploaded under, its declared type, and its bytes. Data-backed
-    # rather than file-backed so a part never touches the disk before the
-    # storage service decides where it lives.
+    # it was uploaded under, its declared type, and its bytes.
     class UploadedFile
       attr_reader :original_filename, :content_type
 
@@ -70,9 +68,8 @@ module ActionDispatch
     end
 
     module Multipart
-      # The parsed body: text fields by full name (`message[body]`),
-      # files by full name. Two typed hashes rather than one mixed one,
-      # so each serving path can nest them into its own params shape.
+      # The parsed body: text fields by full name (`message[body]`), and files
+      # by full name.
       class Form
         attr_reader :fields, :files
 
@@ -162,8 +159,7 @@ module ActionDispatch
         nil
       end
 
-      # register one part: its name, whether it is a file, and its bytes. The
-      # header block is small and ASCII, so character ops are byte ops there.
+      # register one part: its name, whether it is a file, and its bytes.
       #
       # @param form [Form] the parsed form to add the part to
       # @param headers [String] the part's header block, CRLF-separated

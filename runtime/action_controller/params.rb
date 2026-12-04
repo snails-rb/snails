@@ -5,9 +5,6 @@ module ActionController
   # `ActionController::Parameters` (`require`, `permit`) is a set of module
   # functions over that Hash — `require` cannot be a method on it: the call
   # would reach Kernel's private `require` instead.
-  #
-  # The narrowing is `is_a?` in narrowing position (the branch answers the
-  # narrowed value), the shape the compiler already handles.
   module Params
     # the nested resource hash the params carry under `key` (`{"article" =>
     # {"title" => …}}`).
@@ -87,9 +84,6 @@ module ActionController
     # did the request carry a usable value for `key`? A blank string counts as
     # provided (`permit` keeps a blank, `compact` drops only an explicit nil);
     # an absent key, a JSON null, and a non-scalar do not.
-    #
-    # Named without a `?` on purpose — this is generated code, so
-    # portability beats the Ruby idiom.
     #
     # @param sub [Hash] the params, or a resource hash under one
     # @param key [String] the key to test

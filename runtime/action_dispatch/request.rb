@@ -1,16 +1,13 @@
 # The request object controllers, filters, and helpers reach — named
 # `ActionDispatch::Request`, with typed fields the dispatcher assigns from its
-# transport (Tep): per-field types keep every read concrete under AOT. The
-# internal env hash holds request headers in Rack-style keys; `headers` is the
-# read-only view over it.
+# transport (Tep). The internal env hash holds request headers in Rack-style
+# keys; `headers` is the read-only view over it.
 module ActionDispatch
   # the raw body as an IO, not the String. Callers rewind and read it
   # (`request.body.rewind; request.body.read`), which a String cannot answer.
   # The bytes Tep read are the storage; this is the cursor over them, exposing
   # the subset of Rack's input a controller reaches: `rewind`, `read`, `string`,
   # `size`, `eof?`.
-  #
-  # Not `StringIO`: a request body needs one method each, not a stdlib class.
   class RequestBody
     def initialize(text)
       @text = text
@@ -100,9 +97,8 @@ module ActionDispatch
     attr_accessor :request_method
     attr_accessor :referer
     attr_accessor :host
-    # the response format the matched route forces, as a String ("json" by
-    # default). Not app API: the controller reads its own `request_format` for
-    # the same value.
+    # the response format the matched route forces, as a String. Not app API:
+    # the controller reads its own `request_format` for the same value.
     #
     # @api internal
     # @return [String] the matched response format
@@ -130,20 +126,11 @@ module ActionDispatch
       @env = {}
       env.each { |k, v| @env[k] = v } unless env.nil?
       @headers = nil
-      # The `@params` field is initialized for the same kind of reason:
-      # `Request.for` copies into it (`params.each { |k, v| r.params[k] = v }`),
-      # which READS the field before anything writes it. Unset, that read is nil
-      # on an interpreted run and a null pointer under spinel AOT — the write
-      # then dereferences it and the test binary segfaults with no output.
-      #
-      # Every ivar this class declares gets a value here, or the AOT test
-      # binary dies on the read.
       @params = ActionController::Parameters.new
       @request_parameters = {}
       # The dispatcher copies the transport's parsed length; 0 is the value
       # outside a dispatch.
       @content_length = 0
-      # Declared in the .rbs, so it needs the same initialized value.
       @user_agent = +""
       # The dispatcher assigns the parsed cookie hash; a standalone request
       # reads an empty store rather than a nil one.
@@ -250,7 +237,7 @@ module ActionDispatch
     end
 
     # the absolute URL, the name app code reaches for (a login filter stores it
-    # as the post-login return path). Its own method rather than an alias.
+    # as the post-login return path).
     #
     # @return [String] the absolute URL, the same value as `original_url`
     def url
@@ -377,9 +364,6 @@ module ActionDispatch
     end
 
     # Stores the transport's parsed cookies as a plain String-to-String hash.
-    # The transport hash has a default value, and reading a subscript directly
-    # through it does not compile in this build; copying here gives
-    # `request.cookies` and the controller jar one concrete store.
     #
     # @api internal
     # @param value [Hash{String => String}] the transport's parsed cookies
@@ -399,19 +383,8 @@ module ActionDispatch
     #   stringified
     # @return [Request] the built request
     def self.for(env, params = {})
-      # `initialize` copies the env into the wide `@env` hash; a caller's
-      # narrow literal never lands there directly.
       r = new(env)
-      # The params are copied out of the caller's hash because the request owns
-      # the Parameters the action reads. `k.to_s` bridges a Symbol-keyed caller
-      # to the String-keyed store.
       params.each { |k, v| r.params[k.to_s] = v }
-      # Every read calls `.to_s`: the constructor parameter holds `untyped` BY
-      # CONTRACT, so a read is a dynamic value, and these attributes are
-      # Strings. An interpreted run coerces on assignment and never mentions
-      # it; spinel refuses the assignment outright. The `|| default` still
-      # supplies the value for a missing key — `nil.to_s` is `""`, not the
-      # default.
       r.request_method = (env["REQUEST_METHOD"] || "GET").to_s
       r.path = (env["PATH_INFO"] || "/").to_s
       r.query_string = (env["QUERY_STRING"] || "").to_s
