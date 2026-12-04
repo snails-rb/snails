@@ -215,8 +215,8 @@ module Snails
     # input, fills declared defaults, and runs `normalize` — a missing field
     # is nil, and a value keeps its type. Each call returns a new Hash, so a
     # later `write_attribute` cannot change an earlier result. A field named
-    # `attributes` shadows this method with its reader; `to_h` still returns
-    # the whole form.
+    # `attributes` is rejected at declaration, so the name always refers to
+    # this method.
     #
     # @return [Hash[Symbol, untyped]] field name => current value
     # @example
@@ -227,8 +227,6 @@ module Snails
     end
 
     # Return the same Hash as `attributes` using Ruby's `to_h` convention.
-    # A field named `attributes` shadows the `attributes` method; `to_h`
-    # still returns every declared field.
     #
     # @return [Hash[Symbol, untyped]] field name => current value
     def to_h

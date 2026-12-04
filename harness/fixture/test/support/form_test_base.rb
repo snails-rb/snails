@@ -369,20 +369,20 @@ class FormAttributeForm < Snails::Form
   attribute :service, :string
   attribute :count, :integer
   attribute :received_at, :time
-  attribute :attributes, :hash
+  attribute :payload, :hash
   attribute :tags, :array
 
   def service = read_attribute(:service)
   def count = read_attribute(:count)
   def received_at = read_attribute(:received_at)
-  def attributes = read_attribute(:attributes)
+  def payload = read_attribute(:payload)
   def tags = read_attribute(:tags)
 
 
   validates :service, presence: true
   validates :service, format: { with: /\A[a-z0-9][a-z0-9_-]*\z/ }, allow_blank: true
   validates :count, presence: true
-  validates :attributes, presence: true
+  validates :payload, presence: true
 end
 
 # A normalize method that calls to_s must not hide the input type: the type
@@ -466,7 +466,7 @@ class FormTestBase < TestBase
       "service" => "svc",
       "count" => 1,
       "received_at" => Time.now.utc,
-      "attributes" => { "http.method" => "GET" },
+      "payload" => { "http.method" => "GET" },
       "tags" => [ "one" ]
     }.merge(overrides)
   end
