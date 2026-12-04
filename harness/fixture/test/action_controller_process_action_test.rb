@@ -53,10 +53,6 @@ class HarnessErrorRenderController < ApplicationController
 end
 
 class ProcessActionTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The preamble sets the action context, runs the filters, and reaches
   # the action.
   def test_dispatch_sets_action_context_and_runs_the_action

@@ -15,10 +15,6 @@ class PgLockingReadTest < TestBase
     Sqlx::Database.exec("INSERT INTO locking_items (id, name) VALUES (1, 'alpha')")
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # A second libpq connection for the test to hold a lock on. Raw FFI on
   # purpose: the adapter keeps one shared connection, and a lock the test
   # cannot release would wedge the rest of the file.

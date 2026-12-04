@@ -44,10 +44,6 @@ class SqlxTest < TestBase
     SqlxEachModel.reset
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # Raised failure: the base itself implements no from_row, so a bare
   # find_by_sql fails from the marker instead of returning junk rows.
   def test_base_from_row_raises

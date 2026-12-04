@@ -6,10 +6,6 @@ require_relative "../test_database"
 # read a valid handle even when their first requests arrive together — the
 # process-wide open out-buffer is one static buffer.
 class DatabaseOpenRaceTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # Eight threads reach eight pool shards at once, so every shard opens its
   # first connection in the same window; the run must finish without a crash.
   def test_concurrent_first_use_opens_a_valid_handle_on_every_shard

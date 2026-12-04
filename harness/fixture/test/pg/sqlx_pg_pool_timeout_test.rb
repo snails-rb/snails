@@ -12,10 +12,6 @@ class PgPoolTimeoutTest < TestBase
     Sqlx::Database.configure(ENV["PG_URL"].to_s, pool_size: 1)
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # While one lease holds the only connection, a second checkout fails with
   # `Sqlx::ConnectionTimeout` after the 100 ms budget.
   def test_checkout_timeout_raises

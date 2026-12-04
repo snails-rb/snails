@@ -5,10 +5,6 @@ require_relative "harness_runner"
 # state-changing requests, so it must match exactly what the dispatcher
 # matches and must never turn a missing Origin into an allowed one.
 class CorsOriginTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def policy(origins)
     Snails::Cors::Policy.new(origins: origins, allowed_methods: ["GET"])
   end

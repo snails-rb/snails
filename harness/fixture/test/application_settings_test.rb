@@ -5,10 +5,6 @@ require_relative "harness_runner"
 # config/application.rb reopens Snails::Application for app_name; these cases
 # cover the stable instance and the values the runtime reads.
 class ApplicationSettingsTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The settings object is one instance — a per-call object would break the
   # cache identity and the settings the environment file writes.
   def test_snails_app_returns_one_instance

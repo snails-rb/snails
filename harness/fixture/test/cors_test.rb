@@ -5,18 +5,6 @@ require_relative "harness_runner"
 # auth, actual responses carry the allow headers, a denied origin gets no
 # allow header, and the server's 500 keeps the headers the dispatch placed.
 class CorsTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
-  def assert_includes(text, expected)
-    raise("expected #{text.inspect} to include #{expected.inspect}") unless text.include?(expected)
-  end
-
-  def assert_true(value)
-    raise("expected true, got #{value.inspect}") unless value == true
-  end
-
   def assert_absent(headers, name)
     raise("expected #{name.inspect} to be absent") if headers.key?(name)
   end

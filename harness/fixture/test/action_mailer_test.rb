@@ -26,10 +26,6 @@ class ActionMailerTest < TestBase
     ActionMailer::Base.delivery_method = ActionMailer::CaptureMethod
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def new_message
     ActionMailer::Message.new({ to: "user@example.com", subject: "s", body: "b" })
   end

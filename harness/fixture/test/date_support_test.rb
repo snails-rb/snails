@@ -31,10 +31,6 @@ class DateSupportTest < TestBase
     TestDatabase.exec("INSERT INTO events (title, happens_on, issued_on) VALUES ('opened', '2024-01-02', NULL)")
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The stored form is the fixed ten-character date: it parses to the civil
   # date, shorter text reads nil, and the datetime codec keeps its own
   # boundary (a ten-character date is still nil for `to_time`).

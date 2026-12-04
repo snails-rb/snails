@@ -43,10 +43,6 @@ class LoggerTraceTest < TestBase
     Snails::Tracer::Context.end_trace
   end
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def assert_trace(span)
     trace = Snails::Logger::Context.trace_fields
     assert_equal span.trace_id, trace["trace_id"]

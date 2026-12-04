@@ -8,10 +8,6 @@ require_relative "harness_runner"
 # `only` filter (named actions kept, REST order regardless of list
 # order, unknown name raises). Pure table construction; no server.
 class ResourcesTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def test_five_rows_in_rest_order
     rows = Snails::RouteTable.resources("/posts", ApplicationController)
     assert_equal 5, rows.length

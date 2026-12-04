@@ -13,10 +13,6 @@ class ReadOnlyTest < TestBase
     TestDatabase.exec("INSERT INTO read_only_samples (service, n) VALUES ('telemetry', 10), ('pandaspeed', 20), ('telemetry', 30)")
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def read(sql, max_rows: 10, timeout_ms: 1_000)
     Sqlx::Connection.open(read_only: true) do |conn|
       conn.query(sql, max_rows: max_rows, timeout_ms: timeout_ms)

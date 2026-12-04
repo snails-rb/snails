@@ -10,10 +10,6 @@ class DatabasePublicBoundaryTest < TestBase
     TestDatabase.configure!("database_public_boundary")
   end
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The adapter's connection reader is internal; an app calling it from
   # outside is refused.
   def test_database_connection_reader_is_private

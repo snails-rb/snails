@@ -5,10 +5,6 @@ require_relative "harness_runner"
 # The source is SECRET_KEY_BASE, read at call time; a missing or empty value
 # raises instead of answering "" (an empty key signs for anyone).
 class SecretKeyBaseTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The reader refuses a missing key rather than answering an empty one.
   # The case clears the variable first so a shell value cannot mask the
   # contract.

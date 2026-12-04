@@ -4,10 +4,6 @@ require_relative "harness_runner"
 # Tep::WebSocket::Driver — the outbound frame writer an app reaches through
 # `text`, `binary`, `ping`, `pong`, and `close`.
 class WebSocketDriverTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # `text` reaches the private frame writer. The fd is invalid, so the write
   # itself is refused — the public entry still returns its result rather than
   # raising.

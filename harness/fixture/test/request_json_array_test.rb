@@ -6,10 +6,6 @@ require_relative "harness_runner"
 # The cases run the real dispatcher so the body reader and the query merge
 # contract are exercised together.
 class RequestJsonArrayTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # A request the dispatcher can route: the body is parsed through the real
   # transport reader, so `json_body` and the parse-failure flag are set the way
   # a server request sets them.

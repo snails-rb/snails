@@ -8,10 +8,6 @@ require_relative "harness_runner"
 # construction; no server. The fixture's own /up row is built by the
 # same helpers, so the reopen + bare-call path is exercised too.
 class RouteDslTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # GET builds a row with the collection action as its default.
   def test_get_defaults_to_index
     row = Snails::RouteTable.get("/servers", ApplicationController)

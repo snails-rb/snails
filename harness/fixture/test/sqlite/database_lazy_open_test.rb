@@ -5,10 +5,6 @@ require_relative "../harness_runner"
 # so a prefork parent that only configures hands no live handle to its
 # children. A child forked after configure opens its own pool on first use.
 class DatabaseLazyOpenTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # configure does not create the database file; the first query does.
   def test_configure_does_not_open_a_connection_until_first_use
     path = "/tmp/snails_lazy_open.sqlite3"

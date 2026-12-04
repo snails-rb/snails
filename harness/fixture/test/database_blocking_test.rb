@@ -34,10 +34,6 @@ class DatabaseBlockingTest < TestBase
     TestDatabase.configure!("database_blocking")
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # Run the selected adapter's long statement while a ticker records the
   # largest gap between its own iterations. The statement is a real one, not
   # a synthetic C call: the declaration under test is the adapter's.

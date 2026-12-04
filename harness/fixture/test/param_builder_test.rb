@@ -4,10 +4,6 @@ require_relative "harness_runner"
 # The request-param builder — the nesting rules, and the private boundary
 # around the helpers that serve them.
 class ParamBuilderTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # A query string becomes the nested params a controller reads: a hash
   # to any depth, an array under a trailing "[]", several keys in one
   # request, and a key with no "=" carried as an empty value.

@@ -14,10 +14,6 @@ class HttpRequestLimitsTest < TestBase
     end
   end
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The threaded server's connection loop on the accepted end of the pair.
   def serve_threaded(fd)
     Tep::Server::Threaded.new.send(:handle_connection, fd)

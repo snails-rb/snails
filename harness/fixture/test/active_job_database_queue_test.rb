@@ -62,10 +62,6 @@ class DatabaseQueueAdapterTest < TestBase
     QueueJobSink::RAN.clear
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # First row, first column — one value out, in the adapter's own types.
   def scalar(sql)
     row = Sqlx::Base.row_by_sql(sql)

@@ -59,10 +59,6 @@ class JobQueueAdapterTest < TestBase
     Snails.logger.level = :warn
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def marks
     rows = Sqlx::Base.rows_by_sql("SELECT COUNT(*) AS total FROM marks")
     rows[0]["total"].to_i

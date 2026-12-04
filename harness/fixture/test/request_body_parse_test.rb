@@ -9,10 +9,6 @@ require_relative "harness_runner"
 # threaded server's real handle_connection, so the parser, the body drain, and
 # the framework's answer are exercised together.
 class RequestBodyParseTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The threaded server's connection loop on the accepted end of the pair:
   # read the request, dispatch it, write the answer, close the connection.
   def serve_threaded(fd)

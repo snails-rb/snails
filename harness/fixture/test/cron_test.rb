@@ -7,10 +7,6 @@ require_relative "harness_runner"
 # searches, aliases, and the rejections that must happen when the schedule is
 # declared.
 class CronTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def utc(year, month, day, hour, minute)
     Time.utc(year, month, day, hour, minute, 0).to_i
   end

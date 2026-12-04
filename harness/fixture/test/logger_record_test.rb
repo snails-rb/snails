@@ -74,10 +74,6 @@ class LoggerRecordTest < TestBase
     end
   end
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def assert_argument_error(work)
     begin
       work.call

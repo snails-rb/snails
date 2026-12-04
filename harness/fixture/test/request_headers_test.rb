@@ -4,14 +4,6 @@ require_relative "harness_runner"
 # The request's header view — HTTP names map to the internal Rack-style keys,
 # lookup is case-insensitive, and iteration stays header-only.
 class RequestHeadersTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
-  def assert_nil(actual)
-    raise("expected nil, got #{actual.inspect}") unless actual.nil?
-  end
-
   def build_request(env)
     ActionDispatch::Request.new(env)
   end

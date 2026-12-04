@@ -41,10 +41,6 @@ class DatabaseLeaseTest < TestBase
     Sqlx::Database.require_leases!
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def count_named(name)
     Sqlx::Database.with_connection do
       Sqlx::Base.rows_by_sql("SELECT COUNT(*) AS n FROM t WHERE name = ?", [name])[0]["n"].to_i

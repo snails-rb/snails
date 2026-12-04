@@ -54,10 +54,6 @@ class JobRecurringTest < TestBase
     ActiveJob.queue_adapter = ActiveJob::ProcessQueue
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # One call records the registration and wires exactly one periodic callback
   # carrying the interval.
   def test_recurring_registers_the_callback

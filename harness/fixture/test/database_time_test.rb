@@ -15,10 +15,6 @@ class DatabaseTimeTest < TestBase
     TestDatabase.exec("INSERT INTO time_samples (id, at) VALUES (2, NULL)")
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def stored_at(id)
     rows = Sqlx::Base.rows_by_sql("SELECT at FROM time_samples WHERE id = ?", [id])
     rows.empty? ? nil : rows[0]["at"]

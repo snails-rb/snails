@@ -4,10 +4,6 @@ require_relative "harness_runner"
 # Tep::WebSocket::Frame — the client-frame parser and the private opcode
 # classifiers behind it.
 class FrameTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # A masked client text frame parses through the public entry.
   def test_parse_masked_text_frame
     mask = [1, 2, 3, 4]

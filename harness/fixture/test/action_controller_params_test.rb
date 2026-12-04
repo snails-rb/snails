@@ -8,10 +8,6 @@ require_relative "harness_runner"
 # filter input the function does not model; `require_key` refuses every blank
 # value.
 class ParamsTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def argument_error?
     begin
       yield

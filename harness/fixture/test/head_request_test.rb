@@ -6,10 +6,6 @@ require_relative "harness_runner"
 # cases take the response bytes off the wire — a Net::HTTP client never reads
 # a body from a HEAD response, so it cannot show a server that sent one.
 class HeadRequestTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The default server's connection loop on the accepted end of the pair:
   # read the request, dispatch it, write the answer, close the connection.
   def serve_threaded(fd)

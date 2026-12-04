@@ -10,10 +10,6 @@ class JobLauncherTest < TestBase
     ENV["WORKER_CONCURRENCY"] = ""
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The count reader is public: process metadata reports the effective value.
   def test_concurrency_is_public
     assert_equal 1, ActiveJob::Launcher.concurrency

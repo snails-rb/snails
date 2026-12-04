@@ -8,10 +8,6 @@ require_relative "harness_runner"
 # and both raise ArgumentError rather than a guessed body — and
 # `json: nil` still renders, encoding to `null`.
 class RenderTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def test_positional_body_unchanged
     c = ApplicationController.new
     c.render("denied")

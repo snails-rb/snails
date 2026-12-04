@@ -17,10 +17,6 @@ class IntegerRangeTest < TestBase
     )
   end
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # Both signed 32-bit edges and both signed 64-bit edges survive the raw row
   # read.
   def test_reads_the_full_64_bit_range

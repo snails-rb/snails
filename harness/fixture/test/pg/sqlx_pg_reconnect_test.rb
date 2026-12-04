@@ -8,10 +8,6 @@ require_relative "../harness_runner"
 Sqlx::Database.configure(ENV["PG_URL"].to_s, pool_size: 2)
 
 class PgReconnectTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def backend_pid
     Sqlx::Base.rows_by_sql("SELECT pg_backend_pid() AS pid", [])[0]["pid"].to_i
   end

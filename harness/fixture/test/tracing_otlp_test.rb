@@ -10,10 +10,6 @@ class TracingOtlpTest < TestBase
   ROOT_SPAN_ID = "b7ad6b7169203331"
   CHILD_SPAN_ID = "00f067aa0ba902b7"
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def assert_argument_error(work)
     begin
       work.call

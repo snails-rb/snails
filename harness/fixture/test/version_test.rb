@@ -17,10 +17,6 @@ class VersionTest < TestBase
     end
   end
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The framework version reads the constant baked in by dist publish.
   def test_snails_version_reads_the_constant
     assert_equal Snails::VERSION, Snails.version

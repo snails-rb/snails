@@ -7,10 +7,6 @@ require_relative "harness_runner"
 # lazily, `increment` keeps the window opened by its first write, and
 # `delete`/`clear` invalidate.
 class SnailsCacheTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def assert_argument_error
     raised = false
     begin

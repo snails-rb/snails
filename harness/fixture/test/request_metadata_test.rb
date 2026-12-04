@@ -6,10 +6,6 @@ require_relative "harness_runner"
 # `request_parameters` keeps the body fields when the query overrides them in
 # `params`.
 class RequestMetadataTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # A request the dispatcher can route: the body is parsed through the real
   # transport reader, so `body_fields` and the parse-failure flag are set the
   # way a server request sets them.
