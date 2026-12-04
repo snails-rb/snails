@@ -52,8 +52,8 @@ module ActionDispatch
     #
     # `split`: split on `&` (and the spaces after it), `k=v` at the first `=`,
     # both halves www-form-decoded. A part with no `=` has a nil value, kept
-    # apart in `present` so the arrays stay String-typed. Appends to the three
-    # arrays; false when a %-escape is malformed.
+    # apart in `present`. Appends to the three arrays; false when a %-escape is
+    # malformed.
     def self.split(s, keys, values, present)
       parts = s.split("&")
       i = 0
@@ -119,10 +119,6 @@ module ActionDispatch
       -1
     end
 
-    # `store_nested_param`, rule for rule. Answers what the reference
-    # answers — `params`, a one-element Array for a trailing `[]` below
-    # the top, or nil for an empty key — because callers store that
-    # answer.
     def self.store_nested_param(params, name, v, depth)
       raise ParamBuilder::Invalid if depth >= DEPTH_LIMIT
       k = ""
@@ -191,8 +187,8 @@ module ActionDispatch
       child
     end
 
-    # `params_hash_has_key?`: does `hash` already hold the bracket path
-    # `key` (`b`, `b][c`, …)? A path through `[]` never counts as held.
+    # Does `hash` already hold the bracket path `key` (`b`, `b][c`, …)? A path
+    # through `[]` never counts as held.
     def self.has_key_path?(hash, key)
       return false unless key.index("[]").nil?
       h = hash

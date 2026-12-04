@@ -94,11 +94,6 @@ module ActionController
     # status, body text, Location header value (nil when none), and content
     # type.
     attr_reader   :status, :body, :location, :content_type
-    # Cache-Control as two typed readers rather than one mixed Hash: an
-    # Integer and a boolean in one container leaves every subscript with a
-    # union type for the compiler to infer. The test harness reassembles the
-    # Hash (`ActionResponse#cache_control`), the only reader that wants
-    # subscript access.
     attr_reader   :cache_control_max_age, :cache_control_public
 
     def initialize
@@ -112,14 +107,10 @@ module ActionController
       @content_type = "text/html; charset=utf-8"
       @headers = {}
       @performed = false
-      # Set unconditionally: under AOT an ivar never seen assigned has no type
-      # to infer, and the readers above are reachable on every controller.
       # 0 = "no max-age stated", which is also what a response without the
       # header means.
       @cache_control_max_age = 0
       @cache_control_public = false
-      # Unconditional for the same AOT type-inference reason as the
-      # cache-control pair above.
       @action_name = nil
     end
 
@@ -134,11 +125,6 @@ module ActionController
     end
 
     # ---- before_action filter chain --------------------------------------
-    # Shaped by spinel's limits: no callback chain, no ancestor propagation
-    # of registration (the `inherited` hook is never called). The
-    # module-level constant Array below is the registry; a class ivar is not
-    # carried. Per-method contracts sit on `before_action` and
-    # `run_before_filters`.
     BEFORE_FILTERS = []
 
     # register before-filters for the receiving controller class. Each name is a
@@ -246,8 +232,7 @@ module ActionController
     # `location:` kwarg sets @location so the response ships a Location header
     # alongside the rendered body — the
     # `render :show, status: :created, location: @article` idiom for POST 201
-    # responses. Distinct from redirect_to (which uses a 3xx status); main.rb
-    # dispatches on status, not on whether @location is set.
+    # responses. Distinct from redirect_to (which uses a 3xx status).
     #
     # The `json:` keyword is the payload form: `render json: value`
     # encodes the value with ActionController::JsonRender and answers
@@ -344,10 +329,7 @@ module ActionController
     # the conditional-GET hook: it takes the subject a caller would send
     # validators for and stores nothing, because this runtime always renders.
     #
-    # @param subject [Object] the record the validators describe — named
-    #   `subject` rather than `record` because a lowering passes the
-    #   controller as an implicit first argument called `record`, and a
-    #   same-named parameter of our own collides with it
+    # @param subject [Object] the record the validators describe
     # @return [void]
     def fresh_when(subject)
     end

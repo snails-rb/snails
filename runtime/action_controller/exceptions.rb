@@ -16,10 +16,9 @@ module ActionController
   end
 
   # Named by `rescue_from` clauses. No runtime path raises either: strong
-  # parameters do not reject unpermitted keys, and a format an action does not
-  # answer is resolved by the lowering. They exist because a rescue clause
-  # evaluates its class list whenever an exception passes through it — an
-  # undefined name there turns every other error the action raises into a
+  # parameters do not reject unpermitted keys. They exist because a rescue
+  # clause evaluates its class list whenever an exception passes through it —
+  # an undefined name there turns every other error the action raises into a
   # NameError that hides the real one.
   class UnpermittedParameters < StandardError
   end

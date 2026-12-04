@@ -2,7 +2,6 @@
 # stores the request and controller here for the action's duration.
 # Per-thread (`Thread.current`), so concurrent requests cannot read each
 # other's controller; the values are set before the action and cleared in `ensure`.
-# Explicit `def self.` methods are the form AOT resolves statically.
 module ActionController
   class API
     # the request object the dispatcher wires before the action runs.

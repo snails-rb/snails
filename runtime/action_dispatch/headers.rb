@@ -18,7 +18,6 @@ module ActionDispatch
       # header name; an underscore means the caller already named an env key.
       HTTP_HEADER = /\A[A-Za-z0-9-]+\z/
 
-      # The sentinel that tells `fetch` "no default was given".
       DEFAULT = Object.new
 
       # wrap the request's env hash. The hash is read live, so a view created
