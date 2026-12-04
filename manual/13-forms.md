@@ -74,6 +74,20 @@ validates :limit, numericality: { greater_than_or_equal_to: 1, less_than_or_equa
 
 The type check runs for every form against its declared attribute types; there is no untyped form.
 
+## Read all fields
+
+`attributes` returns every declared field in declaration order, with a Symbol key for each field name. It returns the value the form holds after it reads the input, fills declared defaults, and runs `normalize`, so a missing field is `nil` and a declared default is already filled. Each call returns a new Hash, and the values keep their type. `to_h` returns the same Hash, following Ruby's standard method for converting an object to a Hash.
+
+```ruby
+form = PostForm.new({ "title" => "Hello", "body" => "World" })
+form.attributes
+# => { title: "Hello", body: "World" }
+form.to_h
+# => { title: "Hello", body: "World" }
+```
+
+A form that declares a field named `attributes` returns that field's value from `form.attributes` instead of the whole form. `form.to_h` still returns every declared field, so use `to_h` when the form has a field with that name.
+
 ## The rules
 
 | Rule | Options | What it checks |

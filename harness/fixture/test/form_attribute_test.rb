@@ -247,6 +247,43 @@ class FormAttributeTest < FormTestBase
     assert_equal "", blank_string.note
   end
 
+  # Both `attributes` and `to_h` return the declared fields in declaration
+  # order: a default is filled, a missing field is nil, normalize has run,
+  # the JSON Hash keeps its keys and values, and each call returns a new Hash.
+  def test_attributes_and_to_h_read_declared_fields
+    absent = FormBooleanDefaultForm.new({})
+    assert_equal [ :include_internal, :limit, :note ], absent.attributes.keys
+    assert_equal [ :include_internal, :limit, :note ], absent.to_h.keys
+    assert_equal false, absent.attributes[:include_internal]
+    assert_equal 50, absent.attributes[:limit]
+    assert_equal nil, absent.attributes[:note]
+    assert_equal absent.attributes, absent.to_h
+
+    signup = FormSignupForm.new({ "email" => "  A@B.TEST  " })
+    assert_equal "a@b.test", signup.to_h[:email]
+    assert_equal nil, signup.to_h[:password]
+
+    bag = { "http.method" => "GET" }
+    form = FormAttributeForm.new(attribute_row("attributes" => bag))
+    values = form.to_h
+    assert_equal bag, values[:attributes]
+    assert_equal "svc", values[:service]
+    assert_equal 1, values[:count]
+    assert_equal [ :service, :count, :received_at, :attributes, :tags ], values.keys
+
+    values[:service] = "changed"
+    assert_equal "svc", form.to_h[:service]
+  end
+
+  # A field named `attributes` keeps its reader; `to_h` still returns every
+  # declared field, so the whole form stays reachable.
+  def test_field_named_attributes_shadows_attributes_method
+    form = FormAttributeForm.new(attribute_row)
+    assert_equal({ "http.method" => "GET" }, form.attributes)
+    assert_equal "svc", form.to_h[:service]
+    assert_equal [ :service, :count, :received_at, :attributes, :tags ], form.to_h.keys
+  end
+
   # Each bad declaration raises at the call and adds nothing.
   def test_attribute_declaration_rejects_bad_input
     before = FormAttributeDeclarationForm.field_names
@@ -300,5 +337,7 @@ FixtureRunner.run(FormAttributeTest, [
   "test_attribute_nil_and_blank_are_missing",
   "test_attribute_boolean_reads_wire_spellings",
   "test_attribute_default_fills_missing_input",
+  "test_attributes_and_to_h_read_declared_fields",
+  "test_field_named_attributes_shadows_attributes_method",
   "test_attribute_declaration_rejects_bad_input"
 ])

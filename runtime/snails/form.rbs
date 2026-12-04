@@ -11,6 +11,8 @@ module Snails
 
     def initialize: (?Hash[untyped, untyped] values) -> void
     def read_attribute: (untyped name) -> untyped
+    def attributes: () -> Hash[Symbol, untyped]
+    def to_h: () -> Hash[Symbol, untyped]
     def write_attribute: (untyped name, untyped value) -> untyped
     def valid?: () -> bool
     def errors: () -> Errors
