@@ -1,32 +1,17 @@
 require_relative "test_helper"
 require_relative "harness_runner"
+require_relative "support/request"
 
 # Request metadata and the two params views: the dispatcher wires the body
 # length and format, the request exposes the Content-Type readers, and
 # `request_parameters` keeps the body fields when the query overrides them in
 # `params`.
 class RequestMetadataTest < TestBase
+  include TestRequest
+
   # A request the dispatcher can route: the body is parsed through the real
   # transport reader, so `body_fields` and the parse-failure flag are set the
   # way a server request sets them.
-  def build_request(method, path, query, content_type, body)
-    req = Tep::Request.new
-    req.verb = method
-    req.path = path
-    req.raw_path = query.empty? ? path : path + "?" + query
-    req.raw_query = query
-    req.remote_host = +"127.0.0.1"
-    unless content_type.nil?
-      req.req_headers["content-type"] = content_type
-    end
-    unless body.nil?
-      req.raw_body = body
-      req.req_headers["content-length"] = body.bytesize.to_s
-      req.parse_body_params
-    end
-    req
-  end
-
   def dispatch(method, path, query, content_type, body)
     res = Tep::Response.new
     Snails::Main.dispatch(build_request(method, path, query, content_type, body), res)

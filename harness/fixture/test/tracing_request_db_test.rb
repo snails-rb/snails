@@ -1,6 +1,7 @@
 require_relative "test_helper"
 require_relative "harness_runner"
 require_relative "test_database"
+require_relative "support/span_capture"
 
 # The request and DB automatic spans: the request span parents the DB spans,
 # route names stay low-cardinality, status follows HTTP or an exception, and DB
@@ -10,20 +11,6 @@ TestDatabase.configure!("tracing_request_db")
 class TracingRequestDbTest < TestBase
   TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
   PARENT_SPAN_ID = "b7ad6b7169203331"
-
-  class SpanCapture
-    def initialize
-      @spans = []
-    end
-
-    def spans
-      @spans
-    end
-
-    def deliver(spans)
-      spans.each { |span| @spans.push(span) }
-    end
-  end
 
   def setup
     Snails.logger.transport = nil

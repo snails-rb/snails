@@ -1,5 +1,6 @@
 require_relative "test_helper"
 require_relative "harness_runner"
+require_relative "support/raising_transport"
 
 # Snails::Logger::Delivery (core) — the external half of logging. It owns the
 # transport setting, delivers one record, and returns a non-fatal failure
@@ -16,21 +17,6 @@ class LoggerDeliveryTest < TestBase
 
     def deliver(records)
       @batches << records
-    end
-  end
-
-  class RaisingTransport
-    def initialize
-      @calls = 0
-    end
-
-    def calls
-      @calls
-    end
-
-    def deliver(records)
-      @calls = @calls + 1
-      raise "transport down"
     end
   end
 

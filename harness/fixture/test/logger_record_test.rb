@@ -1,5 +1,6 @@
 require_relative "test_helper"
 require_relative "harness_runner"
+require_relative "support/raising_transport"
 
 # Snails::Logger record layer (core) — one log event as a set of fields, the
 # record formatter that renders it locally, the transport setting, and the
@@ -42,21 +43,6 @@ class LoggerRecordTest < TestBase
 
   # A transport that fails on every call, so the isolation case can count
   # calls and prove the logger did not retry through itself.
-  class RaisingTransport
-    def initialize
-      @calls = 0
-    end
-
-    def calls
-      @calls
-    end
-
-    def deliver(records)
-      @calls = @calls + 1
-      raise "transport down"
-    end
-  end
-
   # Records each call without rendering, so assertions read the record and
   # the progname the logger passed.
   class RecordingRecordFormatter

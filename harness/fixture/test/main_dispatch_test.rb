@@ -1,5 +1,6 @@
 require_relative "test_helper"
 require_relative "harness_runner"
+require_relative "support/request"
 
 # The core dispatch reports the matched controller/action/format through
 # `Snails::Logger::Context` instead of logging its own line; the request
@@ -13,14 +14,7 @@ Snails.env = "test"
 # context is cleared when the action ends; the JSON shapes for a route miss and
 # malformed params are the other half.
 class MainDispatchTest < TestBase
-  def build_request(verb, path)
-    req = Tep::Request.new
-    req.verb = verb
-    req.path = path
-    req.raw_path = path
-    req.remote_host = +"127.0.0.1"
-    req
-  end
+  include TestRequest
 
   # The action sees the wired request/controller; dispatch clears both thread-local values
   # when the action returns.

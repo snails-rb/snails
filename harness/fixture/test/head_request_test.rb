@@ -1,11 +1,14 @@
 require_relative "test_helper"
 require_relative "harness_runner"
+require_relative "support/request"
 
 # HTTP HEAD: the router maps it to the GET route it mirrors, and the servers
 # answer with that response's status and headers and no body. The socket
 # cases take the response bytes off the wire — a Net::HTTP client never reads
 # a body from a HEAD response, so it cannot show a server that sent one.
 class HeadRequestTest < TestBase
+  include TestRequest
+
   # The default server's connection loop on the accepted end of the pair:
   # read the request, dispatch it, write the answer, close the connection.
   def serve_threaded(fd)
@@ -72,15 +75,6 @@ class HeadRequestTest < TestBase
 
   # A parsed request for the in-process cases, the way the parser hands one
   # to dispatch.
-  def build_request(verb, path)
-    req = Tep::Request.new
-    req.verb = verb
-    req.path = path
-    req.raw_path = path
-    req.remote_host = +"127.0.0.1"
-    req
-  end
-
   # The status line with headers, then the body after the terminator.
   def split_response(bytes)
     cut = bytes.index("\r\n\r\n")

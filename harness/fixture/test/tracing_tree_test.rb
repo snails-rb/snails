@@ -1,26 +1,13 @@
 require_relative "test_helper"
 require_relative "harness_runner"
 require_relative "test_database"
+require_relative "support/span_capture"
 
 # The end-to-end span tree: request → app → DB, request → app → producer, and
 # the job run as a separate consumer trace with its own DB child.
 TestDatabase.configure!("tracing_tree")
 
 class TracingTreeTest < TestBase
-  class SpanCapture
-    def initialize
-      @spans = []
-    end
-
-    def spans
-      @spans
-    end
-
-    def deliver(spans)
-      spans.each { |span| @spans.push(span) }
-    end
-  end
-
   def setup
     Snails.logger.transport = nil
     Snails.logger.output = CapturedLog.new
