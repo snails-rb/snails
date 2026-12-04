@@ -1,0 +1,6 @@
+ok test_numericality_checks_type_and_bounds
+ok test_numericality_comparison_options
+ok test_numericality_with_a_typed_integer_attribute
+ok test_numericality_true_checks_number
+ok test_numericality_message_override
+FormNumericalityTest: 5 tests passed

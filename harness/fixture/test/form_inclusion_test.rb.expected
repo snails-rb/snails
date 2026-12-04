@@ -1,0 +1,10 @@
+ok test_inclusion_membership_and_blank_guard
+ok test_exclusion_membership
+ok test_inclusion_accepts_a_range
+ok test_inclusion_checks_every_array_element
+ok test_inclusion_accepts_a_custom_member_list
+ok test_inclusion_accepts_a_set
+ok test_inclusion_and_exclusion_keep_declaration_order
+ok test_inclusion_message_override
+ok test_inclusion_declaration_rejects_unusable_delimiters
+FormInclusionTest: 9 tests passed

@@ -1,0 +1,10 @@
+ok test_custom_validator_adds_string_message
+ok test_call_level_options_apply_to_every_rule
+ok test_rejects_non_field_and_unknown_rule
+ok test_rejects_option_typos_and_missing_options
+ok test_unresolvable_custom_key_raises
+ok test_default_scope_used_when_undeclared
+ok test_rule_message_override
+ok test_allow_nil_and_unless_guard_rules
+ok test_cross_field_rule_reads_input_type_valid
+FormRulesTest: 9 tests passed
