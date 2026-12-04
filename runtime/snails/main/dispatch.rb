@@ -6,11 +6,40 @@ module Snails
     #
     # The app's `config/routes.rb` declares `Snails::RouteTable.table`; it is
     # memoized because `Snails::RouteTable.table` constructs every Route on each
-    # call.
+    # call. The table is frozen because an app reads the same rows dispatch
+    # matches; neither side may rewrite the other's view.
     #
     # @return [Array<ActionDispatch::Router::Route>] the app's routes
     def self.route_table
-      @route_table ||= Snails::RouteTable.table
+      @route_table ||= Snails::RouteTable.table.freeze
+    end
+
+    # the routes declared for one controller action, keyed by the identity
+    # request traces and logs carry (`snails.controller`, `snails.action`).
+    # One controller/action pair may sit on more than one row (GET and POST on
+    # one path, or an alias), so every match is returned in table order.
+    #
+    # @param controller_name [String] the controller class name, e.g. "Api::PostsController"
+    # @param action_name [String, Symbol] the action name, e.g. "show" or :show
+    # @return [Array<ActionDispatch::Router::Route>] every matching row; empty when none
+    # @raise [ArgumentError] the controller name is not a String, or the action is neither a String nor a Symbol
+    # @example
+    #   Snails::Main.routes_for("Api::PostsController", "show")
+    def self.routes_for(controller_name, action_name)
+      unless controller_name.is_a?(String)
+        raise ArgumentError, "routes_for: controller_name must be a String"
+      end
+      unless action_name.is_a?(String) || action_name.is_a?(Symbol)
+        raise ArgumentError, "routes_for: action_name must be a String or Symbol"
+      end
+      wanted_action = action_name.to_s
+      rows = []
+      Snails::Main.route_table.each do |route|
+        next if route.controller.name != controller_name
+        next if route.action.to_s != wanted_action
+        rows << route
+      end
+      rows
     end
 
     # the request body's own params: urlencoded fields and multipart text

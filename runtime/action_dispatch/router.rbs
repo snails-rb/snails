@@ -5,9 +5,9 @@ module ActionDispatch
       def pattern: () -> String
       def controller: () -> Class
       def action: () -> Symbol
-      def req_format: () -> Symbol?
-      def int_params: () -> String
-      def pattern_parts: () -> Array[String]
+      private def req_format: () -> Symbol?
+      private def int_params: () -> String
+      private def pattern_parts: () -> Array[String]
 
       def initialize: (String verb, String pattern, Class controller, Symbol action, ?Symbol? req_format, ?String int_params) -> void
     end
