@@ -4,10 +4,6 @@ require_relative "harness_runner"
 # The controller HTTP authentication entry points — token/basic parsing and
 # the private parser behind them.
 class HttpAuthenticationTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def controller_with(header)
     c = ActionController::API.new
     c.request = ActionDispatch::Request.for({ "HTTP_AUTHORIZATION" => header })

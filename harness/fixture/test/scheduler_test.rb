@@ -8,10 +8,6 @@ class SchedulerTest < TestBase
     Tep::Scheduler.clear
   end
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # A spawned fiber is tracked until it runs; clear drops it.
   def test_spawn_and_clear_track_fibers
     Tep::Scheduler.spawn_fiber(Fiber.new { 0 })

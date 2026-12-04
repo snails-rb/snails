@@ -16,10 +16,6 @@ class EnumTest < TestBase
     TestDatabase.exec("INSERT INTO things (status) VALUES (0), (1)")
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def cell(id, col)
     rows = Sqlx::Base.rows_by_sql("SELECT #{col} FROM things WHERE id = ?", [id])
     rows.empty? ? nil : rows[0][col]

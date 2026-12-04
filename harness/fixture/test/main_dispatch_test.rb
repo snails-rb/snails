@@ -13,10 +13,6 @@ Snails.env = "test"
 # context is cleared when the action ends; the JSON shapes for a route miss and
 # malformed params are the other half.
 class MainDispatchTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def build_request(verb, path)
     req = Tep::Request.new
     req.verb = verb

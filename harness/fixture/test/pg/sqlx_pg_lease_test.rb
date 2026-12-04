@@ -24,10 +24,6 @@ class PgLeaseTest < TestBase
     Sqlx::Database.exec("CREATE TABLE lease_items (id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL)")
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def backend_pid
     Sqlx::Base.rows_by_sql("SELECT pg_backend_pid() AS pid", [])[0]["pid"].to_i
   end

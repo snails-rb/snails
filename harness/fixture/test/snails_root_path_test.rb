@@ -5,10 +5,6 @@ require_relative "harness_runner"
 # process working directory ("."), and AppPath answers interpolation, join,
 # +, and the implicit conversion File methods use.
 class SnailsRootPathTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The root is "." so interpolated paths stay byte-identical.
   def test_root_is_the_working_directory
     assert_equal ".", Snails.root.to_s

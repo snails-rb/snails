@@ -8,14 +8,6 @@ require_relative "harness_runner"
 Snails.env = "test"
 
 class CookieTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
-  def assert_includes(text, expected)
-    raise("expected #{text.inspect} to include #{expected.inspect}") unless text.include?(expected)
-  end
-
   def build_request(path)
     req = Tep::Request.new
     req.verb = "GET"

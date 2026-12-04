@@ -7,10 +7,6 @@ require_relative "../snails-core/snails/harness"
 # of being sent as another verb. The live case drives the fixture's CORS
 # policy, so the preflight answer is the dispatcher's, not a stub.
 class HarnessRequestTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # A preflight through the harness helper reaches the fixture's dispatcher
   # and comes back as the policy's 204 with the allow headers.
   def test_options_helper_sends_a_preflight

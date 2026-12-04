@@ -6,10 +6,6 @@ require_relative "harness_runner"
 # and pins ENV["TZ"] for libc. The fixture's config/environment.rb writes the
 # zone at boot; `Snails.app.time_zone` reads it back as an IANA identifier.
 class TzMappingTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # Registered zone names translate to their IANA identifier —
   # including Seoul, which apps set as `Snails.time_zone`.
   def test_registered_names_map

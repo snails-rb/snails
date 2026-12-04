@@ -5,10 +5,6 @@ require_relative "harness_runner"
 # after the first render: a second render still answers, so it read the cached
 # value instead of the file.
 class TimeZoneCacheTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def test_zone_data_is_reused_after_the_source_file_disappears
     dir = "/tmp/snails_zone_cache_test"
     zone = "#{dir}/Asia/Seoul"

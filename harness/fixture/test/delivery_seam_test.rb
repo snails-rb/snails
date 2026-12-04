@@ -9,10 +9,6 @@ require_relative "harness_runner"
 # generated test-mode registration (DeliveryLog) is replaced per case here
 # and asserted by delivery_log_test.
 class DeliverySeamTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def new_message
     ActionMailer::Message.new({ to: "user@example.com", subject: "s", body: "b" })
   end

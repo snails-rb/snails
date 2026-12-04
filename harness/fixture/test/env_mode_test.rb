@@ -8,10 +8,6 @@ require_relative "harness_runner"
 # raising (mode is read on the request path). `Snails.env=` replaces the
 # mode in-process, which these cases use instead of mutating ENV.
 class EnvModeTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def test_mode_predicates
     prev = ENV["SNAILS_ENV"]
 

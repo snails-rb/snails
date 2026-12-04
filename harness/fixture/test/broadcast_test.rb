@@ -8,10 +8,6 @@ class BroadcastTest < TestBase
     Tep::Broadcast.clear
   end
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # Subscribe registers a topic/fd, the counters report it, and unsubscribe
   # drops it.
   def test_subscribe_and_unsubscribe

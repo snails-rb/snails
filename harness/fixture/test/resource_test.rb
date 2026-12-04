@@ -7,10 +7,6 @@ require_relative "harness_runner"
 # action set (no collection index, no HTML new/edit). Pure table
 # construction; no server.
 class ResourceTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The rows are the requests a singular resource takes, in REST order: GET
   # show, POST create, PUT update, DELETE destroy, all on the same path.
   def test_four_rows_on_one_path

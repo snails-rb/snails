@@ -5,10 +5,6 @@ require_relative "harness_runner"
 # without SQL values or comments. The summary follows the OTel shape:
 # operation and target pairs in the order the statement names them.
 class SqlxQuerySummaryTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def assert_summary(expected, sql, system = "sqlite")
     assert_equal expected, Sqlx::Trace::QuerySummary.summary(sql, system)
   end

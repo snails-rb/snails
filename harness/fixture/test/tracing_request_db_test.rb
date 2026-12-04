@@ -39,10 +39,6 @@ class TracingRequestDbTest < TestBase
     TestDatabase.exec("INSERT INTO trace_items (id, name) VALUES (1, 'alpha')")
   end
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def enable_tracing
     capture = SpanCapture.new
     Snails.tracer.transport = capture

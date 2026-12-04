@@ -8,10 +8,6 @@ require_relative "harness_runner"
 # fix — see snails-core/ext/object.rb), and Time date helpers (the slice that
 # accepted the typed Time boundary contract — snails-core/ext/time.rb).
 class ExtTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # Units build the runtime Duration, so `.to_i` answers seconds and the
   # Duration instance methods (`ago`/`from_now`) carry the arithmetic.
   def test_integer_units_return_duration

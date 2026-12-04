@@ -13,10 +13,6 @@ class LoggerRequestDbTest < TestBase
     Snails.logger.level = :info
   end
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def dispatch_get(path)
     req = Tep::Request.new
     req.verb = "GET"

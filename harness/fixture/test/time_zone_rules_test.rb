@@ -4,10 +4,6 @@ require_relative "harness_runner"
 # Time zone DST rules past the explicit TZif transitions — `in_time_zone`
 # reads the POSIX footer through the private `rule_transition_seconds` helper.
 class TimeZoneRulesTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # 2050 is past the explicit transitions in the zone file, so both offsets
   # come from the POSIX rule: EDT (-4) in July, EST (-5) in January.
   def test_posix_dst_rule_offsets

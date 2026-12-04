@@ -9,22 +9,6 @@ ENV["SECRET_KEY_BASE"] = "test-secret"
 Snails.env = "test"
 
 class MessageVerifierTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
-  def assert_nil_value(actual)
-    raise("expected nil, got #{actual.inspect}") unless actual.nil?
-  end
-
-  def assert_true(value)
-    raise("expected true, got #{value.inspect}") unless value == true
-  end
-
-  def assert_includes(text, expected)
-    raise("expected #{text.inspect} to include #{expected.inspect}") unless text.include?(expected)
-  end
-
   def test_round_trip
     verifier = Snails::MessageVerifier.new("secret")
     token = verifier.generate("abc")
@@ -34,21 +18,21 @@ class MessageVerifierTest < TestBase
   def test_tampered_token_returns_nil
     verifier = Snails::MessageVerifier.new("secret")
     token = verifier.generate("abc")
-    assert_nil_value verifier.verified("x" + token)
+    assert_nil verifier.verified("x" + token)
   end
 
   def test_wrong_purpose_returns_nil
     verifier = Snails::MessageVerifier.new("secret")
     token = verifier.generate("abc", purpose: "reset")
     assert_equal "abc", verifier.verified(token, purpose: "reset")
-    assert_nil_value verifier.verified(token, purpose: "cookie.session")
+    assert_nil verifier.verified(token, purpose: "cookie.session")
   end
 
   def test_wrong_secret_returns_nil
     verifier = Snails::MessageVerifier.new("secret")
     token = verifier.generate("abc")
     other = Snails::MessageVerifier.new("other")
-    assert_nil_value other.verified(token)
+    assert_nil other.verified(token)
   end
 
   # Equal Strings compare true; a byte difference or a length difference
@@ -81,13 +65,13 @@ class MessageVerifierTest < TestBase
     token = generic.generate("abc", purpose: "cookie.session")
     assert_equal "abc", generic.verified(token, purpose: "cookie.session")
     jar = ActionController::CookieJar.new({ "session" => token })
-    assert_nil_value jar.signed[:session]
+    assert_nil jar.signed[:session]
   end
 
   # A plain cookie is not a signed token.
   def test_unsigned_cookie_reads_nil
     jar = ActionController::CookieJar.new({ "session" => "abc" })
-    assert_nil_value jar.signed[:session]
+    assert_nil jar.signed[:session]
   end
 
   def test_signed_cookie_round_trip
@@ -101,14 +85,14 @@ class MessageVerifierTest < TestBase
     jar = ActionController::CookieJar.new
     jar.signed[:session] = "abc"
     tampered = ActionController::CookieJar.new({ "session" => "x" + jar.raw(:session) })
-    assert_nil_value tampered.signed[:session]
+    assert_nil tampered.signed[:session]
   end
 
   def test_signed_cookie_other_name_returns_nil
     jar = ActionController::CookieJar.new
     jar.signed[:session] = "abc"
     other = ActionController::CookieJar.new({ "other" => jar.raw(:session) })
-    assert_nil_value other.signed[:other]
+    assert_nil other.signed[:other]
   end
 
   def test_signed_cookie_keeps_options
@@ -165,9 +149,9 @@ class MessageVerifierTest < TestBase
   # signature all fail without raising.
   def test_malformed_token_returns_nil
     verifier = Snails::MessageVerifier.new("secret")
-    assert_nil_value verifier.verified("")
-    assert_nil_value verifier.verified("abc")
-    assert_nil_value verifier.verified("abc.")
+    assert_nil verifier.verified("")
+    assert_nil verifier.verified("abc")
+    assert_nil verifier.verified("abc.")
   end
 end
 

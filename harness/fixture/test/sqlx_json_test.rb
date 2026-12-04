@@ -9,10 +9,6 @@ require_relative "harness_runner"
 # into the column, and a String payload is a JSON string — not the
 # "already serialized" text the old passthrough assumed.
 class JsonTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def argument_error?
     begin
       yield

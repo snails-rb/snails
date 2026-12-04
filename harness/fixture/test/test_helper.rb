@@ -1,6 +1,8 @@
-# Harness test helper — loads the boot order only (no DB configure:
-# harness cases drive instances and never touch server or DB).
+# Harness test helper — loads the boot order and the shared test assertions
+# (no DB configure: harness cases drive instances and never touch server or
+# DB).
 require_relative "../boot"
+require_relative "support/assertions"
 
 # Captures the logger's failure reports so a snapshot stays stable — the
 # default line carries a clock and a pid. Messages only: the line format is
@@ -45,6 +47,8 @@ class RecordCapture
 end
 
 class TestBase
+  include TestAssertions
+
   def setup
   end
 end

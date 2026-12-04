@@ -45,10 +45,6 @@ class LoggerEventsTest < TestBase
     ActiveJob.queue_adapter = ActiveJob::ProcessQueue
   end
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def event_record(name)
     @capture.records.each do |record|
       return record if record.event == name

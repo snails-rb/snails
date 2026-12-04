@@ -16,10 +16,6 @@ class RequestCacheTest < TestBase
     Sqlx::Database.exec("INSERT INTO cache_items (id, name) VALUES (1, 'alpha'), (2, 'beta'), (3, 'gamma')")
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def count_marker(marker)
     rows = Sqlx::Base.rows_by_sql("SELECT COUNT(*) AS total FROM cache_items /* #{marker} */")
     rows[0]["total"].to_i

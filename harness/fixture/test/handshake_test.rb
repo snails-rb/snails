@@ -4,10 +4,6 @@ require_relative "harness_runner"
 # Tep::WebSocket::Handshake — the server-side upgrade check and response, and
 # the private header helpers behind them.
 class HandshakeTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The response is a 101 head with the accept key, and it echoes a chosen
   # subprotocol only when one is present.
   def test_build_response

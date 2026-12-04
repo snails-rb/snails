@@ -6,10 +6,6 @@ require_relative "harness_runner"
 # the strong-parameters filter with String keys, and the require-plus-shape
 # read that keeps a scalar key from carrying a nested Hash or Array.
 class ParametersTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def parameter_missing?
     begin
       yield

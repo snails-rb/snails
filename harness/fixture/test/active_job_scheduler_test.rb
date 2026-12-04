@@ -25,10 +25,6 @@ class JobSchedulerTest < TestBase
     Snails.logger.level = :info
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The callback body — it touches the DB, so a missing loop-side lease
   # fails here rather than silently borrowing a request's handle.
   def mark

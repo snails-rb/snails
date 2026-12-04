@@ -7,10 +7,6 @@ require_relative "harness_runner"
 class LoggerGoldenTest < TestBase
   FILE = "../logging/golden.json"
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # All four events become records in the contract format, with resource and
   # context kept separate.
   def test_golden_fixture_builds_the_p0_records

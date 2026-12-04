@@ -3,10 +3,6 @@ require_relative "harness_runner"
 
 # Tep::Url — percent coding and query parsing, and the private hex helpers.
 class UrlTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The percent codec round-trips a space and a reserved byte; a plus in a
   # query string reads back as a space.
   def test_escape_and_unescape_round_trip

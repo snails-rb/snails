@@ -8,10 +8,6 @@ require_relative "harness_runner"
 # rule, this fails instead of silently running the core default in
 # production.
 class MainOverrideTest < TestBase
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def test_app_override_wins
     assert_equal "app:configure_database!", Snails::Main.configure_database!
   end

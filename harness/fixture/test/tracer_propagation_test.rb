@@ -7,10 +7,6 @@ class TracerPropagationTest < TestBase
   TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
   PARENT_SPAN_ID = "b7ad6b7169203331"
 
-  def assert_equal(expected, actual)
-    raise("expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def assert_argument_error(work)
     begin
       work.call

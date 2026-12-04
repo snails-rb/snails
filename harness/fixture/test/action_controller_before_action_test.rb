@@ -10,10 +10,6 @@ require_relative "harness_runner"
 # is not part of the dialect — spinel never calls the inherited hook, so
 # filters register on the controller that runs them.
 class BeforeActionTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # Registration: a class-body before_action lands as
   # [owner, [symbols], only-list, except-list].
   def test_registration

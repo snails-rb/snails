@@ -15,10 +15,6 @@ class WriteTest < TestBase
     TestDatabase.exec("CREATE TABLE w_uniq (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)")
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   def cell(id, col)
     rows = Sqlx::Base.rows_by_sql("SELECT #{col} FROM w WHERE id = ?", [id])
     rows.empty? ? nil : rows[0][col]

@@ -8,10 +8,6 @@ require_relative "harness_runner"
 # NoMemoryError are re-raised. Each loop spells the native `rescue` itself;
 # this module owns only the class decision.
 class ErrorBoundaryTest < TestBase
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # A plain application error is a unit failure: the caller records it and
   # moves to the next unit.
   def test_a_standard_error_is_not_fatal

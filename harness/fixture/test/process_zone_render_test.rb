@@ -27,10 +27,6 @@ class ProcessZoneRenderTest < TestBase
     TestDatabase.exec("INSERT INTO zone_times (id, at) VALUES (1, '2024-01-02 03:04:05.000006')")
   end
 
-  def assert_equal(expected, actual, msg = nil)
-    raise(msg || "expected #{expected.inspect}, got #{actual.inspect}") unless expected == actual
-  end
-
   # The setter hands the zone to libc: the clock reads the pinned offset, not
   # the host's.
   def test_time_now_reads_the_pinned_offset
