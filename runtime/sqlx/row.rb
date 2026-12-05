@@ -7,29 +7,35 @@ module Sqlx
     # Builds a record from one row's column values. A model that reads its
     # columns through `read_attribute` needs no `initialize` of its own.
     #
-    # Keys are checked against `only_columns` here, so a typo raises at the
-    # constructor instead of reading as nil later. Missing keys are allowed:
-    # an unselected column reads as nil.
+    # String and Symbol keys both name a column; the constructor stores
+    # Symbol keys. Keys are checked against `only_columns` after
+    # normalization, so a typo raises at the constructor instead of reading
+    # as nil later. Missing keys are allowed: an unselected column reads as
+    # nil. When both spellings carry a key, the later entry wins.
     #
-    # @param attrs [Hash{Symbol => Object}] the row's column values, keyed by
-    #   column name
-    # @raise [ArgumentError] a key is not one of the model's declared columns
+    # @param attrs [Hash{String, Symbol => Object}] the row's column values,
+    #   keyed by column name
+    # @raise [ArgumentError] a key is not a String or Symbol, or is not one of
+    #   the model's declared columns
     # @raise [NotImplementedError] the model declares no `only_columns` (an
     #   empty call never reaches the check)
     # @example record building — the class-side factory hands its columns over
     #   def self.from_row(row)
     #     new(id: row["id"], name: row["name"])
     #   end
+    # @example a permit result reaches the model without a key loop
+    #   Device.new(**params.permit(:uuid, :host_info, :network_info, :software_info))
     def initialize(**attrs)
-      unless attrs.empty?
+      normalized = Sqlx::Attributes.normalize(attrs)
+      unless normalized.empty?
         declared = self.class.only_columns
-        attrs.each_key do |key|
+        normalized.each_key do |key|
           unless declared.include?(key)
             raise ArgumentError, "unknown attribute #{key} for #{self.class.table_name}"
           end
         end
       end
-      @attrs = attrs
+      @attrs = normalized
     end
 
     # Returns the stored value for a column. The model's accessor loop sends

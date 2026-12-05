@@ -34,6 +34,9 @@ ok test_loop_fetch_many
 ok test_loop_declarations
 ok test_loop_count
 ok test_loop_cross_class_typed_array
+ok test_loop_string_keys_are_normalized
 ok test_loop_unknown_attribute_raises
+ok test_loop_unknown_string_attribute_raises
+ok test_attributes_normalize_mixed_keys_and_last_wins
 ok test_loop_missing_attribute_is_nil
-SqlxIterationTest: 38 tests passed
+SqlxIterationTest: 41 tests passed

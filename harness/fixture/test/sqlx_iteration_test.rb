@@ -387,6 +387,14 @@ class SqlxIterationTest < SqlxTestBase
     assert_equal "alpha", rows[0].name
   end
 
+  # String keys from a permit result reach the model constructor and
+  # are normalized to the Symbol keys the reader loop uses.
+  def test_loop_string_keys_are_normalized
+    row = SqlxLoopModel.new(**{ "id" => 9, "name" => "nine" })
+    assert_equal 9, row.id
+    assert_equal "nine", row.name
+  end
+
   # Entry validation: a keyword that is not a declared column
   # raises at initialize — a typo raises here, never a silent nil
   # from the accessor later.
@@ -397,6 +405,27 @@ class SqlxIterationTest < SqlxTestBase
       return
     end
     raise "expected ArgumentError from SqlxLoopModel#initialize"
+  end
+
+  # A String typo is checked after normalization, so it cannot slip past
+  # only_columns by carrying the other key spelling.
+  def test_loop_unknown_string_attribute_raises
+    begin
+      SqlxLoopModel.new(**{ "id" => 1, "naem" => "typo" })
+    rescue ArgumentError
+      return
+    end
+    raise "expected ArgumentError from SqlxLoopModel#initialize"
+  end
+
+  # The one-way attribute normalizer keeps the later spelling when a
+  # String key and its Symbol form both appear, and leaves nested values
+  # untouched.
+  def test_attributes_normalize_mixed_keys_and_last_wins
+    attrs = Sqlx::Attributes.normalize({ "id" => 1, name: "first", "name" => "last" })
+    assert_equal({ id: 1, name: "last" }, attrs)
+    assert_equal true, attrs.key?(:id)
+    assert_equal false, attrs.key?("id")
   end
 
   # Partial construction: a column left out reads as nil — an
@@ -445,6 +474,9 @@ FixtureRunner.run(SqlxIterationTest, [
   "test_loop_declarations",
   "test_loop_count",
   "test_loop_cross_class_typed_array",
+  "test_loop_string_keys_are_normalized",
   "test_loop_unknown_attribute_raises",
+  "test_loop_unknown_string_attribute_raises",
+  "test_attributes_normalize_mixed_keys_and_last_wins",
   "test_loop_missing_attribute_is_nil"
 ])
