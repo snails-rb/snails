@@ -1,12 +1,14 @@
 ok test_delete_rejects_a_non_decimal_string
 ok test_update_rejects_a_non_decimal_string
 ok test_create_returns_persisted_record
+ok test_create_accepts_string_keys
 ok test_create_with_explicit_id_returns_that_row
 ok test_create_caller_timestamp_wins
 ok test_create_empty_attrs_raises
 ok test_create_unique_violation_raises_not_unique
 ok test_create_base_raises
 ok test_update_returns_persisted_record
+ok test_update_accepts_string_keys
 ok test_update_refreshes_updated_at
 ok test_update_caller_timestamp_wins
 ok test_update_unknown_id_raises
@@ -42,4 +44,4 @@ ok test_delete_all_base_raises
 ok test_update_encodes_json_column
 ok test_update_all_encodes_json_column
 ok test_upsert_all_encodes_json_column
-SqlxModelWriteTest: 44 tests passed
+SqlxModelWriteTest: 46 tests passed

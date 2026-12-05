@@ -599,20 +599,23 @@ module Sqlx
     # adapter's driver error. Keys are code, not input: an unknown column
     # surfaces as a SQL error.
     #
-    # @param attrs [Hash{Symbol => Object}] column => value. A declared
+    # @param attrs [Hash{String, Symbol => Object}] column => value. A declared
     #   `created_at`/`updated_at` the caller did not pass is filled with the
     #   current UTC time — one value shared by both columns, so an insert's two
-    #   timestamps agree. A timestamp the caller passed wins.
+    #   timestamps agree. A timestamp the caller passed wins. String keys are
+    #   normalized to Symbols; the later spelling wins when both appear.
     # @return [Object] the stored record, re-read by its `id` — never nil (the
     #   row was just written)
-    # @raise [ArgumentError] empty attrs — there is no row and no columns to
-    #   insert
+    # @raise [ArgumentError] attrs is not a Hash, a key is neither a String nor
+    #   a Symbol, or attrs is empty — there is no row and no columns to insert
     # @raise [NotImplementedError] the model has not declared
     #   `table_name` / `only_columns` (the declaration stubs raise)
     # @raise [Sqlx::RecordNotUnique] a UNIQUE constraint rejects the insert
     # @example
     #   Post.create!({ title: "hello", body: "world" })
+    #   Post.create!({ "title" => "hello", "body" => "world" })
     def create!(attrs)
+      attrs = Sqlx::Attributes.normalize(attrs)
       raise ArgumentError, "create!: attrs must not be empty" if attrs.empty?
       declared = only_columns.map { |column| column.to_s }
       columns = []
@@ -656,10 +659,12 @@ module Sqlx
     #
     # @param id [Integer, String] the `id` of the row to rewrite — the same
     #   `id` column `find` looks up
-    # @param attrs [Hash{Symbol => Object}] column => value, the `create!`
-    #   binding contract; a passed `updated_at` wins over the automatic one.
+    # @param attrs [Hash{String, Symbol => Object}] column => value, the
+    #   `create!` binding contract; a passed `updated_at` wins over the
+    #   automatic one. String keys are normalized to Symbols.
     # @return [Object] the re-read record — never nil on success
-    # @raise [ArgumentError] empty attrs — there is nothing to rewrite
+    # @raise [ArgumentError] attrs is not a Hash, a key is neither a String nor
+    #   a Symbol, or attrs is empty — there is nothing to rewrite
     #   (timestamp-only writes belong to a dedicated entry, not this one)
     # @raise [Sqlx::RecordNotFound] no row has that `id`
     # @raise [Sqlx::CastError] the model declares `id` in `integer_columns` and
@@ -668,7 +673,9 @@ module Sqlx
     #   `table_name` / `only_columns` (the declaration stubs raise)
     # @example
     #   Post.update!(42, { title: "revised" })
+    #   Post.update!(42, { "title" => "revised" })
     def update!(id, attrs)
+      attrs = Sqlx::Attributes.normalize(attrs)
       raise ArgumentError, "update!: attrs must not be empty" if attrs.empty?
       id = cast_id(id)
       declared = only_columns.map { |column| column.to_s }
@@ -704,9 +711,9 @@ module Sqlx
     # @param conditions [Hash{Symbol => Object}, nil] the `where_clause`
     #   conditions contract, with values bound; nil means the whole table (no
     #   WHERE clause at all)
-    # @param attrs [Hash{Symbol => Object}] column => value, the `create!`
-    #   binding contract for the SET half. Keys are code: an unknown column is a
-    #   SQL error.
+    # @param attrs [Hash{String, Symbol => Object}] column => value, the
+    #   `create!` binding contract for the SET half. Keys are code: an unknown
+    #   column is a SQL error. String keys are normalized to Symbols.
     # @return [Integer] the number of rows changed — 0 when no row matched
     # @raise [ArgumentError] an empty conditions hash — the whole-table rewrite
     #   is spelled nil, so an empty hash means the condition builder broke; or
@@ -723,6 +730,7 @@ module Sqlx
       if !conditions.nil? && conditions.empty?
         raise ArgumentError, "update_all!: conditions must not be an empty hash — pass nil to rewrite the whole table"
       end
+      attrs = Sqlx::Attributes.normalize(attrs)
       raise ArgumentError, "update_all!: attrs must not be empty" if attrs.empty?
       sets = []
       values = []

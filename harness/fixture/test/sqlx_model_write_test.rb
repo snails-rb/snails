@@ -35,6 +35,14 @@ class SqlxModelWriteTest < SqlxTestBase
     assert_equal rec.created_at, rec.updated_at
   end
 
+  # A permit result carries String keys; create! normalizes them at the
+  # model entry instead of making the controller copy the attrs.
+  def test_create_accepts_string_keys
+    rec = SqlxWriteEntryModel.create!({ "name" => "string", "email" => "string@example.com" })
+    assert_equal "string", rec.name
+    assert_equal "string@example.com", rec.email
+  end
+
   # An explicit id is the id the caller wrote: the INSERT's RETURNING row
   # answers it, so a session last-insert value cannot answer for another
   # row (or fall out of the sequence entirely).
@@ -96,6 +104,14 @@ class SqlxModelWriteTest < SqlxTestBase
     assert_equal "u@example.com", updated.email
     assert_equal rec.created_at, updated.created_at
     assert_equal false, updated.updated_at.nil?
+  end
+
+  # update! normalizes String keys at the model entry too.
+  def test_update_accepts_string_keys
+    rec = SqlxWriteEntryModel.create!({ name: "before", email: "u@example.com" })
+    updated = SqlxWriteEntryModel.update!(rec.id, { "name" => "after" })
+    assert_equal "after", updated.name
+    assert_equal "u@example.com", updated.email
   end
 
   # The timestamp is refreshed, not passed through: a stale updated_at is
@@ -504,12 +520,14 @@ FixtureRunner.run(SqlxModelWriteTest, [
   "test_delete_rejects_a_non_decimal_string",
   "test_update_rejects_a_non_decimal_string",
   "test_create_returns_persisted_record",
+  "test_create_accepts_string_keys",
   "test_create_with_explicit_id_returns_that_row",
   "test_create_caller_timestamp_wins",
   "test_create_empty_attrs_raises",
   "test_create_unique_violation_raises_not_unique",
   "test_create_base_raises",
   "test_update_returns_persisted_record",
+  "test_update_accepts_string_keys",
   "test_update_refreshes_updated_at",
   "test_update_caller_timestamp_wins",
   "test_update_unknown_id_raises",

@@ -1,0 +1,5 @@
+module Sqlx
+  module Attributes
+    def self.normalize: (Hash[untyped, untyped] attrs) -> Hash[Symbol, untyped]
+  end
+end
