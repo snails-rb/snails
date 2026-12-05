@@ -603,7 +603,8 @@ module Sqlx
     #   `created_at`/`updated_at` the caller did not pass is filled with the
     #   current UTC time — one value shared by both columns, so an insert's two
     #   timestamps agree. A timestamp the caller passed wins. String keys are
-    #   normalized to Symbols; the later spelling wins when both appear.
+    #   normalized to Symbols; when both key types name the same column, the
+    #   later entry wins.
     # @return [Object] the stored record, re-read by its `id` — never nil (the
     #   row was just written)
     # @raise [ArgumentError] attrs is not a Hash, a key is neither a String nor

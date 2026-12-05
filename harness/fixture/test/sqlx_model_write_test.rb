@@ -22,7 +22,7 @@ class SqlxModelWriteTest < SqlxTestBase
     raise "expected Sqlx::CastError from SqlxCaptureModel.update!"
   end
 
-  # create! end to end: the attrs keys become the INSERT columns, the
+  # create! end to end: the attribute keys become the INSERT columns, the
   # declared timestamps fill themselves with ONE shared value, and the
   # call hands back the persisted row re-read by its id.
   def test_create_returns_persisted_record
@@ -36,7 +36,7 @@ class SqlxModelWriteTest < SqlxTestBase
   end
 
   # A permit result carries String keys; create! normalizes them at the
-  # model entry instead of making the controller copy the attrs.
+  # model boundary instead of making the controller rewrite the keys.
   def test_create_accepts_string_keys
     rec = SqlxWriteEntryModel.create!({ "name" => "string", "email" => "string@example.com" })
     assert_equal "string", rec.name
@@ -106,7 +106,7 @@ class SqlxModelWriteTest < SqlxTestBase
     assert_equal false, updated.updated_at.nil?
   end
 
-  # update! normalizes String keys at the model entry too.
+  # update! normalizes String keys at the model boundary too.
   def test_update_accepts_string_keys
     rec = SqlxWriteEntryModel.create!({ name: "before", email: "u@example.com" })
     updated = SqlxWriteEntryModel.update!(rec.id, { "name" => "after" })
@@ -179,7 +179,7 @@ class SqlxModelWriteTest < SqlxTestBase
     assert_equal "c", rows[2]["name"]
   end
 
-  # update_all! accepts String attrs keys through the same entry
+  # update_all! accepts String attribute keys through the same boundary
   # normalization as create! and update!.
   def test_update_all_accepts_string_keys
     SqlxWriteEntryModel.create!({ name: "a", email: "a@example.com" })

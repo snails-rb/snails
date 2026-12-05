@@ -49,7 +49,7 @@ module ActionDispatch
       end
 
       # did the request carry a file under `key`? The file counterpart of a
-      # present-value check on the text fields beside it.
+      # present-value check on text fields.
       #
       # @param sub [Hash{String => Object}] the params sub-hash to look in
       # @param key [String] the field name to read

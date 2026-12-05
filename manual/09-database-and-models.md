@@ -18,7 +18,7 @@ A model may add class methods and instance methods for its own domain. It doesn'
 
 ## Read and write
 
-Conditions are plain hashes with Symbol keys. Attributes accept String or Symbol keys; the model entry normalizes String keys to Symbols, so a `params.permit` result can go straight to `create!` or `update!`.
+Conditions are plain hashes with Symbol keys. Attribute hashes accept String or Symbol keys; the model constructor and write methods normalize String keys to Symbols, so a `params.permit` result can go straight to `create!` or `update!`.
 
 ```ruby
 Post.create!({ title: "hello", body: "world" })   # returns the stored row

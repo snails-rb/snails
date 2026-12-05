@@ -3,7 +3,7 @@ require_relative "harness_runner"
 require_relative "support/request"
 
 # JSON scalar types in the params views. A JSON body keeps Integer, Float,
-# true, false, and nil leaves in both `params` and `request.request_parameters`;
+# true, false, and nil values in both `params` and `request.request_parameters`;
 # urlencoded and query values stay Strings. The dispatcher is the real one, so
 # the body parser, the merge order, and the probe controller run together.
 class RequestJsonTypesTest < TestBase
@@ -20,7 +20,7 @@ class RequestJsonTypesTest < TestBase
   end
 
   # A JSON object body keeps every scalar type in both params views, including
-  # nested objects and arrays with mixed leaves.
+  # nested objects and arrays with mixed scalar values.
   def test_json_scalar_types_survive_in_params_and_body_view
     body = '{"limit":5,"ratio":0.5,"dry":false,"note":null,"nested":{"n":2},"items":[1,false,null]}'
     res = dispatch("POST", "/request-probe", "", "application/json", body)

@@ -18,7 +18,7 @@ If you know Rails, you already know most of Snails. You declare routes the same 
 | `Gemfile` and Bundler | `spin.toml` declares what the build needs |
 | A server process you install | One native binary that includes the server |
 | Asset pipeline | Not needed — there is nothing to compile for the browser |
-| `ActionController::Parameters` | A String-keyed Hash with typed values and the `require`/`permit`/`expect` reads (see [Requests and Parameters](07-requests-and-parameters.md)) |
+| `ActionController::Parameters` | A String-keyed Hash whose values keep the request's types, with the `require`/`permit`/`expect` reads (see [Requests and Parameters](07-requests-and-parameters.md)) |
 | `rails generate` | `snails generate`, with one generator: `job_queue` |
 | `rails db:migrate` | `snails migrate apply`, with `load` for first setup |
 | `rails test` | `bin/test` |

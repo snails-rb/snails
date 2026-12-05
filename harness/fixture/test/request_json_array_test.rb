@@ -3,7 +3,7 @@ require_relative "harness_runner"
 require_relative "support/request"
 
 # JSON body arrays in the params views: a JSON array keeps every element, the
-# same shape an urlencoded `tags[]` produces, and JSON scalar leaves keep their
+# same shape a urlencoded `tags[]` produces, and JSON scalar values keep their
 # JSON type. The cases run the real dispatcher so the body reader and the query
 # merge contract are exercised together.
 class RequestJsonArrayTest < TestBase
@@ -23,7 +23,7 @@ class RequestJsonArrayTest < TestBase
   end
 
   # A scalar array keeps every element in both params views, and the scalar
-  # leaves keep the types the JSON body carried.
+  # scalar values keep the types the JSON body carried.
   def test_json_scalar_array_keeps_every_element
     body = '{"tags":["red","blue"],"count":3,"active":true,"empty":null}'
     res = dispatch("POST", "/request-probe", "", "application/json", body)

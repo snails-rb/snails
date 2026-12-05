@@ -3,9 +3,10 @@
 # the former into the latter without making either side accept both.
 module Sqlx
   module Attributes
-    # Copies an attrs Hash into a Symbol-keyed Hash. String keys are converted;
-    # nested values are left untouched. When both spellings carry a key, the
-    # later entry in the Hash wins, the same rule a Hash copy follows.
+    # Copies an attribute Hash into a Symbol-keyed Hash. String keys are
+    # converted; nested values are left untouched. When the same key appears as
+    # both a String and a Symbol, the later entry wins, matching Hash iteration
+    # order.
     #
     # @param attrs [Hash{String, Symbol => untyped}] the attribute keys to normalize
     # @return [Hash{Symbol => untyped}] the Symbol-keyed copy

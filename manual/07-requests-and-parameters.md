@@ -4,7 +4,7 @@ A controller reads one request object and one params object. The params are buil
 
 ## How params are built
 
-JSON, urlencoded, and multipart bodies all reach the controller as the same String-keyed `ActionController::Parameters` (a Hash subclass). A body counts as JSON when its media type is `application/json` or ends with `+json` (`application/vnd.api+json`). A JSON body keeps its JSON leaf types; form, query, and path values are Strings. Nested fields keep their structure:
+JSON, urlencoded, and multipart bodies all reach the controller as the same String-keyed `ActionController::Parameters` (a Hash subclass). A body counts as JSON when its media type is `application/json` or ends with `+json` (`application/vnd.api+json`). A JSON body keeps its scalar types; form, query, and path values are Strings. Nested fields keep their structure:
 
 ```ruby
 # POST /posts/42/comments?page=2, body: {"comment": {"body": "hello"}}
@@ -14,7 +14,7 @@ params["comment"]["body"] # => "hello"
 params["post_id"]       # => "42"       from the route
 ```
 
-A JSON object keeps its nesting, so `{"user": {"name": "Sue"}}` and an urlencoded `user[name]=Sue` build the same tree. A JSON array keeps every element, the same way an urlencoded `tags[]=red&tags[]=blue` does. The values keep the type the client sent: a JSON number is an Integer or Float, a boolean stays `true` or `false`, and `null` stays `nil`. Urlencoded, multipart, query, and path values are Strings.
+A JSON object keeps its nesting, so `{"user": {"name": "Sue"}}` and a urlencoded `user[name]=Sue` build the same tree. A JSON array keeps every element, the same way a urlencoded `tags[]=red&tags[]=blue` does. JSON scalar values keep the type the client sent: a JSON number becomes an Integer or a Float, a boolean stays `true` or `false`, and `null` stays `nil`. Form, query, and path values are Strings.
 
 ```ruby
 # POST /queries?limit=10, body: {"limit":5,"ratio":0.5,"dry":false,"note":null}
@@ -24,11 +24,11 @@ params["dry"]     # => false
 params["note"]    # => nil
 ```
 
-Read an array directly, or filter the keys of its objects with `params.permit`. When a query value shares a name with a JSON body field, the query value wins in `params`; the body-only value stays in `request.request_parameters`.
+Read an array directly, or filter the keys of its objects with `params.permit`. When a query value shares a name with a JSON body field, the query value wins in `params`; the value from the body stays in `request.request_parameters`.
 
-To read only the body, use `request.request_parameters`. It holds the body's fields and nothing else; the query string and the path captures are not merged in. A JSON body keeps its arrays, nested objects, and JSON leaf types there too; a form body keeps its text fields as Strings. Inside a controller, `params` and `request.params` are the same Parameters object.
+To read only the body, use `request.request_parameters`. It holds the body's fields and nothing else; the query string and the path captures are not merged in. A JSON body keeps its arrays, nested objects, and scalar types there too; a form body keeps its text fields as Strings. Inside a controller, `params` and `request.params` are the same Parameters object.
 
-Request params are mutable and String-keyed. `params[:id]` is always `nil`. Read `params["id"]`. `params.require` accepts a Symbol or a String key. `params.permit` and `params.expect` take Symbols for their filters, because the filters are code, not request data; the result keys stay String, and the values keep the type the request carried.
+Request params are mutable and String-keyed. `params[:id]` is always `nil`. Read `params["id"]`. `params.require` accepts a Symbol or a String key. `params.permit` and `params.expect` take Symbols for their filters, because the filters are code, not request data; the result keys stay Strings, and the values keep the type the request carried.
 
 Path captures arrive as Strings. The generated model declares its integer columns, so the model casts the value when it builds the condition:
 
@@ -144,7 +144,7 @@ name = params.require(:name)
 message = params.expect(:message)
 ```
 
-`require` raises `ActionController::ParameterMissing` when the key is absent, `nil`, a blank String, or an empty Hash/Array. `false` is a value and comes back as `false`. The framework turns the exception into a 400 with `{"error":"bad_request"}`, so a missing field never reaches the model as `nil`. For a nested resource, `params.require(:user)` returns the nested Parameters.
+`require` raises `ActionController::ParameterMissing` when the key is absent or its value is `nil`, a blank String, or an empty Hash/Array. `false` is a value and comes back as `false`. The framework turns the exception into a 400 with `{"error":"bad_request"}`, so a missing field never reaches the model as `nil`. For a nested resource, `params.require(:user)` returns the nested Parameters.
 
 `expect` reads one scalar value. It requires the key, applies the scalar filter, and refuses a nested Hash or Array with the same 400. That is the check a hand-written `is_a?` used to make:
 

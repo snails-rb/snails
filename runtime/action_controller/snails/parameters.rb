@@ -1,9 +1,9 @@
 # The request-params object: a String-keyed Hash with the strong-parameters
 # reads an action uses (`require`, `permit`, `expect`). Keys are Strings and
-# values keep the type the request carried: JSON leaves stay Integer, Float,
-# true, false, or nil; form, query, and path values are Strings. `permit`
-# keeps the scalar types Rails permits, and `require` accepts `false` as a
-# present value.
+# values keep the type the request carried: JSON scalar values stay Integer,
+# Float, true, false, or nil; form, query, and path values are Strings.
+# `permit` keeps the scalar values Rails permits, and `require` accepts
+# `false` as a present value.
 #
 # It is a Hash subclass so every existing Hash read (`[]`, `fetch`, `key?`,
 # `each`) keeps working and a form accepts it as input. It carries no
@@ -47,14 +47,15 @@ module ActionController
       value
     end
 
-    # the value the request carried for `name`, or a 400 when it is absent,
-    # nil, blank, or an empty Hash/Array. `false` is a present value, matching
-    # Rails; `0` and a non-empty nested Hash/Array are present too.
+    # the value the request carried for `name`, or a 400 when the key is absent
+    # or the value is nil, a blank String, or an empty Hash/Array. `false` is a
+    # present value, matching Rails; `0` and a non-empty nested Hash/Array are
+    # present too.
     #
     # @param name [String, Symbol] the required key
     # @return [untyped] the value the request carried
-    # @raise [ActionController::ParameterMissing] the value is absent or blank,
-    #   and it is not `false`
+    # @raise [ActionController::ParameterMissing] the key is absent or the value
+    #   is nil, a blank String, or an empty Hash/Array
     # @example
     #   params.require(:message)   # => "hi"
     #   params.require(:enabled)   # => false
@@ -73,12 +74,12 @@ module ActionController
 
     # the strong-parameters filter over this request params tree. Filters are
     # Symbols for scalar keys and Hashes for nested shapes. A Symbol filter
-    # keeps a scalar value of any type except a nested Hash or Array: nil,
-    # false, and numbers stay, matching Rails. `{}` keeps a nested Hash as-is;
-    # an Array keeps only the listed keys of a Hash, or maps each Hash element
-    # of an Array through the same list and passes non-Hash elements through.
-    # A key absent from the request is not added, so an explicit null stays
-    # distinguishable from an absent key.
+    # keeps any scalar value — nil, false, and numbers stay — and drops a
+    # nested Hash or Array, matching Rails. `{}` keeps a nested Hash as-is; an
+    # Array filter keeps only the listed keys of a Hash, or maps each Hash
+    # element of an Array through the same list and passes non-Hash elements
+    # through. A key absent from the request is not added, so an explicit nil
+    # stays distinguishable from an absent key.
     #
     # @param filters [Array<Symbol, Hash>] the allowed keys and their shapes
     # @return [Parameters] the permitted set
@@ -135,8 +136,8 @@ module ActionController
     #
     # @param filters [Array<Symbol, Hash>] the required keys and their shapes
     # @return [untyped] one value, or an Array for several filters
-    # @raise [ActionController::ParameterMissing] a required key is absent,
-    #   blank, or filtered out by its scalar shape
+    # @raise [ActionController::ParameterMissing] the required key is absent,
+    #   its value is blank, or the scalar shape filters it out
     # @example
     #   params.expect(:message)             # => "hi"
     #   params.expect(:enabled)             # => false
