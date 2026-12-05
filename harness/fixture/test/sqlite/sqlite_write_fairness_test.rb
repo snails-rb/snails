@@ -16,7 +16,7 @@ class SqliteWriteFairnessTest < TestBase
   # A transport that answers with a queue-style INSERT, like the default log
   # transport — the pattern that makes a delivery wait on the database.
   class DatabaseWritingTransport
-    def deliver(records)
+    def deliver(batch)
       Sqlx::Base.write("INSERT INTO t (name) VALUES (?)", [ "log" ])
     end
   end

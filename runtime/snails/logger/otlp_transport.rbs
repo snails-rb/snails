@@ -14,7 +14,7 @@ module Snails
       def initialize: (endpoint: String, token: String) -> void
       def url: () -> untyped
       def after_fork: () -> void
-      def deliver: (Array[Record] records) -> void
+      def deliver: (Batch batch) -> void
       def send_encoded: (untyped body) -> bool
     end
   end

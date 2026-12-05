@@ -50,7 +50,7 @@ class LoggerTest < TestBase
       @lock.synchronize { @release = true }
     end
 
-    def deliver(records)
+    def deliver(batch)
       @lock.synchronize { @started = true }
       released = false
       while !released

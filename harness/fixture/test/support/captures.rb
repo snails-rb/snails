@@ -32,7 +32,7 @@ class RecordCapture
     @records
   end
 
-  def deliver(records)
-    records.each { |record| @records << record }
+  def deliver(batch)
+    batch.records.each { |record| @records << record }
   end
 end

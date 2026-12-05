@@ -1,0 +1,13 @@
+module Snails
+  class Logger
+    class Batch
+      @id: String
+      @records: Array[Record]
+
+      def initialize: (String id, Array[Record] records) -> void
+      def id: () -> String
+      def records: () -> Array[Record]
+      def size: () -> Integer
+    end
+  end
+end

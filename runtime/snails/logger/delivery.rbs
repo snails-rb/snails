@@ -21,8 +21,10 @@ module Snails
       end
 
       @transport: untyped
-      @buffer: untyped
+      @buffer: Array[Record]
+      @pending: Array[Batch]
       @buffer_lock: Mutex
+      @delivery_lock: Mutex
       @flush_registered: bool
       @blocked: bool
 
@@ -33,6 +35,9 @@ module Snails
       def register_flush: () -> void
       def deliver: (Record record) -> Exception?
       def flush: () -> Exception?
+      private def drain_pending: () -> Exception?
+      private def batch_from: (Array[Record] records) -> Batch
+      private def retain_note: (Batch batch) -> RetainedBatch?
     end
   end
 end

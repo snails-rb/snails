@@ -147,8 +147,8 @@ class LoggerTraceTest < TestBase
       token: "token"
     )
 
-    transport.deliver([ traced ])
-    transport.deliver([ plain ])
+    transport.deliver(Snails::Logger::Batch.new("trace-test-1", [ traced ]))
+    transport.deliver(Snails::Logger::Batch.new("trace-test-2", [ plain ]))
     assert_equal 2, LoggerTraceQueueAdapter::SUBMITTED.length
     assert_equal "Snails::LogDeliveryJob", LoggerTraceQueueAdapter::SUBMITTED[0][0]
 

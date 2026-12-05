@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "securerandom"
+
 # The external half of logging: buffer records into batches and hand a batch
 # over without letting a transport failure become an app failure.
 #
@@ -67,7 +69,9 @@ module Snails
       def initialize
         @transport = nil
         @buffer = []
+        @pending = []
         @buffer_lock = Mutex.new
+        @delivery_lock = Mutex.new
         @flush_registered = false
         # One-shot note state: the first busy delivery after a successful one
         # reports locally; repeats stay quiet so a long stall does not write a
@@ -82,10 +86,10 @@ module Snails
         @transport
       end
 
-      # replace the record destination. The contract is `deliver(records)` with
-      # an Array of `Record`; nil disables remote delivery. The buffer belongs
-      # to the process, not the transport, so a swap does not discard records
-      # already waiting.
+      # replace the record destination. The contract is `deliver(batch)` with
+      # a `Batch`; nil disables remote delivery. The buffer belongs to the
+      # process, not the transport, so a swap does not discard records already
+      # waiting.
       #
       # @param value [untyped] an object answering `deliver`, or nil
       # @raise [ArgumentError] value is neither nil nor transport-like
@@ -106,7 +110,9 @@ module Snails
       # @return [void]
       def after_fork
         @buffer_lock = Mutex.new
+        @delivery_lock = Mutex.new
         @buffer = []
+        @pending = []
         @blocked = false
         transport = @transport
         if !transport.nil? && transport.respond_to?(:after_fork)
@@ -128,7 +134,8 @@ module Snails
         ActiveJob::Scheduler.register_interval(FLUSH_INTERVAL_SECONDS, ->(_occurrence) { Snails.logger.flush })
       end
 
-      # append one record to the buffer and deliver the batch when it is full.
+      # append one record to the buffer and deliver the pending batches when
+      # the buffer is full.
       #
       # A non-fatal transport failure is returned for the logger to report
       # locally. A busy database keeps the batch for the next flush (a warning,
@@ -142,17 +149,18 @@ module Snails
       def deliver(record)
         return nil if @transport.nil?
 
-        batch = nil
+        queued = false
         @buffer_lock.synchronize do
           @buffer << record
           if @buffer.length >= MAX_RECORDS
-            batch = @buffer
+            @pending << batch_from(@buffer)
             @buffer = []
+            queued = true
           end
         end
-        return nil if batch.nil?
+        return nil if !queued
 
-        deliver_batch(batch)
+        drain_pending
       end
 
       # deliver the current buffer now, even when it is not full. The
@@ -165,65 +173,73 @@ module Snails
       #   the database is busy, a dropped batch when the transport refused,
       #   nil on success or with no transport configured
       def flush
-        batch = nil
-        @buffer_lock.synchronize do
-          batch = @buffer
-          @buffer = []
-        end
-        return nil if batch.length == 0
-        return nil if @transport.nil?
-
-        deliver_batch(batch)
-      end
-
-      # The one transport call both paths share: a failure is a return value,
-      # not an exception the logger or app has to rescue. The wrapper keeps
-      # the batch size so the local line can report what was lost.
-      #
-      # A busy database is a wait, not a loss: the batch goes back to the
-      # front of the buffer and the next flush retries it. Any other failure
-      # drops the batch — the transport gets no retry loop of its own.
-      #
-      # The transport call runs inside a connection scope: a batch can be
-      # delivered from a thread that holds none (a green thread writing its
-      # `request.completed` record after its request scope ended). A
-      # connection
-      # is checked out only when the transport reaches the database — the
-      # default OTLP transport encodes and enqueues, so it does not hold a pool
-      # connection. A caller already inside a scope re-enters it unchanged; a
-      # transport that writes to the database holds a connection for the
-      # duration of its I/O.
-      def deliver_batch(records)
-        Sqlx::Database.with_connection { @transport.deliver(records) }
-        @blocked = false
-        nil
-      rescue Exception => failure
-        raise if Snails::ErrorBoundary.fatal?(failure)
-        if failure.is_a?(Sqlx::Busy)
-          retain_batch(records)
-        else
-          DroppedBatch.new(records.length, failure)
-        end
-      end
-
-      # Put a busy batch back at the front of the buffer, preserving order, and
-      # report the outcome. The buffer is drained on every delivery, so a
-      # retained batch cannot pile up without bound: a first busy after a
-      # success is a warning that the batch is waiting, and repeats stay quiet.
-      def retain_batch(records)
-        failed = records.length
-        note = nil
-        @buffer_lock.synchronize do
-          @buffer = records.concat(@buffer)
-          if !@blocked
-            @blocked = true
-            note = RetainedBatch.new(failed)
+        if @transport.nil?
+          @buffer_lock.synchronize do
+            @buffer = []
+            @pending = []
           end
+          return nil
+        end
+
+        @buffer_lock.synchronize do
+          if !@buffer.empty?
+            @pending << batch_from(@buffer)
+            @buffer = []
+          end
+        end
+        return nil if @pending.empty?
+
+        drain_pending
+      end
+
+      # Send pending batches in order. A busy database keeps the current batch
+      # at the front and stops this drain; the next flush retries it with the
+      # same id. Any other failure drops that batch and stops, so the logger
+      # reports one outcome per call.
+      #
+      # @return [Exception, nil] the retained or dropped batch, nil on success
+      def drain_pending
+        @delivery_lock.synchronize do
+          loop do
+            batch = nil
+            @buffer_lock.synchronize { batch = @pending.first }
+            break if batch.nil?
+
+            begin
+              Sqlx::Database.with_connection { @transport.deliver(batch) }
+              @blocked = false
+              @buffer_lock.synchronize { @pending.shift }
+            rescue Exception => failure
+              raise if Snails::ErrorBoundary.fatal?(failure)
+              if failure.is_a?(Sqlx::Busy)
+                return retain_note(batch)
+              else
+                @buffer_lock.synchronize { @pending.shift }
+                return DroppedBatch.new(batch.size, failure)
+              end
+            end
+          end
+          nil
+        end
+      end
+
+      # Build one batch with an id that survives a busy retry: the batch object
+      # is kept, not re-created from its records.
+      def batch_from(records)
+        Batch.new(Process.pid.to_s + "-" + SecureRandom.hex(8), records)
+      end
+
+      # The one-shot busy warning. The batch stays at the front of @pending.
+      def retain_note(batch)
+        note = nil
+        if !@blocked
+          @blocked = true
+          note = RetainedBatch.new(batch.size)
         end
         note
       end
 
-      private :deliver_batch, :retain_batch
+      private :drain_pending, :batch_from, :retain_note
     end
   end
 end

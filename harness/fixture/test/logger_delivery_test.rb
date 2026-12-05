@@ -15,16 +15,18 @@ class LoggerDeliveryTest < TestBase
       @batches
     end
 
-    def deliver(records)
-      @batches << records
+    def deliver(batch)
+      @batches << batch
     end
   end
 
   # Answers "the database is locked" once, then accepts — the pattern of a
-  # delivery that lands inside a stalled write.
+  # delivery that lands inside a stalled write. It keeps each batch id so a
+  # case can prove the retry uses the same identity.
   class BusyOnceTransport
     def initialize
       @batches = []
+      @ids = []
       @busy = true
     end
 
@@ -32,12 +34,17 @@ class LoggerDeliveryTest < TestBase
       @batches
     end
 
-    def deliver(records)
+    def ids
+      @ids
+    end
+
+    def deliver(batch)
+      @ids << batch.id
       if @busy
         @busy = false
         raise Sqlx::Busy.new("database is locked")
       end
-      @batches << records
+      @batches << batch
     end
   end
 
@@ -51,7 +58,7 @@ class LoggerDeliveryTest < TestBase
       @calls
     end
 
-    def deliver(records)
+    def deliver(batch)
       @calls = @calls + 1
       raise Sqlx::Busy.new("database is locked")
     end
@@ -68,7 +75,7 @@ class LoggerDeliveryTest < TestBase
       @after_fork_calls
     end
 
-    def deliver(records)
+    def deliver(batch)
     end
 
     def after_fork
@@ -103,8 +110,10 @@ class LoggerDeliveryTest < TestBase
     assert_equal nil, delivery.deliver(record)
     assert_equal nil, delivery.flush
     assert_equal 1, capture.batches.length
-    assert_equal 1, capture.batches[0].length
-    assert_equal "request.completed", capture.batches[0][0].event
+    assert_equal 1, capture.batches[0].records.length
+    assert_equal "request.completed", capture.batches[0].records[0].event
+    assert_equal true, capture.batches[0].id.is_a?(String)
+    assert_equal false, capture.batches[0].id.empty?
   end
 
   # A non-fatal delivery failure does not leak as an exception; it becomes a
@@ -142,7 +151,23 @@ class LoggerDeliveryTest < TestBase
 
     assert_equal nil, delivery.flush
     assert_equal 1, busy.batches.length
-    assert_equal 1, busy.batches[0].length
+    assert_equal 1, busy.batches[0].records.length
+  end
+
+  # A busy retry delivers the retained batch object, so the local sink sees
+  # the same id it would have written on the first attempt.
+  def test_a_busy_retry_keeps_the_batch_id
+    busy = BusyOnceTransport.new
+    delivery = Snails::Logger::Delivery.new
+    delivery.transport = busy
+
+    delivery.deliver(record)
+    delivery.flush
+    delivery.flush
+
+    assert_equal 2, busy.ids.length
+    assert_equal busy.ids[0], busy.ids[1]
+    assert_equal busy.ids[0], busy.batches[0].id
   end
 
   # While the lock wait continues, the warning is not repeated on every flush —
@@ -208,6 +233,7 @@ FixtureRunner.run(LoggerDeliveryTest, [
   "test_delivers_one_record_as_a_batch",
   "test_returns_a_non_fatal_failure",
   "test_a_busy_delivery_retains_the_batch_for_the_next_flush",
+  "test_a_busy_retry_keeps_the_batch_id",
   "test_repeated_busy_reports_once",
   "test_transport_setter_rejects_an_invalid_value",
   "test_logger_returns_the_delivery_transport",
