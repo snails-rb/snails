@@ -8,6 +8,10 @@ ok test_zero_sample_rate_starts_no_trace
 ok test_unsampled_root_keeps_its_decision
 ok test_root_and_child_spans_share_the_trace
 ok test_traceparent_reflects_the_current_span
+ok test_trace_headers_carry_the_current_trace
+ok test_trace_headers_follow_an_unsampled_root
+ok test_trace_headers_follow_an_inbound_unsampled_trace
+ok test_unsampled_app_span_clears_its_trace_scope
 ok test_parent_sampled_flag_is_followed
 ok test_sample_rate_defaults_by_mode
 ok test_sample_rate_setter_validates_the_range
@@ -22,4 +26,4 @@ ok test_span_rejects_invalid_attributes
 ok test_nested_in_span_restores_the_parent
 ok test_end_trace_clears_the_inbound_trace
 ok test_context_rejects_malformed_inbound_values
-TracerTest: 24 tests passed
+TracerTest: 28 tests passed

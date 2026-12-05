@@ -34,6 +34,7 @@ module Snails
     def current_span: () -> Snails::Tracer::Span?
     def trace_id: () -> String?
     def traceparent: () -> String?
+    def trace_headers: () -> Hash[String, String]
     def record_span: (Snails::Tracer::Span span) -> void
     def flush: () -> void
     def register_flush: () -> void

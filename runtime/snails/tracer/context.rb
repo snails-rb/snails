@@ -83,6 +83,7 @@ module Snails
         Thread.current[:snails_trace_parent_span_id] = parent_span_id
         Thread.current[:snails_trace_sampled] = sampled
         Thread.current[:snails_tracestate] = tracestate
+        Thread.current[:snails_trace_local_span_id] = nil
         Snails::Logger::Context.clear_trace_fields
       end
 
@@ -98,6 +99,7 @@ module Snails
         Thread.current[:snails_trace_parent_span_id] = nil
         Thread.current[:snails_trace_sampled] = nil
         Thread.current[:snails_tracestate] = nil
+        Thread.current[:snails_trace_local_span_id] = nil
         Snails::Logger::Context.clear_trace_fields
       end
 
@@ -133,6 +135,34 @@ module Snails
       # @return [String, nil] the inbound `tracestate`, preserved as opaque
       def self.tracestate
         Thread.current[:snails_tracestate]
+      end
+
+      # the local span id kept for a trace the sampler did not record. The
+      # tracer sets it on an unsampled root so outbound headers can carry a
+      # valid parent id even though no span is exported.
+      #
+      # @api internal
+      # @return [String, nil] the 16-hex local span id
+      def self.local_span_id
+        Thread.current[:snails_trace_local_span_id]
+      end
+
+      # Store the local span id for an unsampled root. The value is validated
+      # here so a malformed id cannot reach an outbound header.
+      #
+      # @api internal
+      # @param value [String] the 16-hex local span id
+      # @raise [ArgumentError] value is malformed or all zero
+      # @return [void]
+      def self.set_local_span_id(value)
+        if !value.is_a?(String) || !Tracer::SPAN_ID_PATTERN.match?(value)
+          raise ArgumentError, "local span id expects 16 lowercase hex characters"
+        end
+        if value == Tracer::ZERO_SPAN_ID
+          raise ArgumentError, "local span id must not be all zero"
+        end
+
+        Thread.current[:snails_trace_local_span_id] = value
       end
 
       # Update the trace fields the logger reads. The tracer writes them; the

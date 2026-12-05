@@ -214,6 +214,10 @@ module Snails
         raise ArgumentError, "Snails.tracer.in_span requires a block"
       end
 
+      # An app span started with no request or job around it owns the trace
+      # scope. A sampled root leaves no stored context, but an unsampled root
+      # stores one for propagation, so the block must clear it on the way out.
+      root = enabled? && Context.current_span.nil? && Context.trace_id.nil?
       span = start_span(name, attributes: attributes, kind: kind)
       if span.nil?
         span = NoopSpan.new(name)
@@ -222,6 +226,7 @@ module Snails
           value = yield span
         ensure
           span.finish
+          Context.end_trace if root
         end
         return value
       end
@@ -239,8 +244,9 @@ module Snails
     # start a span and make it the current span on this thread. The span
     # becomes a child of the current span when one is active; otherwise it
     # continues an inbound trace set by `Context.begin_trace`, or starts a new
-    # trace sampled at `sample_rate`. Tracing off, or a trace that is not
-    # sampled, returns nil and creates no span.
+    # trace sampled at `sample_rate`. Tracing off returns nil. A trace that is
+    # not sampled returns nil and creates no span, but an unsampled root keeps
+    # a local span id so outbound calls can still propagate the trace id.
     #
     # @param name [String] the low-cardinality span name
     # @param attributes [Hash{String => Object}] initial span attributes
@@ -269,9 +275,12 @@ module Snails
       if !sampled
         # A root that is not sampled still owns this trace decision, so a
         # nested span cannot start a fresh trace and escape the sampling.
-        # The stack is empty at a root, so replacing it is safe.
-        if parent.nil?
+        # The stack is empty at a root, so replacing it is safe. The local
+        # span id lets an outbound header carry a valid parent id even though
+        # this span is not exported.
+        if parent.nil? && Context.local_span_id.nil?
           Context.begin_trace(trace_id, parent_span_id, false, Context.tracestate)
+          Context.set_local_span_id(new_span_id)
         end
         return nil
       end
@@ -308,28 +317,61 @@ module Snails
       Context.current_span
     end
 
-    # the current span's trace id, or nil outside a span.
+    # the current trace id: the current span's id, or the id kept for an
+    # unsampled root. nil when no trace is active.
     #
     # @return [String, nil] the 32-hex trace id
     def trace_id
       span = current_span
-      span.nil? ? nil : span.trace_id
+      return span.trace_id unless span.nil?
+      return nil if Context.local_span_id.nil?
+
+      Context.trace_id
     end
 
-    # the W3C `traceparent` value for the current span, or nil outside one.
-    # Apps may put it on outbound headers until outbound instrumentation
-    # exists.
+    # the W3C `traceparent` value for the current trace, or nil when no trace
+    # is active. It is built from the current span, or from the local span id
+    # kept for an unsampled root, so a sampled-out trace still propagates.
     #
     # @return [String, nil] `00-<trace-id>-<span-id>-<flags>`
     def traceparent
       span = current_span
-      return nil if span.nil?
+      if !span.nil?
+        return Propagation.format_traceparent(
+          trace_id: span.trace_id,
+          span_id: span.span_id,
+          sampled: span.recording?
+        )
+      end
 
-      Propagation.format_traceparent(
-        trace_id: span.trace_id,
-        span_id: span.span_id,
-        sampled: span.recording?
-      )
+      trace_id = Context.trace_id
+      span_id = Context.local_span_id
+      return nil if trace_id.nil? || span_id.nil?
+
+      Propagation.format_traceparent(trace_id: trace_id, span_id: span_id, sampled: false)
+    end
+
+    # The W3C trace headers for the current trace: `traceparent` and, when
+    # the inbound trace carried one, `tracestate`. An app merges them into an
+    # outbound request inside the client span, so the downstream server span
+    # is that client span's child. Tracing off or no trace returns an empty
+    # Hash, so a merge is always safe. A trace that is not recorded still
+    # yields `traceparent` with `sampled=0`, so the downstream keeps the trace
+    # id.
+    #
+    # @return [Hash{String => String}] the trace propagation headers
+    # @example
+    #   headers.merge!(Snails.tracer.trace_headers)
+    def trace_headers
+      value = traceparent
+      return {} if value.nil?
+
+      headers = { "traceparent" => value }
+      state = Context.tracestate
+      if !state.nil? && !state.empty?
+        headers["tracestate"] = state
+      end
+      headers
     end
 
     # The sampler for the current rate. A rate set in config/environment.rb
