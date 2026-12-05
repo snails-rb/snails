@@ -11,19 +11,20 @@ module Sqlx
     # Symbol keys. Keys are checked against `only_columns` after
     # normalization, so a typo raises at the constructor instead of reading
     # as nil later. Missing keys are allowed: an unselected column reads as
-    # nil. When both spellings carry a key, the later entry wins.
+    # nil. When the same column appears under both key types, the later entry
+    # wins.
     #
     # @param attrs [Hash{String, Symbol => Object}] the row's column values,
     #   keyed by column name
-    # @raise [ArgumentError] a key is not a String or Symbol, or is not one of
-    #   the model's declared columns
+    # @raise [ArgumentError] a key is neither a String nor a Symbol, or is not
+    #   one of the model's declared columns
     # @raise [NotImplementedError] the model declares no `only_columns` (an
     #   empty call never reaches the check)
     # @example record building — the class-side factory hands its columns over
     #   def self.from_row(row)
     #     new(id: row["id"], name: row["name"])
     #   end
-    # @example a permit result reaches the model without a key loop
+    # @example a permit result reaches the model without an app-side key conversion
     #   Device.new(**params.permit(:uuid, :host_info, :network_info, :software_info))
     def initialize(**attrs)
       normalized = Sqlx::Attributes.normalize(attrs)

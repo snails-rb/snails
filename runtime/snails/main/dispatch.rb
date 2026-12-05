@@ -47,8 +47,8 @@ module Snails
 
     # the request body's own params: urlencoded fields and multipart text
     # parts, nested by `ActionDispatch::ParamBuilder`, or a JSON object as its
-    # structured hash with the JSON leaf types the client sent. Query and path
-    # captures are not folded in; the dispatcher keeps this hash as
+    # structured hash with the JSON scalar types the client sent. Query and
+    # path captures are not folded in; the dispatcher keeps this hash as
     # `request.request_parameters` and builds the merged params beside it.
     #
     # Multipart fields are flattened by name, so a repeated field keeps its last
@@ -84,8 +84,8 @@ module Snails
 
     # the controller's params: the body fields, the query string over them,
     # and the route's path captures over both. Body values keep the type the
-    # body parser produced (JSON leaves stay native); query and path captures
-    # are Strings.
+    # body parser produced (JSON scalar values stay native); query and path
+    # captures are Strings.
     #
     # The body hash is copied at the top level before the query is merged:
     # `request.request_parameters` keeps the same body hash, so merging into
@@ -176,8 +176,8 @@ module Snails
       request_obj.body = req.raw_body
       request_obj.content_length = req.content_length
       # `params` is the merged view; `request_parameters` is the same body
-      # fields without query or path. Both carry JSON-native leaves for a JSON
-      # body and String leaves for a form body.
+      # fields without query or path. Both carry native JSON scalar values for
+      # a JSON body and String values for a form body.
       request_obj.params = params
       request_obj.request_parameters = body
       request_obj.user_agent = user_agent

@@ -3,7 +3,7 @@ require_relative "harness_runner"
 
 # ActionController::Parameters (core) — the request-params object the
 # controller receives. Keys are Strings and values keep the type the request
-# carried: JSON leaves stay native while form, query, and path values are
+# carried: JSON scalar values stay native while form, query, and path values are
 # Strings. The cases cover the typed reads, Rails-compatible required-value
 # semantics (false is present), the strong-parameters filter, and the
 # require-plus-shape read.

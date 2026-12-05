@@ -34,15 +34,15 @@ module Tep
     # (runtime/action_dispatch/param_builder.rb), because this flat hash keeps
     # only a repeated key's last value and cannot say `ids[]=1&ids[]=2`.
     # A JSON body is structured instead: `json_body` holds its hashes and
-    # arrays with the JSON leaf types the client sent.
+    # arrays with the JSON scalar types the client sent.
     #
     # @return [String, Hash{String => String}] the raw query string, then the
     #   multipart text fields
     attr_accessor :raw_query, :body_fields
     # a JSON object as the body's structured fields — hashes and arrays keep
-    # their shape, and leaves keep their JSON type (Integer, Float, true,
-    # false, nil, String). Set by `parse_body_params`; `Snails::Main.body_params`
-    # returns it for a JSON request.
+    # their shape, and scalar values keep their JSON type (Integer, Float,
+    # true, false, nil, String). Set by `parse_body_params`;
+    # `Snails::Main.body_params` returns it for a JSON request.
     #
     # @return [Hash{String => untyped}] the JSON body fields
     attr_accessor :json_body

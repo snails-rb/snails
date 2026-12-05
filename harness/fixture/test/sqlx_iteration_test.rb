@@ -418,8 +418,8 @@ class SqlxIterationTest < SqlxTestBase
     raise "expected ArgumentError from SqlxLoopModel#initialize"
   end
 
-  # The one-way attribute normalizer keeps the later spelling when a
-  # String key and its Symbol form both appear, and leaves nested values
+  # The one-way attribute normalizer keeps the later entry when the same
+  # key appears as both a String and a Symbol, and leaves nested values
   # untouched.
   def test_attributes_normalize_mixed_keys_and_last_wins
     attrs = Sqlx::Attributes.normalize({ "id" => 1, name: "first", "name" => "last" })

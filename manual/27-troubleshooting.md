@@ -38,7 +38,7 @@ A model exists but `db/schema.sql` doesn't. If the table has no migration yet, w
 
 ### A missing required parameter returns 400
 
-`params.require` and `params.expect` raise `ParameterMissing` for an absent, `nil`, or blank value, and the framework turns it into `{"error":"bad_request"}`. If a blank string is a valid value for that field, read it with `params["field"]` instead. See [Requests and Parameters](07-requests-and-parameters.md).
+`params.require` and `params.expect` raise `ParameterMissing` when the key is absent or its value is `nil` or blank, and the framework turns it into `{"error":"bad_request"}`. If a blank string is a valid value for that field, read it with `params["field"]` instead. See [Requests and Parameters](07-requests-and-parameters.md).
 
 ### A date, boolean, or JSON column raises while a record is built
 
