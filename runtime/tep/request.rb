@@ -34,14 +34,15 @@ module Tep
     # (runtime/action_dispatch/param_builder.rb), because this flat hash keeps
     # only a repeated key's last value and cannot say `ids[]=1&ids[]=2`.
     # A JSON body is structured instead: `json_body` holds its hashes and
-    # arrays, with the same String leaf rule.
+    # arrays with the JSON leaf types the client sent.
     #
     # @return [String, Hash{String => String}] the raw query string, then the
     #   multipart text fields
     attr_accessor :raw_query, :body_fields
     # a JSON object as the body's structured fields — hashes and arrays keep
-    # their shape; leaves are Strings (nil -> ""). Set by `parse_body_params`;
-    # `Snails::Main.body_params` returns it for a JSON request.
+    # their shape, and leaves keep their JSON type (Integer, Float, true,
+    # false, nil, String). Set by `parse_body_params`; `Snails::Main.body_params`
+    # returns it for a JSON request.
     #
     # @return [Hash{String => untyped}] the JSON body fields
     attr_accessor :json_body
@@ -253,7 +254,7 @@ module Tep
         begin
           parsed = JSON.parse(@raw_body)
           if parsed.is_a?(Hash)
-            @json_body = build_json_body(parsed)
+            @json_body = parsed
           else
             # A JSON body that is not an object has no field names to read,
             # so there is nothing to build params from.
@@ -262,39 +263,6 @@ module Tep
         rescue JSON::ParserError
           @body_parse_failed = true
         end
-      end
-    end
-
-    # a parsed JSON object as the body's structured fields: hashes and arrays
-    # keep their shape, leaves are Strings (nil -> ""). The top-level object is
-    # the only shape `parse_body_params` accepts.
-    #
-    # @param object [Hash] the parsed JSON object
-    # @return [Hash{String => untyped}] the structured body fields
-    def build_json_body(object)
-      out = {}
-      object.each { |k, v| out[k.to_s] = build_json_value(v) }
-      out
-    end
-
-    # one parsed JSON value in the params shape: a Hash keeps its keys, an
-    # Array keeps every element, a scalar is `to_s`, and nil is "". The body
-    # keeps its nesting and array cardinality; only the leaf type follows the
-    # params String rule.
-    #
-    # @param value [Object] a parsed JSON value
-    # @return [Object] the params value
-    def build_json_value(value)
-      if value.is_a?(Hash)
-        build_json_body(value)
-      elsif value.is_a?(Array)
-        out = []
-        value.each { |element| out.push(build_json_value(element)) }
-        out
-      elsif value.nil?
-        +""
-      else
-        value.to_s
       end
     end
 
@@ -337,7 +305,7 @@ module Tep
     end
 
     # Private on purpose: the consume methods are the entries; the shared
-    # policy loop and the JSON shape builder are free to change without notice.
-    private :drain_body, :build_json_body, :build_json_value
+    # body-read policy loop is free to change without notice.
+    private :drain_body
   end
 end

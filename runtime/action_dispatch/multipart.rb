@@ -48,8 +48,8 @@ module ActionDispatch
         end
       end
 
-      # did the request carry a file under `key`? The file counterpart of
-      # `ActionController::Params.provided`.
+      # did the request carry a file under `key`? The file counterpart of a
+      # present-value check on the text fields beside it.
       #
       # @param sub [Hash{String => Object}] the params sub-hash to look in
       # @param key [String] the field name to read

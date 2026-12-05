@@ -322,9 +322,10 @@ module ActionDispatch
     end
 
     # the merged request params: the body fields, then the query string, then
-    # the route's path captures. The dispatcher assigns the same Parameters
-    # object to the controller's `params`, so the strong-parameters reads work
-    # from either handle.
+    # the route's path captures. A JSON body keeps its JSON leaf types; form
+    # bodies, query values, and path captures are Strings. The dispatcher
+    # assigns the same Parameters object to the controller's `params`, so the
+    # strong-parameters reads work from either handle.
     #
     # @return [ActionController::Parameters] the merged params
     def params
@@ -346,8 +347,8 @@ module ActionDispatch
 
     # the body-only params: what the request body carried, without the query
     # string or the route's path captures. A JSON body keeps its arrays and
-    # nested objects; leaves follow the params String rule. The dispatcher
-    # assigns it before the action.
+    # nested objects with their JSON leaf types; a form body keeps its text
+    # fields as Strings. The dispatcher assigns it before the action.
     #
     # @return [Hash{String => untyped}] the body-only params
     attr_reader :request_parameters

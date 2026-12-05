@@ -3,9 +3,9 @@ require_relative "harness_runner"
 require_relative "support/request"
 
 # JSON body arrays in the params views: a JSON array keeps every element, the
-# same shape an urlencoded `tags[]` produces, while scalar values stay Strings.
-# The cases run the real dispatcher so the body reader and the query merge
-# contract are exercised together.
+# same shape an urlencoded `tags[]` produces, and JSON scalar leaves keep their
+# JSON type. The cases run the real dispatcher so the body reader and the query
+# merge contract are exercised together.
 class RequestJsonArrayTest < TestBase
   include TestRequest
 
@@ -22,8 +22,8 @@ class RequestJsonArrayTest < TestBase
     JSON.parse(res.body)
   end
 
-  # A scalar array keeps every element in both params views, while the scalar
-  # values keep the params String rule.
+  # A scalar array keeps every element in both params views, and the scalar
+  # leaves keep the types the JSON body carried.
   def test_json_scalar_array_keeps_every_element
     body = '{"tags":["red","blue"],"count":3,"active":true,"empty":null}'
     res = dispatch("POST", "/request-probe", "", "application/json", body)
@@ -32,10 +32,10 @@ class RequestJsonArrayTest < TestBase
     data = parsed(res)
     assert_equal ["red", "blue"], data["tags"]
     assert_equal ["red", "blue"], data["body_tags"]
-    assert_equal "3", data["count"]
-    assert_equal true, data["count_is_string"]
-    assert_equal "true", data["active"]
-    assert_equal "", data["empty"]
+    assert_equal 3, data["count"]
+    assert_equal false, data["count_is_string"]
+    assert_equal true, data["active"]
+    assert_equal nil, data["empty"]
   end
 
   # An array of objects with the same keys keeps both elements, including the
@@ -57,7 +57,7 @@ class RequestJsonArrayTest < TestBase
     assert_equal 200, res.status
 
     data = parsed(res)
-    assert_equal [{ "a" => "1" }, { "b" => "2" }], data["items"]
+    assert_equal [{ "a" => 1 }, { "b" => 2 }], data["items"]
   end
 
   # The query array replaces the top-level value in `params`, while
@@ -91,8 +91,8 @@ class RequestJsonArrayTest < TestBase
     assert_equal 200, res.status
 
     data = parsed(res)
-    permitted = ActionController::Params.permit(data, [{ items: [:sku] }])
-    assert_equal [{ "sku" => "A" }, { "sku" => "B" }], permitted[:items]
+    permitted = ActionController::Parameters.new(data).permit(items: [ :sku ])
+    assert_equal [{ "sku" => "A" }, { "sku" => "B" }], permitted["items"]
   end
 end
 

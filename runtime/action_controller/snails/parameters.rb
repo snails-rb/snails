@@ -1,7 +1,9 @@
 # The request-params object: a String-keyed Hash with the strong-parameters
-# reads an action uses (`require`, `permit`, `expect`). String-only is the
-# contract, matching the parser's tree — `params[:id]` is nil, and filters name
-# their keys with Symbols because those are code, not request data.
+# reads an action uses (`require`, `permit`, `expect`). Keys are Strings and
+# values keep the type the request carried: JSON leaves stay Integer, Float,
+# true, false, or nil; form, query, and path values are Strings. `permit`
+# keeps the scalar types Rails permits, and `require` accepts `false` as a
+# present value.
 #
 # It is a Hash subclass so every existing Hash read (`[]`, `fetch`, `key?`,
 # `each`) keeps working and a form accepts it as input. It carries no
@@ -29,7 +31,7 @@ module ActionController
 
     # the value under a String key, with a nested Hash wrapped as Parameters
     # so `params["user"].permit(:name)` reads naturally. A Symbol key is not a
-    # reader here: request data is String-keyed.
+    # reader here: request data is String-keyed. The value keeps its type.
     #
     # @param key [String] the request key
     # @return [untyped] the stored value, or nil when absent
@@ -45,41 +47,83 @@ module ActionController
       value
     end
 
-    # the value the request carried for `name`, or a 400 when it is absent or
-    # blank. A non-empty nested Hash is a valid value here — `expect` is the
-    # shape guard for a scalar read. The name may be a Symbol or String; the
-    # value is the request's.
+    # the value the request carried for `name`, or a 400 when it is absent,
+    # nil, blank, or an empty Hash/Array. `false` is a present value, matching
+    # Rails; `0` and a non-empty nested Hash/Array are present too.
     #
     # @param name [String, Symbol] the required key
     # @return [untyped] the value the request carried
-    # @raise [ActionController::ParameterMissing] the value is absent or blank
+    # @raise [ActionController::ParameterMissing] the value is absent or blank,
+    #   and it is not `false`
     # @example
     #   params.require(:message)   # => "hi"
+    #   params.require(:enabled)   # => false
     def require(name)
       unless name.is_a?(String) || name.is_a?(Symbol)
         raise ArgumentError, "require expects a String or Symbol, got #{name.class}"
       end
       key = name.to_s
       value = self[key]
-      if value.blank?
+      if value.present? || value == false
+        value
+      else
         raise(ActionController::ParameterMissing.new(key))
       end
-      value
     end
 
     # the strong-parameters filter over this request params tree. Filters are
-    # the same specs `ActionController::Params.permit` takes — Symbols for
-    # scalar keys, Hashes for nested shapes — and the result is another
-    # Parameters with String keys at every level.
+    # Symbols for scalar keys and Hashes for nested shapes. A Symbol filter
+    # keeps a scalar value of any type except a nested Hash or Array: nil,
+    # false, and numbers stay, matching Rails. `{}` keeps a nested Hash as-is;
+    # an Array keeps only the listed keys of a Hash, or maps each Hash element
+    # of an Array through the same list and passes non-Hash elements through.
+    # A key absent from the request is not added, so an explicit null stays
+    # distinguishable from an absent key.
     #
     # @param filters [Array<Symbol, Hash>] the allowed keys and their shapes
     # @return [Parameters] the permitted set
     # @raise [ArgumentError] a filter has a shape the value layer rejects
     # @example
-    #   params.permit(:title, :body)
+    #   params.permit(:enabled, :note)   # keeps false and nil
     #   params.permit(:uuid, { device: [ :name ] })
     def permit(*filters)
-      Parameters.new(ActionController::Params.permit(self, filters.flatten))
+      result = {}
+      filters.flatten.each do |filter|
+        if filter.is_a?(Hash)
+          filter.each do |name, spec|
+            unless name.is_a?(Symbol)
+              raise ArgumentError, "permit filter names must be Symbols, got #{name.inspect}"
+            end
+
+            unless spec == {} || spec.is_a?(Array)
+              raise ArgumentError, "permit filter for #{name.inspect} must be {} or an Array, got #{spec.inspect}"
+            end
+
+            if spec.is_a?(Array)
+              spec.each do |item|
+                unless item.is_a?(Symbol)
+                  raise ArgumentError, "permit list filters must be Symbols, got #{item.inspect}"
+                end
+              end
+            end
+
+            key = key_for(name)
+            next if key.nil?
+
+            filtered = filter_value(self[key], spec)
+            result[name] = filtered unless filtered.nil?
+          end
+        elsif filter.is_a?(Symbol)
+          key = key_for(filter)
+          next if key.nil?
+          value = self[key]
+          next if value.is_a?(Hash) || value.is_a?(Array)
+          result[filter] = value
+        else
+          raise ArgumentError, "permit filters must be Symbols or Hashes, got #{filter.inspect}"
+        end
+      end
+      Parameters.new(result)
     end
 
     # require and permit in one call, the shape guard a scalar read needs. A
@@ -87,7 +131,7 @@ module ActionController
     # nested Parameters; several filters return an Array, in the order given.
     # A scalar filter whose value is a nested Hash or Array is filtered out and
     # then fails the required read, so a tampered shape answers 400 instead of
-    # reaching the action as a Hash.
+    # reaching the action as a Hash. A `false` value passes the required read.
     #
     # @param filters [Array<Symbol, Hash>] the required keys and their shapes
     # @return [untyped] one value, or an Array for several filters
@@ -95,6 +139,7 @@ module ActionController
     #   blank, or filtered out by its scalar shape
     # @example
     #   params.expect(:message)             # => "hi"
+    #   params.expect(:enabled)             # => false
     #   params.expect(user: [ :name ])      # => #<ActionController::Parameters …>
     def expect(*filters)
       permitted = permit(*filters)
@@ -109,5 +154,36 @@ module ActionController
       values = keys.map { |key| permitted.require(key) }
       values.length == 1 ? values[0] : values
     end
+
+    # The helpers below serve `permit` — an app never calls them.
+    # Private on purpose: free to change or vanish without notice.
+    #
+    # `key_for`: the String key the params carry the name under; nil when it
+    # is absent.
+    def key_for(name)
+      text = name.to_s
+      return text if key?(text)
+      nil
+    end
+
+    # `filter_value`: the value shaped by one filter spec — see `permit`.
+    def filter_value(value, spec)
+      if spec == {}
+        return value if value.is_a?(Hash)
+        nil
+      elsif value.is_a?(Hash)
+        names = []
+        spec.each { |item| names << item.to_s }
+        out = {}
+        value.each do |key, nested|
+          out[key] = nested if names.include?(key.to_s)
+        end
+        out
+      elsif value.is_a?(Array)
+        value.map { |element| element.is_a?(Hash) ? filter_value(element, spec) : element }
+      end
+    end
+
+    private :key_for, :filter_value
   end
 end

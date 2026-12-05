@@ -1,0 +1,4 @@
+ok test_json_scalar_types_survive_in_params_and_body_view
+ok test_query_override_keeps_the_body_view_typed
+ok test_form_body_values_stay_strings
+RequestJsonTypesTest: 3 tests passed
