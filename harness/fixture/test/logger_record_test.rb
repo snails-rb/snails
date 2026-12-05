@@ -36,8 +36,8 @@ class LoggerRecordTest < TestBase
       @batches
     end
 
-    def deliver(records)
-      @batches << records
+    def deliver(batch)
+      @batches << batch
     end
   end
 
@@ -394,7 +394,7 @@ class LoggerRecordTest < TestBase
 
     assert_equal [ "hello" ], out.lines
     assert_equal 1, transport.batches.length
-    record = transport.batches[0][0]
+    record = transport.batches[0].records[0]
     assert_equal "app.log", record.event
     assert_equal "hello", record.body
   end
@@ -455,7 +455,7 @@ class LoggerRecordTest < TestBase
     assert_equal "fixed line\n", out.lines[2]
     assert_equal "line\n", out.lines[3]
     assert_equal 1, transport.batches.length
-    records = transport.batches[0]
+    records = transport.batches[0].records
     assert_equal 4, records.length
     assert_equal "app.log", records[0].event
     assert_equal "app.log", records[2].event

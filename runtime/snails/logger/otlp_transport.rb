@@ -5,8 +5,6 @@
 #
 # The endpoint, token, session, retry, and `v1/logs` path live in the shared
 # OTLP HTTP helper; this file owns only the logs encoder and the job handoff.
-require "securerandom"
-
 module Snails
   class Logger
     class OTLPTransport
@@ -61,10 +59,11 @@ module Snails
       # is reported to the logger; later batches stay local without repeating
       # the warning.
       #
-      # @param records [Array<Record>] the buffered records
+      # @param batch [Batch] the buffered records and their delivery id
       # @return [void]
       # @raise [RuntimeError] no executor is registered, on the first batch
-      def deliver(records)
+      def deliver(batch)
+        records = batch.records
         return nil if records.length == 0
         if !ActiveJob.executor_registered
           if !@executor_warned
@@ -74,7 +73,7 @@ module Snails
           return nil
         end
 
-        body = encode(records, new_batch_id)
+        body = encode(records, batch.id)
         ActiveJob.enqueue(Snails::LogDeliveryJob, body)
       end
 
@@ -202,12 +201,6 @@ module Snails
         else
           raise ArgumentError, "unknown log severity: " + severity.to_s
         end
-      end
-
-      # Per batch, not per process: a forked child or a retried batch must not
-      # share an id with another batch.
-      def new_batch_id
-        Process.pid.to_s + "-" + SecureRandom.hex(8)
       end
     end
   end

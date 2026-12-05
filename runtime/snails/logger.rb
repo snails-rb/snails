@@ -169,11 +169,11 @@ module Snails
       @delivery.transport
     end
 
-    # replace the record destination. The contract is `deliver(records)` with an
-    # Array of `Record`; nil disables remote delivery. A unit delivery failure
-    # is reported locally and does not stop the app; control and fatal
-    # exceptions still propagate. Validation and delivery live in
-    # `Delivery`.
+    # replace the record destination. The contract is `deliver(batch)` with a
+    # `Batch` carrying the records and their stable id; nil disables remote
+    # delivery. A unit delivery failure is reported locally and does not stop
+    # the app; control and fatal exceptions still propagate. Validation and
+    # delivery live in `Delivery`.
     #
     # @param value [untyped] an object answering `deliver`, or nil
     # @raise [ArgumentError] value is neither nil nor transport-like

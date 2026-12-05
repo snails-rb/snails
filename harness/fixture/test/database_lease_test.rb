@@ -19,7 +19,7 @@ class DatabaseLeaseTest < TestBase
   # succeeds while the lease requirement is on) from "it ran lease-less"
   # (refused).
   class HandOffWriteTransport
-    def deliver(records)
+    def deliver(batch)
       Sqlx::Base.write("INSERT INTO t (name) VALUES (?)", [ "log-delivery" ])
     end
   end
@@ -27,7 +27,7 @@ class DatabaseLeaseTest < TestBase
   # The no-database counterpart: its `deliver` accepts the batch without a
   # query, the OTLP default's behavior at this seam.
   class HandOffNoWriteTransport
-    def deliver(records)
+    def deliver(batch)
       nil
     end
   end

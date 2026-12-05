@@ -10,7 +10,7 @@ class RaisingTransport
     @calls
   end
 
-  def deliver(records)
+  def deliver(batch)
     @calls = @calls + 1
     raise "transport down"
   end
