@@ -1,4 +1,5 @@
 ok test_token_authentication
+ok test_token_scheme_is_case_insensitive
 ok test_basic_authentication
 ok test_parser_helpers_are_private
-HttpAuthenticationTest: 3 tests passed
+HttpAuthenticationTest: 4 tests passed

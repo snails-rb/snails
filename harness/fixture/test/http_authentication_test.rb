@@ -23,6 +23,17 @@ class HttpAuthenticationTest < TestBase
     assert_equal ["abc123", "42"], seen
   end
 
+  # HTTP auth schemes are case-insensitive (RFC 7235).
+  def test_token_scheme_is_case_insensitive
+    ["Bearer", "bearer", "BEARER", "bEaReR", "Token", "token"].each do |scheme|
+      c = controller_with(scheme + " abc123")
+      result = c.authenticate_with_http_token do |token, _options|
+        token
+      end
+      assert_equal "abc123", result
+    end
+  end
+
   # Basic auth yields the decoded user and password, split at the first colon.
   def test_basic_authentication
     c = controller_with("Basic " + Base64.strict_encode64("alice:secret"))
@@ -52,6 +63,7 @@ end
 
 FixtureRunner.run(HttpAuthenticationTest, [
   "test_token_authentication",
+  "test_token_scheme_is_case_insensitive",
   "test_basic_authentication",
   "test_parser_helpers_are_private"
 ])
