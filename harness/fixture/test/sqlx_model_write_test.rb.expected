@@ -15,6 +15,7 @@ ok test_update_unknown_id_raises
 ok test_update_empty_attrs_raises
 ok test_update_base_raises
 ok test_update_all_returns_affected_count
+ok test_update_all_accepts_string_keys
 ok test_update_all_range_conditions
 ok test_update_all_binds_caller_time
 ok test_update_all_does_not_update_updated_at
@@ -44,4 +45,4 @@ ok test_delete_all_base_raises
 ok test_update_encodes_json_column
 ok test_update_all_encodes_json_column
 ok test_upsert_all_encodes_json_column
-SqlxModelWriteTest: 46 tests passed
+SqlxModelWriteTest: 47 tests passed

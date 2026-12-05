@@ -179,6 +179,16 @@ class SqlxModelWriteTest < SqlxTestBase
     assert_equal "c", rows[2]["name"]
   end
 
+  # update_all! accepts String attrs keys through the same entry
+  # normalization as create! and update!.
+  def test_update_all_accepts_string_keys
+    SqlxWriteEntryModel.create!({ name: "a", email: "a@example.com" })
+    changed = SqlxWriteEntryModel.update_all!({ name: "a" }, { "email" => "new@example.com" })
+    assert_equal 1, changed
+    row = Sqlx::Base.rows_by_sql("SELECT email FROM write_entries WHERE name = 'a'")[0]
+    assert_equal "new@example.com", row["email"]
+  end
+
   # The conditions contract carries the range comparison — the span
   # picks the rows on the same where_clause every reader uses, and
   # the boundary row stays out of the rewrite.
@@ -534,6 +544,7 @@ FixtureRunner.run(SqlxModelWriteTest, [
   "test_update_empty_attrs_raises",
   "test_update_base_raises",
   "test_update_all_returns_affected_count",
+  "test_update_all_accepts_string_keys",
   "test_update_all_range_conditions",
   "test_update_all_binds_caller_time",
   "test_update_all_does_not_update_updated_at",
