@@ -84,7 +84,7 @@ The sampler decides at the start of a new trace, using the trace id. Child spans
 | Setting | Default | Meaning |
 |---|---|---|
 | `Snails.tracer.transport` | `nil` | No spans until a transport is set |
-| `Snails.tracer.sample_rate` | `1.0` in development and test, `0.1` elsewhere | Share of new traces to record. `0.0` starts no new trace |
+| `Snails.tracer.sample_rate` | `1.0` in development and test, `0.1` elsewhere | Share of new traces to record. `0.0` records no new trace |
 | `Snails.tracer.db_query_text` | `false` | Include parameterized SQL text in database spans |
 | `Snails.tracer.job_trace_mode` | `:link` | Link a job run to the enqueue span, or use `:child` for the same trace |
 | `Snails.tracer.trace_policy` | `nil` | The collection policy. `nil` delivers every span |
@@ -115,13 +115,29 @@ If a predicate raises or returns something other than `true` or `false`, Snails 
 
 ## Outbound HTTP
 
-Snails does not create client spans for outbound HTTP. The app can pass the current trace context to the next service:
+Snails does not create client spans for outbound HTTP. Wrap the call in a client span and add the trace headers to the request:
 
 ```ruby
-headers["traceparent"] = Snails.tracer.traceparent
+Snails.tracer.in_span("query_agent.request", kind: :client) do |span|
+  headers = { "Authorization" => "Bearer " + token }
+  headers.merge!(Snails.tracer.trace_headers)
+
+  request = Net::HTTP::Post.new(uri, headers)
+  request.body = body
+
+  response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https") do |http|
+    http.request(request)
+  end
+
+  span.set_attribute("http.response.status_code", response.code.to_i)
+  span.set_status(response.code.to_i >= 400 ? :error : :unset)
+  response
+end
 ```
 
-`Snails.tracer.traceparent` returns the current span's header value, or `nil` when no span is active. When the value is `nil`, leave the header out.
+`Snails.tracer.trace_headers` returns the W3C `traceparent` header and, when the incoming trace carried one, `tracestate`. It returns an empty Hash when tracing is off or no trace is active, so merging is always safe. Call it inside the client span so the downstream server span is that client span's child. A trace that is not recorded still propagates with `sampled=0`, so the downstream keeps the trace id.
+
+`Snails.tracer.traceparent` remains available when a caller needs only the header value.
 
 ## What leaves the process
 
@@ -132,7 +148,7 @@ Snails does not store traces. The collector handles storage, retention, and the 
 ## Limits
 
 - The `job.finished` and `job.failed` records are outside the run span and have no trace fields.
-- Outbound HTTP has no automatic client span. The app sets `traceparent` itself.
+- Outbound HTTP has no automatic client span. The app wraps the call in a client span and merges `Snails.tracer.trace_headers` into the request headers.
 - Snails does not create spans for CORS preflight, process start, or scheduler callbacks.
 - Span attribute values are scalar. Arrays and nested values are not supported.
 - The trace policy is per batch. A trace whose root is not in the batch cannot be dropped as a whole.

@@ -75,6 +75,7 @@ class TracerTest < TestBase
     assert_equal nil, tracer.current_span
     assert_equal nil, tracer.trace_id
     assert_equal nil, tracer.traceparent
+    assert_equal({}, tracer.trace_headers)
   end
 
   # With tracing off, in_span yields a no-op span, keeps the block value, and
@@ -216,6 +217,84 @@ class TracerTest < TestBase
     root.finish
     assert_equal nil, tracer.traceparent
     assert_equal nil, tracer.trace_id
+  end
+
+  # trace_headers carries the current span's traceparent and the inbound
+  # tracestate, and is empty once the trace ends.
+  def test_trace_headers_carry_the_current_trace
+    tracer = new_tracer
+    Snails::Tracer::Context.begin_trace(TRACE_ID, SPAN_ID, true, "vendor=value")
+    span = tracer.start_span("GET /up", kind: :server)
+    expected = "00-" + span.trace_id + "-" + span.span_id + "-01"
+
+    assert_equal({ "traceparent" => expected, "tracestate" => "vendor=value" }, tracer.trace_headers)
+
+    span.finish
+    Snails::Tracer::Context.end_trace
+    assert_equal({}, tracer.trace_headers)
+  end
+
+  # An unsampled root has no span to export, but trace_headers still carries
+  # a traceparent with sampled=0 so the downstream keeps the trace id.
+  def test_trace_headers_follow_an_unsampled_root
+    tracer = new_tracer
+    tracer.sample_rate = 0.0
+
+    assert_equal nil, tracer.start_span("GET /up", kind: :server)
+    headers = tracer.trace_headers
+    assert_equal true, headers.key?("traceparent")
+
+    parts = headers["traceparent"].split("-")
+    assert_equal 4, parts.length
+    assert_equal "00", parts[0]
+    assert_equal 32, parts[1].length
+    assert_equal 16, parts[2].length
+    assert_equal "00", parts[3]
+    assert_equal parts[1], tracer.trace_id
+    assert_equal headers["traceparent"], tracer.traceparent
+
+    # A nested unsampled span keeps the root's local span id instead of
+    # replacing it on every instrumentation point.
+    assert_equal nil, tracer.start_span("db.posts.find", kind: :client)
+    assert_equal headers["traceparent"], tracer.traceparent
+
+    Snails::Tracer::Context.end_trace
+    assert_equal({}, tracer.trace_headers)
+  end
+
+  # An inbound sampled=false trace keeps its trace id and tracestate when the
+  # local tracer records nothing.
+  def test_trace_headers_follow_an_inbound_unsampled_trace
+    tracer = new_tracer
+    Snails::Tracer::Context.begin_trace(TRACE_ID, SPAN_ID, false, "vendor=value")
+
+    assert_equal nil, tracer.start_span("GET /up", kind: :server)
+    headers = tracer.trace_headers
+    parts = headers["traceparent"].split("-")
+    assert_equal TRACE_ID, parts[1]
+    assert_equal "00", parts[3]
+    assert_equal "vendor=value", headers["tracestate"]
+
+    Snails::Tracer::Context.end_trace
+    assert_equal({}, tracer.trace_headers)
+  end
+
+  # An unsampled app span started outside a request owns and clears its trace
+  # scope, so the next app span starts from a clean context.
+  def test_unsampled_app_span_clears_its_trace_scope
+    tracer = new_tracer
+    tracer.sample_rate = 0.0
+
+    tracer.in_span("app.work") do |span|
+      assert_equal false, span.recording?
+      headers = tracer.trace_headers
+      assert_equal true, headers.key?("traceparent")
+      assert_equal "00", headers["traceparent"].split("-")[3]
+    end
+
+    assert_equal nil, tracer.trace_id
+    assert_equal({}, tracer.trace_headers)
+    assert_equal nil, Snails::Tracer::Context.local_span_id
   end
 
   # An inbound sampled=false trace records nothing; sampled=true continues
@@ -520,6 +599,10 @@ FixtureRunner.run(TracerTest, [
   "test_unsampled_root_keeps_its_decision",
   "test_root_and_child_spans_share_the_trace",
   "test_traceparent_reflects_the_current_span",
+  "test_trace_headers_carry_the_current_trace",
+  "test_trace_headers_follow_an_unsampled_root",
+  "test_trace_headers_follow_an_inbound_unsampled_trace",
+  "test_unsampled_app_span_clears_its_trace_scope",
   "test_parent_sampled_flag_is_followed",
   "test_sample_rate_defaults_by_mode",
   "test_sample_rate_setter_validates_the_range",
