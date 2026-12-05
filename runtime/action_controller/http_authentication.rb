@@ -95,13 +95,14 @@ module ActionController
 
     # The `key=value` pairs after the scheme, the first one keyed
     # `token` whether or not the client wrote `token=`; empty when the
-    # scheme is neither Token nor Bearer.
+    # scheme is neither Token nor Bearer. The scheme match is
+    # case-insensitive (RFC 7235).
     def token_pairs(header)
       pairs = []
       rest = nil
-      if header.start_with?("Token ")
+      if header[0, 6].to_s.downcase == "token "
         rest = header[6, header.length].to_s
-      elsif header.start_with?("Bearer ")
+      elsif header[0, 7].to_s.downcase == "bearer "
         rest = header[7, header.length].to_s
       end
       return pairs if rest.nil?
