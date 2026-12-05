@@ -50,6 +50,8 @@ Declare attributes before `validates` uses them; `validates` checks the names ag
 | `:array` | an Array |
 | `:boolean` | true or false, or the strings `"true"`, `"false"`, `"1"`, `"0"` cast to a boolean |
 
+A JSON body keeps its scalar types. A JSON number sent to a `:string` field is a type error; a form body sends the same value as a String and passes. The form does not convert a wrong type.
+
 The type check runs before `normalize`. A value of the wrong type gets its own error, such as `"Count must be an Integer"`, and the attribute's validation rules are skipped. So a wrong type produces one clear error, not a format error from a converted string. A nil value, or a blank String for a non-String type, is treated as missing input: the type check skips it and `presence` reports the required attribute.
 
 `default:` fills a field when the input leaves it missing. The value belongs to the declaration, not the input: it must already have the declared type, and `nil` is rejected when the form loads. A field with a default is never nil after `new`, so its generated reader never returns nil.

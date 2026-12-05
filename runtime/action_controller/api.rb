@@ -42,10 +42,12 @@ module ActionController
     # sites.
     #
     # The values are the request's scalars, arrays, hashes, and uploaded
-    # files; a key carried without a value is nil. The tree is a String-keyed
-    # `ActionController::Parameters`, so the strong-parameters reads
-    # (`require`, `permit`, `expect`) live on the value the action already
-    # holds — `params[:id]` is nil and `params["id"]` is the request key.
+    # files; a key carried without a value is nil. A JSON body keeps its JSON
+    # leaf types; form, query, and path values are Strings. The tree is a
+    # String-keyed `ActionController::Parameters`, so the strong-parameters
+    # reads (`require`, `permit`, `expect`) live on the value the action
+    # already holds — `params[:id]` is nil and `params["id"]` is the request
+    # key.
     #
     # @return [ActionController::Parameters] the request params
     # @example

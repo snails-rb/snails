@@ -1,6 +1,0 @@
-ok test_permit_keeps_named_scalars
-ok test_permit_handles_nested_hash_and_array_filters
-ok test_permit_passes_non_hash_array_elements
-ok test_permit_rejects_unmodeled_input
-ok test_require_key_refuses_blank_values
-ParamsTest: 5 tests passed
