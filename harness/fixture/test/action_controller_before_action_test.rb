@@ -7,8 +7,10 @@ require_relative "harness_runner"
 # through the action_name context, an error for a registered name
 # without a method, rejection of non-Symbol registrations, and
 # inherited filter methods. Ancestor auto-propagation of REGISTRATION
-# is not part of the dialect — spinel never calls the inherited hook, so
-# filters register on the controller that runs them.
+# is not part of the dialect — the runtime keys filters by the registering
+# class name, so a subclass never sees the parent's registration. (The
+# inherited hook itself is available; the runtime deliberately does not
+# use it to copy registrations.)
 class BeforeActionTest < TestBase
   # Registration: a class-body before_action lands as
   # [owner, [symbols], only-list, except-list].

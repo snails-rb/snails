@@ -4,9 +4,10 @@ module Snails
   class Form
     # The attribute declarations for every form, as
     # [form class name, attribute name, type], in declaration order. A list
-    # instead of a class instance variable: spinel does not copy a class
-    # instance variable into a subclass, and the form class name in each entry
-    # keeps subclasses from sharing declarations.
+    # instead of a class instance variable: Ruby does not copy a class
+    # instance variable into a subclass. The form class name in each entry
+    # makes the per-class rule explicit — a base form shares methods, not
+    # field declarations.
     ATTRIBUTES = []
 
     # Field names that would shadow the whole-form reads. A generated reader

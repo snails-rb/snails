@@ -4,13 +4,15 @@
 #
 # Rules are stored in module-level arrays, not class instance variables: a
 # subclass does not inherit its parent's rules, and `valid?` selects entries
-# by class name.
+# by class name. That is the framework's per-class declaration rule, not a
+# compiler limitation: a base form shares methods, not fields or rules.
 module Snails
   class Form
     # ---- declaration lists (module-level, one per form class) -----
-    # Array constants, not class instance variables: spinel does not copy a
-    # class instance variable into a subclass, and the form class name in each
-    # entry keeps subclasses from sharing rules.
+    # Array constants, not class instance variables: Ruby does not copy a
+    # class instance variable into a subclass. The form class name in each
+    # entry makes the per-class rule explicit — a base form shares methods,
+    # not declarations.
 
     VALIDATIONS = []
     MESSAGE_SCOPES = []
