@@ -284,7 +284,8 @@ class FormAttributeTest < FormTestBase
   end
 
   # `attributes` is a normal field name now: its reader returns the field and
-  # `to_h` still returns every declared field.
+  # `to_h` still returns every declared field. An app form generates the reader
+  # from the declaration; this fixture spells it out.
   def test_attributes_is_a_normal_field_name
     form = FormAttributesFieldForm.new({ "attributes" => "a=b", "name" => "x" })
     assert_equal "a=b", form.attributes
