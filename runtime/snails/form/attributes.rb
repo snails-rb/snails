@@ -10,9 +10,10 @@ module Snails
     # field declarations.
     ATTRIBUTES = []
 
-    # Field names that would shadow the whole-form reads. A generated reader
-    # with one of these names would replace `attributes` or `to_h`.
-    RESERVED_FIELD_NAMES = %w[attributes to_h]
+    # Field names that would shadow the whole-form Hash. A generated reader
+    # named `to_h` would replace it. `attributes` is not a Form method, so a
+    # form may declare it as a field.
+    RESERVED_FIELD_NAMES = %w[to_h]
 
     # The attribute types, and the phrase used in the type error message.
     TYPE_NAMES = {
@@ -37,9 +38,9 @@ module Snails
 
     # Declare one attribute and its input type. Declare it before `validates`
     # uses it: `field_names` reads the declarations, so a rule declared before
-    # its attribute cannot find the field. A name from the form API is
-    # rejected: `attributes` and `to_h` would be shadowed by the generated
-    # reader.
+    # its attribute cannot find the field. A generated reader named `to_h` is
+    # rejected because it would replace the whole-form Hash; `attributes` is
+    # not a Form method, so it is a normal field name.
     #
     # `default:` fills the field when the input leaves it nil (an absent key, a
     # JSON null, or a blank String for a non-String type). The default must
@@ -51,10 +52,10 @@ module Snails
     # @param type [Symbol] one of :string, :integer, :float, :time, :hash,
     #   :array, :boolean
     # @return [void]
-    # @raise [ArgumentError] a reserved name (`attributes` or `to_h`), a
-    #   non-Symbol name, a non-Symbol or unknown type, an unknown option, a
-    #   nil default, a default that is not the declared type, or the same
-    #   attribute declared twice — a rejected call adds nothing
+    # @raise [ArgumentError] a reserved name (`to_h`), a non-Symbol name, a
+    #   non-Symbol or unknown type, an unknown option, a nil default, a
+    #   default that is not the declared type, or the same attribute declared
+    #   twice — a rejected call adds nothing
     # @example
     #   attribute :title, :string
     #   attribute :count, :integer

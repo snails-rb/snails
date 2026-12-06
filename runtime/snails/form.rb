@@ -216,21 +216,14 @@ module Snails
     # each field name. The value is what the form holds after it reads the
     # input, fills declared defaults, and runs `normalize` — a missing field
     # is nil, and a value keeps its type. Each call returns a new Hash, so a
-    # later `write_attribute` cannot change an earlier result. A field named
-    # `attributes` is rejected at declaration, so the name always refers to
-    # this method.
+    # later `write_attribute` cannot change an earlier result. This is the
+    # form's whole-field Hash; a field named `attributes` is a normal field,
+    # so use this method when you need every field.
     #
     # @return [Hash[Symbol, untyped]] field name => current value
     # @example
-    #   SignupForm.new({ email: "a@b.test" }).attributes
+    #   SignupForm.new({ email: "a@b.test" }).to_h
     #   # => { email: "a@b.test", password: nil, password_confirmation: nil }
-    def attributes
-      attributes_hash
-    end
-
-    # Return the same Hash as `attributes` using Ruby's `to_h` convention.
-    #
-    # @return [Hash[Symbol, untyped]] field name => current value
     def to_h
       attributes_hash
     end
@@ -312,9 +305,9 @@ module Snails
     def normalize
     end
 
-    # Build the Hash that `attributes` and `to_h` return; private on purpose
-    # so the two public methods are the surface. A new Hash each call keeps
-    # the result independent of later writes.
+    # Build the Hash that `to_h` returns; private on purpose so `to_h` is the
+    # surface. A new Hash each call keeps the result independent of later
+    # writes.
     #
     # @return [Hash[Symbol, untyped]] field name => current value
     def attributes_hash
