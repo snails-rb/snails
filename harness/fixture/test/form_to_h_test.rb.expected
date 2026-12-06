@@ -15,4 +15,4 @@ ok test_to_h_reads_declared_fields
 ok test_attribute_declaration_rejects_form_api_names
 ok test_attributes_is_a_normal_field_name
 ok test_attribute_declaration_rejects_bad_input
-FormAttributeTest: 17 tests passed
+FormToHTest: 17 tests passed

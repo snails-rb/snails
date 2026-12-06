@@ -1,7 +1,7 @@
 require_relative "support/form_test_base"
 
 # Snails::Form attribute contracts — declarations, readers, defaults, types, and the field boundary.
-class FormAttributeTest < FormTestBase
+class FormToHTest < FormTestBase
   # Input projection: String and Symbol keys both land on the fields,
   # a key outside the declared attributes never enters the form (unknown HTTP keys, and
   # framework state like `errors`), the reader answers through
