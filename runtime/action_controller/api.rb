@@ -133,9 +133,10 @@ module ActionController
     # Symbol method the chain dispatches with `send` at run time — the method
     # may live on the controller or a parent, and private is fine (`send`
     # reaches both). Registration records the owner class: a filter runs only on
-    # instances of the class that registered it — the `inherited` hook is never
-    # called, so the registration itself does not propagate to subclasses
-    # (declare it there again, or share the method on a parent).
+    # instances of the class that registered it. The runtime does not copy
+    # registrations to subclasses (declare the filter again there, or share the
+    # method on a parent); the `inherited` hook itself exists, but the per-class
+    # owner key is the deliberate contract.
     #
     # @param names [Array[Symbol]] filter method names, run in
     #   registration order
