@@ -449,6 +449,15 @@ class FormAttributeDeclarationForm < Snails::Form
 
 end
 
+# A form with a field named `attributes`: the reader is the field, and `to_h`
+# remains the whole-form Hash.
+class FormAttributesFieldForm < Snails::Form
+  attribute :attributes, :string
+  attribute :name, :string
+  def attributes = read_attribute(:attributes)
+  def name = read_attribute(:name)
+end
+
 class FormTestBase < TestBase
   def assert_argument_error(fragment)
     raised = nil

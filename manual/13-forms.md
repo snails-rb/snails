@@ -78,17 +78,15 @@ The type check runs for every form against its declared attribute types; there i
 
 ## Read all fields
 
-`attributes` returns every declared field in declaration order, with a Symbol key for each field name. It returns the value the form holds after it reads the input, fills declared defaults, and runs `normalize`, so a missing field is `nil` and a declared default is already filled. Each call returns a new Hash, and the values keep their type. `to_h` returns the same Hash, following Ruby's standard method for converting an object to a Hash.
+`to_h` returns every declared field in declaration order, with a Symbol key for each field name. It returns the value the form holds after it reads the input, fills declared defaults, and runs `normalize`, so a missing field is `nil` and a declared default is already filled. Each call returns a new Hash, and the values keep their type. `to_h` follows Ruby's standard method for converting an object to a Hash.
 
 ```ruby
 form = PostForm.new({ "title" => "Hello", "body" => "World" })
-form.attributes
-# => { title: "Hello", body: "World" }
 form.to_h
 # => { title: "Hello", body: "World" }
 ```
 
-`attributes` and `to_h` are reserved field names. A field with either name would replace that method with its reader, so `attribute` raises an `ArgumentError` for them.
+`to_h` is a reserved field name. A field with that name would replace the whole-form Hash reader, so `attribute` raises an `ArgumentError`. `attributes` is not a form method: a form may declare it as a field, and `form.attributes` then reads that field. Use `to_h` when you need every field.
 
 ## The rules
 

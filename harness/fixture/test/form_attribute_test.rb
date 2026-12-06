@@ -247,17 +247,15 @@ class FormAttributeTest < FormTestBase
     assert_equal "", blank_string.note
   end
 
-  # Both `attributes` and `to_h` return the declared fields in declaration
-  # order: a default is filled, a missing field is nil, normalize has run,
-  # the JSON Hash keeps its keys and values, and each call returns a new Hash.
-  def test_attributes_and_to_h_read_declared_fields
+  # `to_h` returns the declared fields in declaration order: a default is
+  # filled, a missing field is nil, normalize has run, the JSON Hash keeps its
+  # keys and values, and each call returns a new Hash.
+  def test_to_h_reads_declared_fields
     absent = FormBooleanDefaultForm.new({})
-    assert_equal [ :include_internal, :limit, :note ], absent.attributes.keys
     assert_equal [ :include_internal, :limit, :note ], absent.to_h.keys
-    assert_equal false, absent.attributes[:include_internal]
-    assert_equal 50, absent.attributes[:limit]
-    assert_equal nil, absent.attributes[:note]
-    assert_equal absent.attributes, absent.to_h
+    assert_equal false, absent.to_h[:include_internal]
+    assert_equal 50, absent.to_h[:limit]
+    assert_equal nil, absent.to_h[:note]
 
     signup = FormSignupForm.new({ "email" => "  A@B.TEST  " })
     assert_equal "a@b.test", signup.to_h[:email]
@@ -275,17 +273,22 @@ class FormAttributeTest < FormTestBase
     assert_equal "svc", form.to_h[:service]
   end
 
-  # A field named `attributes` or `to_h` would replace that method with its
-  # reader, so the declaration rejects it and adds nothing.
+  # `to_h` would be replaced by a field reader, so the declaration rejects it
+  # and adds nothing. `attributes` is not a form method; its own case follows.
   def test_attribute_declaration_rejects_form_api_names
     before = FormAttributeDeclarationForm.field_names
-    assert_argument_error("is reserved") do
-      FormAttributeDeclarationForm.attribute(:attributes, :string)
-    end
     assert_argument_error("is reserved") do
       FormAttributeDeclarationForm.attribute(:to_h, :string)
     end
     assert_equal before, FormAttributeDeclarationForm.field_names
+  end
+
+  # `attributes` is a normal field name now: its reader returns the field and
+  # `to_h` still returns every declared field.
+  def test_attributes_is_a_normal_field_name
+    form = FormAttributesFieldForm.new({ "attributes" => "a=b", "name" => "x" })
+    assert_equal "a=b", form.attributes
+    assert_equal({ attributes: "a=b", name: "x" }, form.to_h)
   end
 
   # Each bad declaration raises at the call and adds nothing.
