@@ -26,21 +26,18 @@
 # expansion names `resources` and `resource` are reserved — a local definition
 # with either name is refused.
 #
-# Names: the generator's own derivation — the pattern's static segments
-# joined by "_", falling back to controller/action when the pattern has
-# none. `resources` names its collection after the last static segment and
-# its member after the naive singular. `resource` names its one path after
-# the last static segment. A row that needs a different name carries the
-# build-time marker `# as: <name>` (the same pattern as the generated lines in
-# the load-list region): the runtime ignores comments, so the marker adds
-# nothing to the runtime surface. The marker belongs to the row that starts on
-# that line. A derived name that is not a Ruby identifier (say, a path with a
-# `#` in it) is refused rather than emitted.
+# Names: the generator's derivation unless the row declares `as:`. A single
+# row's `as:` is its full helper name; `resources`/`resource` use it as the
+# resource base — the collection keeps it and the member is its naive
+# singular. Without `as:`, the pattern's static segments joined by "_" name a
+# hand row; `resources`/`resource` use the last static segment. A derived name
+# that is not a Ruby identifier (say, a path with a `#` in it) is refused
+# rather than emitted; give the row an `as:` name.
 #
 # Collisions: two rows deriving the same name from *different* patterns
 # are refused. One of them would have to win, and a helper that quietly
 # returns the other row's path is the failure this generator exists to
-# prevent. Give one row the `# as: <name>` marker.
+# prevent. Give one row an `as:` name.
 #
 # Content-gated write: an identical result leaves the file untouched (the
 # app's test runner decides its cache from source mtimes).
@@ -178,7 +175,7 @@ resource_base_name() {
 validate_name() {
   local name="$1" line="$2" pattern="$3"
   [[ $name =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && return 0
-  die 2 "config/routes.rb:$line: cannot derive a helper name from $pattern — give the row a \`# as: <name>\` marker"
+  die 2 "config/routes.rb:$line: cannot derive a helper name from $pattern — give the row an \`as:\` name"
 }
 
 # --- row collection ---------------------------------------------------------
@@ -189,23 +186,26 @@ emit_row() {
   printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$ROWS"
 }
 
-# The `# as:` marker is a comment, so it is read from the line the row starts
-# on; the AST carries start lines only, and comments are not nodes.
-load_markers() {
+# The old build-time comment markers are retired. A route file that still
+# carries one fails here instead of being silently renamed; the `as:` keyword
+# is the single naming surface.
+reject_legacy_markers() {
   local lineno=0 line
-  MARKERS=()
   while IFS= read -r line || [[ -n $line ]]; do
     lineno=$((lineno + 1))
-    if [[ $line =~ [#][[:space:]]*as:[[:space:]]*([a-z0-9_]+) ]]; then
-      MARKERS[$lineno]="${BASH_REMATCH[1]}"
+    if [[ $line =~ [#][[:space:]]*as: ]]; then
+      die 2 "config/routes.rb:$lineno: use the as: keyword instead of a # as: marker"
+    fi
+    if [[ $line =~ [#][[:space:]]*namespace: ]]; then
+      die 2 "config/routes.rb:$lineno: a # namespace: marker is not supported — use the as: keyword"
     fi
   done <"$routes_file"
 }
 
-# emit_call_row <helper> <pattern> <controller> <action> <line>
+# emit_call_row <helper> <pattern> <controller> <action> <as> <line>
 emit_call_row() {
-  local helper="$1" pattern="$2" controller="$3" action="$4" line="$5"
-  local marker="${MARKERS[$line]:-}" name verb
+  local helper="$1" pattern="$2" controller="$3" action="$4" as="$5" line="$6"
+  local name verb
   if ! helper_known "$helper"; then
     die 2 "config/routes.rb:$line: unknown helper $helper — rows are get/post/put/delete, Route.new, resources, or resource calls"
   fi
@@ -214,30 +214,41 @@ emit_call_row() {
     action="$(helper_field "$helper" default)"
   fi
   [[ -n $action ]] || die 2 "config/routes.rb:$line: $helper row has no action and its helper declares no default"
-  name="${marker:-$(derive_name "$pattern" "$controller" "$action")}"
+  if [[ -n $as && $as != "-" ]]; then
+    name="$as"
+  else
+    name="$(derive_name "$pattern" "$controller" "$action")"
+  fi
   validate_name "$name" "$line" "$pattern"
   emit_row "$name" "$verb" "$pattern"
 }
 
-# emit_route_row <verb> <pattern> <controller> <action> <line>
+# emit_route_row <verb> <pattern> <controller> <action> <as> <line>
 emit_route_row() {
-  local verb="$1" pattern="$2" controller="$3" action="$4" line="$5"
-  local marker="${MARKERS[$line]:-}" name
-  name="${marker:-$(derive_name "$pattern" "$controller" "$action")}"
+  local verb="$1" pattern="$2" controller="$3" action="$4" as="$5" line="$6"
+  local name
+  if [[ -n $as && $as != "-" ]]; then
+    name="$as"
+  else
+    name="$(derive_name "$pattern" "$controller" "$action")"
+  fi
   validate_name "$name" "$line" "$pattern"
   emit_row "$name" "$verb" "$pattern"
 }
 
-# emit_resources_row <pattern> <controller> <only> <line> — the five RESTful
-# rows of one resource, with the `only:` subset. The rows come out in REST
-# order regardless of the order in `only:`.
+# emit_resources_row <pattern> <controller> <only> <as> <line> — the five
+# RESTful rows of one resource, with the `only:` subset. `as` is the helper
+# base; the member is its naive singular. The rows come out in REST order
+# regardless of the order in `only:`.
 emit_resources_row() {
-  local pattern="$1" controller="$2" only="$3" line="$4"
+  local pattern="$1" controller="$2" only="$3" as="$4" line="$5"
   local base member wanted="" action name verb row_pattern
-  [[ -z ${MARKERS[$line]:-} ]] ||
-    die 2 "config/routes.rb:$line: # as: cannot name a resources row — name a hand-written row instead"
   [[ $only == "-" ]] || wanted="$only"
-  base="$(resource_base_name "$pattern")"
+  if [[ -n $as && $as != "-" ]]; then
+    base="$as"
+  else
+    base="$(resource_base_name "$pattern")"
+  fi
   member="$(singularize_name "$base")"
   for action in index create show update destroy; do
     [[ -n $wanted && " $wanted " != *" $action "* ]] && continue
@@ -254,17 +265,19 @@ emit_resources_row() {
   done
 }
 
-# emit_resource_row <pattern> <controller> <only> <line> — the four RESTful
-# rows of one singular resource, with the `only:` subset. All rows share one
-# path (there is no `:id`), so one helper is emitted. The rows come out in
-# REST order regardless of the order in `only:`.
+# emit_resource_row <pattern> <controller> <only> <as> <line> — the four
+# RESTful rows of one singular resource, with the `only:` subset. All rows
+# share one path (there is no `:id`), so one helper is emitted. `as` is that
+# helper; the rows come out in REST order regardless of the order in `only:`.
 emit_resource_row() {
-  local pattern="$1" controller="$2" only="$3" line="$4"
+  local pattern="$1" controller="$2" only="$3" as="$4" line="$5"
   local base wanted="" action name verb row_pattern
-  [[ -z ${MARKERS[$line]:-} ]] ||
-    die 2 "config/routes.rb:$line: # as: cannot name a resource row — name a hand-written row instead"
   [[ $only == "-" ]] || wanted="$only"
-  base="$(resource_base_name "$pattern")"
+  if [[ -n $as && $as != "-" ]]; then
+    base="$as"
+  else
+    base="$(resource_base_name "$pattern")"
+  fi
   for action in show create update destroy; do
     [[ -n $wanted && " $wanted " != *" $action "* ]] && continue
     name="$base"
@@ -282,18 +295,18 @@ emit_resource_row() {
 # The reader (gen-route-helpers-ast.awk) prints helper lines first, then the
 # table rows, so a local definition is known before a row that uses it.
 read_items() {
-  local kind a b c d e
+  local kind a b c d e f
   while IFS=$'\t' read -r kind a b c d e; do
     [[ $kind == helper ]] || continue
     [[ -n $b ]] || die 2 "config/routes.rb: helper $a does not build a Route row"
     learn_helper "$a" "$b" "$c"
   done <"$ITEMS"
-  while IFS=$'\t' read -r kind a b c d e; do
+  while IFS=$'\t' read -r kind a b c d e f; do
     case "$kind" in
-      call) emit_call_row "$a" "$b" "$c" "$d" "$e" ;;
-      route) emit_route_row "$a" "$b" "$c" "$d" "$e" ;;
-      resources) emit_resources_row "$a" "$b" "$c" "$d" ;;
-      resource) emit_resource_row "$a" "$b" "$c" "$d" ;;
+      call) emit_call_row "$a" "$b" "$c" "$d" "$e" "$f" ;;
+      route) emit_route_row "$a" "$b" "$c" "$d" "$e" "$f" ;;
+      resources) emit_resources_row "$a" "$b" "$c" "$d" "$e" ;;
+      resource) emit_resource_row "$a" "$b" "$c" "$d" "$e" ;;
     esac
   done <"$ITEMS"
 }
@@ -365,7 +378,7 @@ spinel_bin="$(spinel_toolchain_dir "$pins")/spinel"
 }
 awk -f "$GEN_SCRIPTS/gen-route-helpers-ast.awk" "$tmp/dump" >"$ITEMS" || exit 2
 
-load_markers
+reject_legacy_markers
 read_items
 
 [[ -s $ROWS ]] || die 2 "no route rows read from $routes_file — declare the route table rows (a scaffolded app starts with GET /up)"
@@ -393,7 +406,7 @@ if ! awk -F'\t' '
     for (i = 1; i <= n; i++) print kept[order[i]]
   }
 ' "$ROWS" >"$tmp/kept"; then
-  die 2 "two routes derive the same helper name — add \`# as: <name>\` to one of them"
+  die 2 "two routes derive the same helper name — give one of them an \`as:\` name"
 fi
 
 rows_count="$(wc -l <"$ROWS" | tr -d ' ')"
@@ -424,7 +437,7 @@ render() {
   local name verb pattern params p expr first=1
   printf '# Generated by `snails gen-route-helpers` from config/routes.rb — do not edit.\n'
   printf '#\n'
-  printf '# %s rows -> %s helpers; a name derives from its pattern (`login_path` for /login).\n' "$rows_count" "$kept_count"
+  printf '# %s rows -> %s helpers; a name derives from its pattern or the row as:.\n' "$rows_count" "$kept_count"
   printf 'module RouteHelpers\n'
   while IFS=$'\t' read -r name verb pattern; do
     [[ -n $name ]] || continue

@@ -9,5 +9,6 @@ ok test_only_keeps_rest_order_regardless_of_list_order
 ok test_constraints_land_on_rows_that_capture_the_parameter
 ok test_constraint_without_a_selected_row_raises
 ok test_unknown_constraint_name_raises
+ok test_as_names_the_resource_base
 ok test_only_unknown_action_raises
-ResourcesTest: 12 tests passed
+ResourcesTest: 13 tests passed

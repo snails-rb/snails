@@ -63,6 +63,28 @@ class RouteDslTest < TestBase
     assert_equal true, row.constraints.key?("id")
   end
 
+  # A verb helper forwards an as: name to its row as metadata.
+  def test_helper_forwards_an_as_name
+    row = Snails::RouteTable.get("/servers/:id", ApplicationController, :show, as: :server)
+    assert_equal :server, row.name
+  end
+
+  # No as: leaves the row's name nil.
+  def test_helper_rows_have_no_name
+    row = Snails::RouteTable.get("/servers", ApplicationController)
+    assert_nil row.name
+  end
+
+  # A non-Symbol as: is refused when the row is built.
+  def test_route_rejects_a_non_symbol_as_name
+    begin
+      ActionDispatch::Router::Route.new("GET", "/servers", ApplicationController, :show, as: "server")
+    rescue ArgumentError
+      return
+    end
+    raise "expected ArgumentError for a non-Symbol as: name"
+  end
+
   # No constraints leaves the row with an empty (not nil) constraint hash.
   def test_helper_rows_carry_no_constraints
     row = Snails::RouteTable.get("/servers", ApplicationController)
@@ -117,6 +139,9 @@ FixtureRunner.run(RouteDslTest, [
   "test_route_row_stores_the_controller_class",
   "test_helper_rows_carry_no_format",
   "test_helper_forwards_a_path_constraint",
+  "test_helper_forwards_an_as_name",
+  "test_helper_rows_have_no_name",
+  "test_route_rejects_a_non_symbol_as_name",
   "test_helper_rows_carry_no_constraints",
   "test_fixture_table_row_is_built_by_the_helper"
 ])

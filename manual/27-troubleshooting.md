@@ -15,14 +15,14 @@ Start with the symptom. Each section below starts with a real error and gives th
 
 ### `:name is derived from more than one pattern`
 
-Two hand-written entries want the same path helper name (`/posts` and `/posts/:id` both derive `posts`). Give one entry its own name with a `# as:` marker:
+Two hand-written entries want the same path helper name (`/posts` and `/posts/:id` both derive `posts`). Give one entry its own name with `as:`:
 
 ```ruby
 get("/posts", Api::PostsController, :index),
-get("/posts/:id", Api::PostsController, :show), # as: post
+get("/posts/:id", Api::PostsController, :show, as: :post)
 ```
 
-A `resources` entry can't carry the marker. Use a hand-written entry when the path helper name must differ. See [Routes and Controllers](06-routes-and-controllers.md).
+A `resources` or `resource` entry takes `as:` as the helper base; the member is its singular. Use it when the collection and member names must differ from the derived names. See [Routes and Controllers](06-routes-and-controllers.md).
 
 ### The compiler refuses my model's class methods
 

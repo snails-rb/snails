@@ -5,13 +5,14 @@ module ActionDispatch
       def pattern: () -> String
       def controller: () -> Class
       def action: () -> Symbol
+      def name: () -> Symbol?
       private def req_format: () -> Symbol?
       private def constraints: () -> Hash[String, Regexp]
       private def pattern_parts: () -> Array[String]
 
       def self.path_param_names: (String pattern) -> Array[String]
 
-      def initialize: (String verb, String pattern, Class controller, Symbol action, ?Symbol? req_format, ?constraints: Hash[Symbol, Regexp]?) -> void
+      def initialize: (String verb, String pattern, Class controller, Symbol action, ?Symbol? req_format, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> void
       private def build_constraints: (Hash[Symbol, Regexp]? constraints) -> Hash[String, Regexp]
     end
 
