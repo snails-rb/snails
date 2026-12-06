@@ -9,6 +9,7 @@ require_relative "../app/controllers/trace_tree_controller"
 require_relative "../app/controllers/body_params_controller"
 require_relative "../app/controllers/cookie_probe_controller"
 require_relative "../app/controllers/request_probe_controller"
+require_relative "../app/controllers/constraint_probe_controller"
 
 module Snails
   module RouteTable
@@ -31,7 +32,8 @@ module Snails
        get("/cookie-delete", HarnessCookieController, :delete),
        get("/cookie-permanent", HarnessCookieController, :permanent),
        get("/auth-probe", HarnessAuthProbeController, :show),
-       get("/trace-tree-probe", HarnessTraceTreeController, :show)]
+       get("/trace-tree-probe", HarnessTraceTreeController, :show),
+       get("/constraint-probe/:id", HarnessConstraintProbeController, :show, constraints: { id: /c_[0-9a-f]{8,32}/ })]
     end
   end
 end

@@ -68,6 +68,37 @@ class ResourcesTest < TestBase
     assert_equal [:create, :show], rows.map { |r| r.action }
   end
 
+  # A constraint lands on the rows that capture the parameter: the collection
+  # row keeps the parent constraint, and the member row keeps both.
+  def test_constraints_land_on_rows_that_capture_the_parameter
+    rows = Snails::RouteTable.resources("/posts/:post_id/comments", ApplicationController, :json, [:index, :show],
+      constraints: { post_id: /\d+/, id: /\d+/ })
+    assert_equal 2, rows.length
+    assert_equal ["post_id"], rows[0].constraints.keys
+    assert_equal ["post_id", "id"], rows[1].constraints.keys
+  end
+
+  # A member-only constraint with only: :index has no row to apply to, so the
+  # declaration raises instead of silently doing nothing.
+  def test_constraint_without_a_selected_row_raises
+    begin
+      Snails::RouteTable.resources("/posts", ApplicationController, :json, [:index], constraints: { id: /\d+/ })
+    rescue ArgumentError
+      return
+    end
+    raise "expected ArgumentError for a constraint with no selected row"
+  end
+
+  # An unknown constraint name is a typo, not a request condition.
+  def test_unknown_constraint_name_raises
+    begin
+      Snails::RouteTable.resources("/posts", ApplicationController, :json, nil, constraints: { idd: /\d+/ })
+    rescue ArgumentError
+      return
+    end
+    raise "expected ArgumentError for an unknown constraint name"
+  end
+
   def test_only_unknown_action_raises
     begin
       Snails::RouteTable.resources("/posts", ApplicationController, :json, [:indx])
@@ -87,5 +118,8 @@ FixtureRunner.run(ResourcesTest, [
   "test_nested_path_keeps_parent_segments",
   "test_only_keeps_named_actions",
   "test_only_keeps_rest_order_regardless_of_list_order",
+  "test_constraints_land_on_rows_that_capture_the_parameter",
+  "test_constraint_without_a_selected_row_raises",
+  "test_unknown_constraint_name_raises",
   "test_only_unknown_action_raises"
 ])

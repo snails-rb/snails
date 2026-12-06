@@ -90,6 +90,14 @@ class ResourceTest < TestBase
     end
   end
 
+  # A singular resource's parent parameter constraint lands on every row.
+  def test_parent_constraint_lands_on_every_row
+    rows = Snails::RouteTable.resource("/users/:user_id/profile", ApplicationController, :json, [:show],
+      constraints: { user_id: /\d+/ })
+    assert_equal 1, rows.length
+    assert_equal true, rows[0].constraints.key?("user_id")
+  end
+
   # An unknown action name is refused at table construction, not silently
   # dropped.
   def test_only_unknown_action_raises
@@ -112,5 +120,6 @@ FixtureRunner.run(ResourceTest, [
   "test_only_keeps_named_actions",
   "test_only_keeps_rest_order_regardless_of_list_order",
   "test_only_rejects_non_singular_actions",
+  "test_parent_constraint_lands_on_every_row",
   "test_only_unknown_action_raises"
 ])

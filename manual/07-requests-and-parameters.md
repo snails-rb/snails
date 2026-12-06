@@ -38,6 +38,8 @@ Path captures arrive as Strings. The generated model declares its integer column
 
 A non-decimal value such as `"1-welcome"` raises `Sqlx::CastError`, which the framework turns into `400 Bad Request`. A TEXT or UUID primary key isn't declared as an integer column, so it stays an exact string lookup.
 
+A route constraint checks the captured format during routing. A segment that does not match the constraint matches no route, so the framework returns `404 Not Found` and the action never runs. The capture is still a String; the constraint changes routing, not the value type.
+
 A route can carry a format extension. `GET /posts.json` matches the `/posts` route and sets `params["format"]` to `"json"`. The extension isn't part of the path captures.
 
 ## Read the request

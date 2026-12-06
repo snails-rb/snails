@@ -1,33 +1,113 @@
 # Path router: matches (method, path) against the route table and resolves to
 # (controller, action, path params). Path captures are `Hash[String, String]`
-# because URL segments are always strings.
+# because URL segments are always strings. A path constraint checks a captured
+# segment's format; a segment that does not match makes the row a non-match,
+# so a later row can still match.
 
 module ActionDispatch
   module Router
     # One entry in the route table.
     class Route
-      attr_reader :verb, :pattern, :controller, :action, :req_format, :int_params,
+      attr_reader :verb, :pattern, :controller, :action, :req_format, :constraints,
                   :pattern_parts
 
+      # A constraint must match a whole segment. Rails rejects boundary
+      # anchors because the segment itself is the unit of match; `^`/`$` left
+      # in a constraint would apply line semantics instead.
+      ANCHOR_CHARACTERS = /\A(\\A|\^)|(\\Z|\\z|\$)\Z/
+      private_constant :ANCHOR_CHARACTERS
+
       # `req_format` is the route-forced response format, nil when the path
-      # decides. `int_params` is a space-joined list of digit-constrained params,
-      # empty when none are constrained; a non-digit segment does not match.
+      # decides. `constraints` maps path parameter names to regexps; a
+      # constrained segment that does not match makes the row a non-match.
+      # Keys are Symbols at the declaration boundary and Strings on the row,
+      # because path params are String-keyed.
       #
       # @param verb [String] the HTTP verb ("GET", "POST", ...)
       # @param pattern [String] the path pattern, e.g. "/devices/:id"
       # @param controller [Class] the controller class dispatched to
       # @param action [Symbol] the action dispatched
       # @param req_format [Symbol, nil] route-forced response format
-      # @param int_params [String] space-joined digit-constrained param names
-      def initialize(verb, pattern, controller, action, req_format = nil, int_params = +"")
+      # @param constraints [Hash{Symbol => Regexp}, nil] segment constraints
+      # @raise [ArgumentError] a key is not a `:name` segment of the pattern,
+      #   a value is not a Regexp, or a pattern uses a boundary anchor
+      # @example
+      #   Route.new("GET", "/conversations/:id", ChatController, :show,
+      #     constraints: { id: /c_[0-9a-f]{8,32}/ })
+      def initialize(verb, pattern, controller, action, req_format = nil, constraints: nil)
         @verb        = verb.freeze
         @pattern     = pattern.freeze
         @controller  = controller
         @action      = action
         @req_format  = req_format
-        @int_params  = int_params.freeze
         @pattern_parts = pattern.split("/").freeze
+        @constraints = build_constraints(constraints)
       end
+
+      # The `:name` parameters a pattern captures. A glob (`*name`) is not a
+      # segment parameter: it spans segments, so a per-segment constraint
+      # cannot apply to it. A prefixed segment (`~:username`) contributes the
+      # part after the colon, the same value the router captures.
+      #
+      # @param pattern [String] the path pattern
+      # @return [Array<String>] the captured segment names, in pattern order
+      # @api internal
+      def self.path_param_names(pattern)
+        names = []
+        parts = pattern.split("/")
+        i = 0
+        while i < parts.length
+          part = parts[i]
+          if part.start_with?(":")
+            name = part[1..]
+            names << name unless name.empty?
+          elsif !part.start_with?("*") && part.include?(":")
+            j = 0
+            while j < part.length
+              if part[j, 1].to_s == ":"
+                name = part[j + 1, part.length].to_s
+                names << name unless name.empty?
+                break
+              end
+              j += 1
+            end
+          end
+          i += 1
+        end
+        names
+      end
+
+      # Each pattern is anchored once here, at table construction, so the
+      # request path pays one `match?` per constrained segment. `to_s` carries
+      # the regexp's own flags; the native target has no `Regexp#options`.
+      # The declaration accepts Symbols; the row stores Strings to match the
+      # path-param keys.
+      def build_constraints(constraints)
+        normalized = {}
+        if !constraints.nil?
+          if !constraints.is_a?(Hash)
+            raise ArgumentError, "Route: constraints must be a Hash"
+          end
+          names = Route.path_param_names(@pattern)
+          constraints.each do |name, pattern|
+            if !name.is_a?(Symbol)
+              raise ArgumentError, "Route: constraint keys must be Symbols"
+            end
+            if !pattern.is_a?(Regexp)
+              raise ArgumentError, "Route: constraint #{name.inspect} must be a Regexp"
+            end
+            unless names.include?(name.to_s)
+              raise ArgumentError, "Route: constraint #{name.inspect} is not a segment parameter of #{@pattern}"
+            end
+            if ANCHOR_CHARACTERS.match?(pattern.source)
+              raise ArgumentError, "Route: constraint #{name.inspect} must not use a pattern boundary anchor — a constraint matches the whole segment"
+            end
+            normalized[name.to_s] = Regexp.new("\\A(?:" + pattern.to_s + ")\\z")
+          end
+        end
+        normalized.freeze
+      end
+      private :build_constraints
 
     end
 
@@ -87,7 +167,7 @@ module ActionDispatch
       while i < table.length
         route = table[i]
         if route.verb.to_s == method_upcase
-          params = match_parts(route.pattern_parts, path_parts, route.int_params, format)
+          params = match_parts(route.pattern_parts, path_parts, route.constraints, format)
           unless params.nil?
             return ActionDispatch::Router::MatchResult.new(route.controller, route.action, route.pattern, params, route.req_format)
           end
@@ -97,15 +177,11 @@ module ActionDispatch
       nil
     end
 
-    # Match a path against a pattern containing `:name` segments; captures are
-    # always string-to-string. A constrained non-digit segment is a non-match.
-    def self.match_pattern(pattern, path, int_params = +"")
-      match_parts(pattern.split("/"), path.split("/"), int_params)
-    end
-
     # The segment loop over already-split parts. A `*name` glob must be last and
-    # takes every remaining segment; every other route needs an exact count.
-    def self.match_parts(pattern_parts, path_parts, int_params = +"", format = +"")
+    # takes every remaining segment; every other route needs an exact count. A
+    # constrained segment must match its regexp as a whole; a mismatch makes
+    # this row a non-match, not the request.
+    def self.match_parts(pattern_parts, path_parts, constraints = {}, format = +"")
       last = pattern_parts.length - 1
       globbed = false
       if last >= 0
@@ -128,9 +204,7 @@ module ActionDispatch
         elsif pp.start_with?(":")
           name = pp[1..]
           seg = ap.to_s
-          if has_integer_constraint?(int_params, name) && !digits_only?(seg)
-            return nil
-          end
+          return nil unless constraint_matches?(constraints, name, seg)
           params[name] = ap
         elsif pp != ap
           # A literal prefix before `:name` in one segment (`/~:username`) binds
@@ -139,11 +213,23 @@ module ActionDispatch
           plen = param_prefix_length(pp)
           return nil if plen <= 0 || ap.length <= plen
           return nil unless ap.start_with?(pp[0, plen].to_s)
-          params[pp[plen + 1, pp.length].to_s] = ap[plen, ap.length].to_s
+          name = pp[plen + 1, pp.length].to_s
+          value = ap[plen, ap.length].to_s
+          return nil unless constraint_matches?(constraints, name, value)
+          params[name] = value
         end
         i += 1
       end
       params
+    end
+
+    # A constraint narrows a row, not the request: a segment that does not
+    # match returns false and the table scan continues with the next row.
+    def self.constraint_matches?(constraints, name, value)
+      return true if constraints.empty?
+      pattern = constraints[name]
+      return true if pattern.nil?
+      pattern.match?(value)
     end
 
     # The path from segment `from` on, slash-joined: a `*glob`'s value.
@@ -169,38 +255,9 @@ module ActionDispatch
       -1
     end
 
-    # Is `name` one of the route's digit-constrained params? `int_params` is the
-    # space-joined constraint list carried on `Route`; the empty string means
-    # the route constrains nothing.
-    def self.has_integer_constraint?(int_params, name)
-      return false if int_params.empty?
-      parts = int_params.split(" ")
-      i = 0
-      while i < parts.length
-        return true if parts[i] == name
-        i += 1
-      end
-      false
-    end
-
-    # Constrained segments accept leading zeros (`/articles/007` is a match).
-    def self.digits_only?(s)
-      return false if s.empty?
-      i = 0
-      while i < s.length
-        c = s[i, 1].to_s
-        if c != "0" && c != "1" && c != "2" && c != "3" && c != "4" &&
-           c != "5" && c != "6" && c != "7" && c != "8" && c != "9"
-          return false
-        end
-        i += 1
-      end
-      true
-    end
-
     # Private on purpose: `match` is the entry; these helpers are free to
     # change without notice.
-    private_class_method :format_extension, :match_path, :match_pattern, :match_parts
-    private_class_method :glob_rest, :param_prefix_length, :has_integer_constraint?, :digits_only?
+    private_class_method :format_extension, :match_path, :match_parts, :constraint_matches?
+    private_class_method :glob_rest, :param_prefix_length
   end
 end

@@ -6,10 +6,13 @@ module ActionDispatch
       def controller: () -> Class
       def action: () -> Symbol
       private def req_format: () -> Symbol?
-      private def int_params: () -> String
+      private def constraints: () -> Hash[String, Regexp]
       private def pattern_parts: () -> Array[String]
 
-      def initialize: (String verb, String pattern, Class controller, Symbol action, ?Symbol? req_format, ?String int_params) -> void
+      def self.path_param_names: (String pattern) -> Array[String]
+
+      def initialize: (String verb, String pattern, Class controller, Symbol action, ?Symbol? req_format, ?constraints: Hash[Symbol, Regexp]?) -> void
+      private def build_constraints: (Hash[Symbol, Regexp]? constraints) -> Hash[String, Regexp]
     end
 
     class MatchResult
@@ -37,26 +40,20 @@ module ActionDispatch
 
     private def self.format_extension: (String ext) -> bool
 
-    private def self.match_pattern: (
-      String pattern,
-      String path,
-      ?String int_params
-    ) -> Hash[String, String]?
-
-    private def self.glob_rest: (Array[String] path_parts, Integer from) -> String
-    private def self.param_prefix_length: (String segment) -> Integer
     private def self.match_parts: (
       Array[String] pattern_parts,
       Array[String] path_parts,
-      ?String int_params,
+      ?Hash[String, Regexp] constraints,
       ?String format
     ) -> Hash[String, String]?
 
-    private def self.has_integer_constraint?: (
-      String int_params,
-      String name
+    private def self.constraint_matches?: (
+      Hash[String, Regexp] constraints,
+      String name,
+      String value
     ) -> bool
 
-    private def self.digits_only?: (String s) -> bool
+    private def self.glob_rest: (Array[String] path_parts, Integer from) -> String
+    private def self.param_prefix_length: (String segment) -> Integer
   end
 end
