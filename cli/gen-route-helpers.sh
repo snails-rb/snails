@@ -12,9 +12,11 @@
 # (`spinel --dump-ast`) — the same parser the app compiles with. The table is
 # the literal array returned by `def self.table`; its elements are verb-helper
 # calls, `Route.new` calls, and `resources`/`resource` calls (bare or
-# splatted). A row is a declaration, so it may be formatted freely across
-# lines; a row whose arguments are not literals (a variable, a computed path,
-# a loop) is refused, because the helper would have to guess.
+# splatted). A row may carry one trailing `constraints:` keyword; its value is
+# runtime data and never changes a helper. A row is a declaration, so it may
+# be formatted freely across lines; a row whose arguments are not literals (a
+# variable, a computed path, a loop) is refused, because the helper would have
+# to guess.
 #
 # Local helper definitions (`def self.posted(path, controller, action =
 # :create)`) are learned from their parameters and the `Route.new` in their

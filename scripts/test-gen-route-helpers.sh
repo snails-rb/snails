@@ -162,6 +162,66 @@ chk "the local default action wins over the seed's" $? 0
 grep -q 'def self.version_index_path' override/gen/route_helpers.rb 2>/dev/null
 chk "the seed default no longer applies" $? 1
 
+# 3d. A path constraint is runtime data: it never changes a helper's name or
+#     path. The same rows with and without constraints must produce one file.
+cat > constraints.rb <<'RB'
+module Snails
+  module RouteTable
+    def self.table
+      [
+        get("/conversations/:id", Api::ConversationsController, :show, constraints: { id: /c_[0-9a-f]{8,32}/ }),
+        *resources("/posts/:post_id/comments", Api::CommentsController, :json, [:show], constraints: { post_id: /\d+/, id: /\d+/ }),
+        ActionDispatch::Router::Route.new("GET", "/legacy/:id", Api::LegacyController, :show, constraints: { id: /\d+/ })
+      ]
+    end
+  end
+end
+RB
+cat > constraints-plain.rb <<'RB'
+module Snails
+  module RouteTable
+    def self.table
+      [
+        get("/conversations/:id", Api::ConversationsController, :show),
+        *resources("/posts/:post_id/comments", Api::CommentsController, :json, [:show]),
+        ActionDispatch::Router::Route.new("GET", "/legacy/:id", Api::LegacyController, :show)
+      ]
+    end
+  end
+end
+RB
+mk_app constrained constraints.rb
+mk_app constrained-plain constraints-plain.rb
+bash "$G" constrained >/dev/null 2>&1
+chk "a constrained row generates" $? 0
+bash "$G" constrained-plain >/dev/null 2>&1
+chk "the plain counterpart generates" $? 0
+cmp -s constrained/gen/route_helpers.rb constrained-plain/gen/route_helpers.rb
+chk "constraints do not change the helpers" $? 0
+grep -q 'def self.conversations_path(id)' constrained/gen/route_helpers.rb
+chk "a constrained verb row keeps its path name" $? 0
+grep -q 'def self.comment_path(post_id, id)' constrained/gen/route_helpers.rb
+chk "a constrained resource row keeps both params" $? 0
+grep -q 'def self.legacy_path(id)' constrained/gen/route_helpers.rb
+chk "a constrained Route.new row keeps its name" $? 0
+
+cat > constraints-unknown.rb <<'RB'
+module Snails
+  module RouteTable
+    def self.table
+      [
+        get("/x/:id", Api::XController, :show, constraint: { id: /\d+/ })
+      ]
+    end
+  end
+end
+RB
+mk_app constrained-unknown constraints-unknown.rb
+out="$(bash "$G" constrained-unknown 2>&1)"
+chk "an unknown row keyword is refused" $? 2
+if [[ $out == *"only \`constraints:\` is accepted"* ]]; then match=0; else match=1; fi
+chk "the refusal names the accepted keyword" "$match" 0
+
 # 4. resources — five rows, collection/member names, only:, as:.
 mk_app res "$SCAFFOLD_FULL"
 bash "$G" res >/dev/null 2>&1

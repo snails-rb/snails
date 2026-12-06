@@ -56,6 +56,19 @@ class RouteDslTest < TestBase
     assert_equal nil, row.req_format
   end
 
+  # A verb helper forwards a path constraint to its row; the row stores the
+  # parameter name as a String key for the matcher.
+  def test_helper_forwards_a_path_constraint
+    row = Snails::RouteTable.get("/conversations/:id", ApplicationController, :show, constraints: { id: /c_[0-9a-f]{8,32}/ })
+    assert_equal true, row.constraints.key?("id")
+  end
+
+  # No constraints leaves the row with an empty (not nil) constraint hash.
+  def test_helper_rows_carry_no_constraints
+    row = Snails::RouteTable.get("/servers", ApplicationController)
+    assert_equal true, row.constraints.empty?
+  end
+
   # The fixture's /up row is built by the core helper (reopen + bare
   # call exercised through the app's own table); /boom is the error-path
   # target the request-line test dispatches to; /db-probe is the DB-timing
@@ -64,7 +77,7 @@ class RouteDslTest < TestBase
   # request-metadata target; /auth-probe is the filter's 401 target.
   def test_fixture_table_row_is_built_by_the_helper
     rows = Snails::RouteTable.table
-    assert_equal 17, rows.length
+    assert_equal 18, rows.length
     assert_equal "GET", rows[0].verb
     assert_equal "/up", rows[0].pattern
     assert_equal :show, rows[0].action
@@ -103,5 +116,7 @@ FixtureRunner.run(RouteDslTest, [
   "test_explicit_action_overrides_default",
   "test_route_row_stores_the_controller_class",
   "test_helper_rows_carry_no_format",
+  "test_helper_forwards_a_path_constraint",
+  "test_helper_rows_carry_no_constraints",
   "test_fixture_table_row_is_built_by_the_helper"
 ])

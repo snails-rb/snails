@@ -18,6 +18,10 @@
 # longer hides it. The expansion names are reserved: a local definition cannot
 # replace them.
 #
+# A row may carry one trailing `constraints:` keyword. The generator ignores
+# its value — a constraint never changes a helper's name or path — but refuses
+# any other keyword so a misspelled option cannot become dead configuration.
+#
 # Invoked by cli/gen-route-helpers.sh; POSIX awk only.
 
 function fail(message) {
@@ -49,6 +53,43 @@ function argument_at(arguments, position,    n, parts) {
   if (!(arguments in type)) return ""
   n = split(array[arguments, "arguments"], parts, ",")
   return position <= n ? parts[position] : ""
+}
+
+# A trailing keyword hash is an argument node of its own. Only `constraints:`
+# is accepted; its value is runtime data and never reaches a helper name.
+function keyword_count(arguments,    n, parts, i, count) {
+  if (!(arguments in type)) return 0
+  n = split(array[arguments, "arguments"], parts, ",")
+  count = 0
+  for (i = 1; i <= n; i++) {
+    if (parts[i] == "") continue
+    if (type[parts[i]] == "KeywordHashNode") count++
+  }
+  return count
+}
+
+function positional_count(arguments) {
+  return argument_count(arguments) - keyword_count(arguments)
+}
+
+function check_keyword(arguments, allowed,    count, node, n, parts, i, assoc, key) {
+  count = keyword_count(arguments)
+  if (count == 0) return
+  if (count > 1)
+    fail("a row accepts at most one keyword argument")
+  node = argument_at(arguments, argument_count(arguments))
+  if (type[node] != "KeywordHashNode")
+    fail("a keyword argument must be last")
+  n = split(array[node, "elements"], parts, ",")
+  for (i = 1; i <= n; i++) {
+    if (parts[i] == "") continue
+    assoc = parts[i]
+    if (type[assoc] != "AssocNode")
+      fail("a row keyword must be a literal name: value pair")
+    key = reference[assoc, "key"]
+    if (type[key] != "SymbolNode" || string[key, "value"] != allowed)
+      fail("unknown row keyword — only `" allowed ":` is accepted")
+  }
 }
 
 function resolve_const(id,    parent) {
@@ -133,9 +174,10 @@ function learn_helpers(def_id) {
 
 function emit_call(id,    local_args, count) {
   local_args = reference[id, "arguments"]
-  count = argument_count(local_args)
+  check_keyword(local_args, "constraints")
+  count = positional_count(local_args)
   if (count < 2 || count > 3)
-    fail("line " node_line(id) ": " string[id, "name"] " takes path, controller, and an optional action")
+    fail("line " node_line(id) ": " string[id, "name"] " takes path, controller, an optional action, and an optional constraints keyword")
   if (count == 3 && type[argument_at(local_args, 3)] != "SymbolNode")
     fail("line " node_line(id) ": " string[id, "name"] " action must be a literal symbol")
   printf "call\t%s\t%s\t%s\t%s\t%d\n", string[id, "name"],
@@ -147,7 +189,8 @@ function emit_call(id,    local_args, count) {
 
 function emit_route(id,    local_args) {
   local_args = reference[id, "arguments"]
-  if (argument_count(local_args) != 4)
+  check_keyword(local_args, "constraints")
+  if (positional_count(local_args) != 4)
     fail("line " node_line(id) ": Route.new takes verb, path, controller, and action")
   if (type[argument_at(local_args, 4)] != "SymbolNode")
     fail("line " node_line(id) ": Route.new action must be a literal symbol")
@@ -161,9 +204,10 @@ function emit_route(id,    local_args) {
 
 function emit_expansion(kind, id,    local_args, count, only, local_only, i, n, parts) {
   local_args = reference[id, "arguments"]
-  count = argument_count(local_args)
+  check_keyword(local_args, "constraints")
+  count = positional_count(local_args)
   if (count < 2 || count > 4)
-    fail("line " node_line(id) ": " kind " takes path, controller, format, and only — a further argument cannot run")
+    fail("line " node_line(id) ": " kind " takes path, controller, format, and only — a further positional argument cannot run")
   only = "-"
   if (count == 4) {
     local_only = argument_at(local_args, 4)

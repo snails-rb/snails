@@ -36,6 +36,8 @@ resources("/devices", Api::DevicesController, :json, [:create, :show])
 # GET /devices, POST /devices, GET /devices/:id
 ```
 
+`resources` also takes a `constraints:` keyword; [Path constraints](#path-constraints) covers it.
+
 An action outside `:index`, `:create`, `:show`, `:update`, and `:destroy` is refused when the route table is built, so a typo can't silently remove a route. The format argument forces the request format for every entry. The common `:json` value matches the API default.
 
 A route matches the GET entry for a HEAD request too. The action sees `request.head?` and the server sends the status and headers without the body. A known extension on the last path segment — `/posts.json` — matches the `/posts` entry and sets `params["format"]`.
@@ -56,6 +58,30 @@ resource("/v1/session", Api::SessionsController, :json, [:show, :create, :destro
 ```
 
 An action outside those four is refused when the route table is built, so a typo can't silently remove a route. A nested path keeps its parent segments: `resource("/users/:user_id/profile", ...)` generates `profile_path(user_id)`.
+
+## Path constraints
+
+A `constraints:` hash declares the format of a path parameter. The router checks the captured segment before the controller runs. A segment that does not match the constraint does not match this route, so the framework returns its JSON 404 and the action never runs.
+
+```ruby
+get("/conversations/:id", Api::ConversationsController, :show,
+  constraints: { id: /c_[0-9a-f]{8,32}/ })
+```
+
+A constraint matches the whole segment. `/conversations/c_1234abcd` matches; `/conversations/xxc_1234abcd` and `/conversations/c_1234abcdx` do not. Don't add `\A`, `\z`, `^`, or `$`; the route table refuses a boundary anchor because a constraint always covers the whole segment.
+
+The captured value stays a String. A constraint changes which URLs reach the action, not the type of `params["id"]`. The model's declared integer columns still cast integer ids; see [Requests and Parameters](07-requests-and-parameters.md).
+
+`resources` and `resource` take the same keyword. A constraint applies to every entry that captures the parameter, including a nested resource's parent parameter:
+
+```ruby
+resources("/posts/:post_id/comments", Api::CommentsController, :json,
+  constraints: { post_id: /\d+/, id: /\d+/ })
+```
+
+A constraint that no entry captures raises when the route table is built. For example, `only: [:index]` removes the member entry, so a constraint on `id` has nothing to constrain. A glob (`*path`) spans segments and cannot carry a per-segment constraint.
+
+Constraints do not change path helper names or arguments. A request that matches no route returns 404 before authentication filters run, and a constraint is not an authorization check; keep access control in the controller's filters.
 
 ## Path helpers
 
