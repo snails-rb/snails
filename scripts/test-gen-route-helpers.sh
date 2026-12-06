@@ -219,8 +219,8 @@ RB
 mk_app constrained-unknown constraints-unknown.rb
 out="$(bash "$G" constrained-unknown 2>&1)"
 chk "an unknown row keyword is refused" $? 2
-if [[ $out == *"only \`constraints:\` is accepted"* ]]; then match=0; else match=1; fi
-chk "the refusal names the accepted keyword" "$match" 0
+if [[ $out == *"only \`as:\` and \`constraints:\` are accepted"* ]]; then match=0; else match=1; fi
+chk "the refusal names the accepted keywords" "$match" 0
 
 # 4. resources — five rows, collection/member names, only:, as:.
 mk_app res "$SCAFFOLD_FULL"
@@ -341,7 +341,7 @@ module Snails
   module RouteTable
     def self.table
       [
-        resource("/v1/session", Api::SessionsController)  # as: current_session
+        resource("/v1/session", Api::SessionsController, as: :current_session)
       ]
     end
   end
@@ -349,7 +349,9 @@ end
 RB
 mk_app singmark singular-marker.rb
 bash "$G" singmark >/dev/null 2>&1
-chk "a marker on a resource row is refused" $? 2
+chk "a resource as: name generates" $? 0
+grep -q 'def self.current_session_path$' singmark/gen/route_helpers.rb
+chk "the resource name is the declared as: name" $? 0
 
 cat > singular-only.rb <<'RB'
 module Snails
@@ -406,8 +408,8 @@ out="$(bash "$G" collide 2>&1)"
 chk "colliding names are refused" $? 2
 [[ $out == *"config/routes.rb: devices is derived from more than one pattern"* ]]
 chk "the collision names the routes" $? 0
-[[ $out == *'two routes derive the same helper name — add `# as: <name>` to one of them'* ]]
-chk "the collision message names the marker" $? 0
+[[ $out == *'two routes derive the same helper name — give one of them an `as:` name'* ]]
+chk "the collision message names as:" $? 0
 cat > same.rb <<'RB'
 module Snails
   module RouteTable
@@ -425,15 +427,15 @@ bash "$G" same >/dev/null 2>&1
 chk "the same pattern under one name is one helper" $? 0
 chk "one helper is emitted for it" "$(grep -c 'def self.account_password_path' same/gen/route_helpers.rb)" 1
 
-# 5b. The build-time name marker: a row can carry `# as: <name>` (the
-#     runtime ignores comments), which is how a colliding pair is named.
+# 5b. `as:` names a row or a resource: a single row's full helper name, or a
+#     resource base whose member is the naive singular.
 cat > marker.rb <<'RB'
 module Snails
   module RouteTable
     def self.table
       [
         ActionDispatch::Router::Route.new("POST", "/devices", Api::DevicesController, :create),
-        ActionDispatch::Router::Route.new("GET", "/devices/:id", Api::DevicesController, :show)  # as: device
+        ActionDispatch::Router::Route.new("GET", "/devices/:id", Api::DevicesController, :show, as: :device)
       ]
     end
   end
@@ -441,17 +443,17 @@ end
 RB
 mk_app marker marker.rb
 bash "$G" marker >/dev/null 2>&1
-chk "a marked row generates" $? 0
+chk "an as: name generates" $? 0
 grep -q 'def self.device_path(id)' marker/gen/route_helpers.rb
-chk "the marker names the row" $? 0
+chk "the as: name replaces the derived name" $? 0
 grep -q 'def self.devices_path$' marker/gen/route_helpers.rb
-chk "the unmarked row keeps its derived name" $? 0
+chk "the unnamed row keeps its derived name" $? 0
 cat > marker-res.rb <<'RB'
 module Snails
   module RouteTable
     def self.table
       [
-        resources("/posts", Api::PostsController, :json)  # as: articles
+        resources("/posts", Api::PostsController, :json, as: :articles)
       ]
     end
   end
@@ -459,7 +461,60 @@ end
 RB
 mk_app marker-res marker-res.rb
 bash "$G" marker-res >/dev/null 2>&1
-chk "a marker on a resources row is refused (five rows, one name)" $? 2
+chk "a resources as: base generates" $? 0
+grep -q 'def self.articles_path$' marker-res/gen/route_helpers.rb
+chk "the collection takes the as: base" $? 0
+grep -q 'def self.article_path(id)' marker-res/gen/route_helpers.rb
+chk "the member singularizes the as: base" $? 0
+
+cat > as-constraints.rb <<'RB'
+module Snails
+  module RouteTable
+    def self.table
+      [
+        get("/devices/:id", Api::DevicesController, :show, as: :device, constraints: { id: /\d+/ })
+      ]
+    end
+  end
+end
+RB
+mk_app asconstraints as-constraints.rb
+bash "$G" asconstraints >/dev/null 2>&1
+chk "as: and constraints: share one row" $? 0
+grep -q 'def self.device_path(id)' asconstraints/gen/route_helpers.rb
+chk "the as: name with constraints reaches the helper" $? 0
+
+cat > legacy-marker.rb <<'RB'
+module Snails
+  module RouteTable
+    def self.table
+      [
+        get("/legacy", Api::LegacyController, :show)  # as: legacy
+      ]
+    end
+  end
+end
+RB
+mk_app legacymarker legacy-marker.rb
+out="$(bash "$G" legacymarker 2>&1)"
+chk "the retired # as: marker is refused" $? 2
+if [[ $out == *"use the as: keyword"* ]]; then match=0; else match=1; fi
+chk "the refusal points at the as: keyword" "$match" 0
+
+cat > as-string.rb <<'RB'
+module Snails
+  module RouteTable
+    def self.table
+      [
+        get("/typed", Api::TypedController, :show, as: "name")
+      ]
+    end
+  end
+end
+RB
+mk_app asstring as-string.rb
+bash "$G" asstring >/dev/null 2>&1
+chk "as: must be a literal symbol" $? 2
 
 # 5c. Ruby is read by the pinned spinel's parser: a row may span lines, a
 #     local helper may branch, and a row whose arguments are not literals is
@@ -540,7 +595,7 @@ mk_app hashpath hashpath.rb
 out="$(bash "$G" hashpath 2>&1)"
 chk "a path that cannot name a helper is refused" $? 2
 if [[ $out == *"cannot derive a helper name"* ]]; then match=0; else match=1; fi
-chk "the refusal points at the marker" "$match" 0
+chk "the refusal points at as:" "$match" 0
 
 # 6. Refusals: an unreadable row, a missing table, a missing gen/.
 cat > unknown.rb <<'RB'

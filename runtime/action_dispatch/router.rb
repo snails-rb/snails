@@ -8,8 +8,8 @@ module ActionDispatch
   module Router
     # One entry in the route table.
     class Route
-      attr_reader :verb, :pattern, :controller, :action, :req_format, :constraints,
-                  :pattern_parts
+      attr_reader :verb, :pattern, :controller, :action, :name, :req_format,
+                  :constraints, :pattern_parts
 
       # A constraint must match a whole segment. Rails rejects boundary
       # anchors because the segment itself is the unit of match; `^`/`$` left
@@ -17,11 +17,14 @@ module ActionDispatch
       ANCHOR_CHARACTERS = /\A(\\A|\^)|(\\Z|\\z|\$)\Z/
       private_constant :ANCHOR_CHARACTERS
 
-      # `req_format` is the route-forced response format, nil when the path
-      # decides. `constraints` maps path parameter names to regexps; a
-      # constrained segment that does not match makes the row a non-match.
-      # Keys are Symbols at the declaration boundary and Strings on the row,
-      # because path params are String-keyed.
+      # `name` is the declared helper name from the route DSL's `as:`, or nil
+      # when the row omits it. It is metadata: the generator derives the exact
+      # collection/member helper names, and the router never uses this for
+      # matching or path construction. `req_format` is the route-forced
+      # response format, nil when the path decides. `constraints` maps path
+      # parameter names to regexps; a constrained segment that does not match
+      # makes the row a non-match. Keys are Symbols at the declaration boundary
+      # and Strings on the row, because path params are String-keyed.
       #
       # @param verb [String] the HTTP verb ("GET", "POST", ...)
       # @param pattern [String] the path pattern, e.g. "/devices/:id"
@@ -29,17 +32,23 @@ module ActionDispatch
       # @param action [Symbol] the action dispatched
       # @param req_format [Symbol, nil] route-forced response format
       # @param constraints [Hash{Symbol => Regexp}, nil] segment constraints
+      # @param as [Symbol, nil] the declared helper name metadata
       # @raise [ArgumentError] a key is not a `:name` segment of the pattern,
-      #   a value is not a Regexp, or a pattern uses a boundary anchor
+      #   a value is not a Regexp, a pattern uses a boundary anchor, or `as`
+      #   is not a Symbol
       # @example
       #   Route.new("GET", "/conversations/:id", ChatController, :show,
-      #     constraints: { id: /c_[0-9a-f]{8,32}/ })
-      def initialize(verb, pattern, controller, action, req_format = nil, constraints: nil)
+      #     constraints: { id: /c_[0-9a-f]{8,32}/ }, as: :conversation)
+      def initialize(verb, pattern, controller, action, req_format = nil, constraints: nil, as: nil)
         @verb        = verb.freeze
         @pattern     = pattern.freeze
         @controller  = controller
         @action      = action
         @req_format  = req_format
+        if !as.nil? && !as.is_a?(Symbol)
+          raise ArgumentError, "Route: as must be a Symbol"
+        end
+        @name        = as
         @pattern_parts = pattern.split("/").freeze
         @constraints = build_constraints(constraints)
       end

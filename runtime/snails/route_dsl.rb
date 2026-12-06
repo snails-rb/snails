@@ -14,14 +14,16 @@ module Snails
     # @param controller [Class] the controller class the row dispatches to
     # @param action [Symbol] the action, when it breaks the convention (e.g. :show)
     # @param constraints [Hash{Symbol => Regexp}, nil] segment format constraints
+    # @param as [Symbol, nil] the helper name for this row
     # @return [ActionDispatch::Router::Route] the constructed row
     # @raise [ArgumentError] a constraint key is not a segment parameter, a
-    #   value is not a Regexp, or a pattern uses a boundary anchor
+    #   value is not a Regexp, a pattern uses a boundary anchor, or `as` is
+    #   not a Symbol
     # @example
     #   get("/servers", Api::ServersController)
-    #   get("/servers/:id", Api::ServersController, :show, constraints: { id: /\d+/ })
-    def self.get(path, controller, action = :index, constraints: nil)
-      ActionDispatch::Router::Route.new("GET", path, controller, action, constraints: constraints)
+    #   get("/servers/:id", Api::ServersController, :show, as: :server)
+    def self.get(path, controller, action = :index, constraints: nil, as: nil)
+      ActionDispatch::Router::Route.new("GET", path, controller, action, constraints: constraints, as: as)
     end
 
     # a POST row, defaulting to the creation action.
@@ -30,13 +32,15 @@ module Snails
     # @param controller [Class] the controller class the row dispatches to
     # @param action [Symbol] the action, when it breaks the convention
     # @param constraints [Hash{Symbol => Regexp}, nil] segment format constraints
+    # @param as [Symbol, nil] the helper name for this row
     # @return [ActionDispatch::Router::Route] the constructed row
     # @raise [ArgumentError] a constraint key is not a segment parameter, a
-    #   value is not a Regexp, or a pattern uses a boundary anchor
+    #   value is not a Regexp, a pattern uses a boundary anchor, or `as` is
+    #   not a Symbol
     # @example
     #   post("/login", Api::LoginController)
-    def self.post(path, controller, action = :create, constraints: nil)
-      ActionDispatch::Router::Route.new("POST", path, controller, action, constraints: constraints)
+    def self.post(path, controller, action = :create, constraints: nil, as: nil)
+      ActionDispatch::Router::Route.new("POST", path, controller, action, constraints: constraints, as: as)
     end
 
     # a PUT row, defaulting to the update action.
@@ -45,13 +49,15 @@ module Snails
     # @param controller [Class] the controller class the row dispatches to
     # @param action [Symbol] the action, when it breaks the convention
     # @param constraints [Hash{Symbol => Regexp}, nil] segment format constraints
+    # @param as [Symbol, nil] the helper name for this row
     # @return [ActionDispatch::Router::Route] the constructed row
     # @raise [ArgumentError] a constraint key is not a segment parameter, a
-    #   value is not a Regexp, or a pattern uses a boundary anchor
+    #   value is not a Regexp, a pattern uses a boundary anchor, or `as` is
+    #   not a Symbol
     # @example
     #   put("/account/password", Api::PasswordsController)
-    def self.put(path, controller, action = :update, constraints: nil)
-      ActionDispatch::Router::Route.new("PUT", path, controller, action, constraints: constraints)
+    def self.put(path, controller, action = :update, constraints: nil, as: nil)
+      ActionDispatch::Router::Route.new("PUT", path, controller, action, constraints: constraints, as: as)
     end
 
     # a DELETE row, defaulting to the destruction action.
@@ -60,13 +66,15 @@ module Snails
     # @param controller [Class] the controller class the row dispatches to
     # @param action [Symbol] the action, when it breaks the convention
     # @param constraints [Hash{Symbol => Regexp}, nil] segment format constraints
+    # @param as [Symbol, nil] the helper name for this row
     # @return [ActionDispatch::Router::Route] the constructed row
     # @raise [ArgumentError] a constraint key is not a segment parameter, a
-    #   value is not a Regexp, or a pattern uses a boundary anchor
+    #   value is not a Regexp, a pattern uses a boundary anchor, or `as` is
+    #   not a Symbol
     # @example
     #   delete("/me/account", Api::Me::AccountController)
-    def self.delete(path, controller, action = :destroy, constraints: nil)
-      ActionDispatch::Router::Route.new("DELETE", path, controller, action, constraints: constraints)
+    def self.delete(path, controller, action = :destroy, constraints: nil, as: nil)
+      ActionDispatch::Router::Route.new("DELETE", path, controller, action, constraints: constraints, as: as)
     end
 
     # the five RESTful rows of a resource as `Array[Route]`: index/create on the
@@ -87,16 +95,18 @@ module Snails
     # @param constraints [Hash{Symbol => Regexp}, nil] segment format
     #   constraints applied by parameter name; a key that no selected row
     #   captures raises because it would never apply
+    # @param as [Symbol, nil] the helper name base; the generator derives the
+    #   member by singularizing it; nil keeps the generator's derivation
     # @return [Array<ActionDispatch::Router::Route>] the selected rows
     # @raise [ArgumentError] `only` names something outside the five
-    #   RESTful actions, or `constraints` names a parameter the selected rows
-    #   do not capture / is not a valid constraint
+    #   RESTful actions, `constraints` names a parameter the selected rows
+    #   do not capture / is not a valid constraint, or `as` is not a Symbol
     # @example
     #   resources("/posts", Api::PostsController, :json)
     #   resources("/devices", Api::DevicesController, :json, [:create, :show])
     #   resources("/conversations", Api::ConversationsController, :json,
-    #     constraints: { id: /c_[0-9a-f]{8,32}/ })
-    def self.resources(path, controller, format = nil, only = nil, constraints: nil)
+    #     constraints: { id: /c_[0-9a-f]{8,32}/ }, as: :conversations)
+    def self.resources(path, controller, format = nil, only = nil, constraints: nil, as: nil)
       check_actions(only, [:index, :create, :show, :update, :destroy], "resources")
       member_path = path + "/:id"
       on_index = action_selected?(only, :index)
@@ -111,11 +121,11 @@ module Snails
       collection_constraints = constraints_in_path(constraints, path)
       member_constraints = constraints_in_path(constraints, member_path)
       rows = []
-      rows << ActionDispatch::Router::Route.new("GET", path, controller, :index, format, constraints: collection_constraints) if on_index
-      rows << ActionDispatch::Router::Route.new("POST", path, controller, :create, format, constraints: collection_constraints) if on_create
-      rows << ActionDispatch::Router::Route.new("GET", member_path, controller, :show, format, constraints: member_constraints) if on_show
-      rows << ActionDispatch::Router::Route.new("PUT", member_path, controller, :update, format, constraints: member_constraints) if on_update
-      rows << ActionDispatch::Router::Route.new("DELETE", member_path, controller, :destroy, format, constraints: member_constraints) if on_destroy
+      rows << ActionDispatch::Router::Route.new("GET", path, controller, :index, format, constraints: collection_constraints, as: as) if on_index
+      rows << ActionDispatch::Router::Route.new("POST", path, controller, :create, format, constraints: collection_constraints, as: as) if on_create
+      rows << ActionDispatch::Router::Route.new("GET", member_path, controller, :show, format, constraints: member_constraints, as: as) if on_show
+      rows << ActionDispatch::Router::Route.new("PUT", member_path, controller, :update, format, constraints: member_constraints, as: as) if on_update
+      rows << ActionDispatch::Router::Route.new("DELETE", member_path, controller, :destroy, format, constraints: member_constraints, as: as) if on_destroy
       rows
     end
 
@@ -136,14 +146,16 @@ module Snails
     # @param constraints [Hash{Symbol => Regexp}, nil] segment format
     #   constraints applied by parameter name; a key that no selected row
     #   captures raises because it would never apply
+    # @param as [Symbol, nil] the helper name; all four rows share it; nil
+    #   keeps the generator's derivation
     # @return [Array<ActionDispatch::Router::Route>] the selected rows
     # @raise [ArgumentError] `only` names something outside the four singular
-    #   actions, or `constraints` names a parameter the selected rows do not
-    #   capture / is not a valid constraint
+    #   actions, `constraints` names a parameter the selected rows do not
+    #   capture / is not a valid constraint, or `as` is not a Symbol
     # @example
     #   resource("/profile", Api::ProfileController, :json)
     #   resource("/v1/session", Api::SessionsController, :json, [:show, :create, :destroy])
-    def self.resource(path, controller, format = nil, only = nil, constraints: nil)
+    def self.resource(path, controller, format = nil, only = nil, constraints: nil, as: nil)
       check_actions(only, [:show, :create, :update, :destroy], "resource")
       on_show = action_selected?(only, :show)
       on_create = action_selected?(only, :create)
@@ -154,10 +166,10 @@ module Snails
       check_constraints(constraints, paths, "resource")
       row_constraints = constraints_in_path(constraints, path)
       rows = []
-      rows << ActionDispatch::Router::Route.new("GET", path, controller, :show, format, constraints: row_constraints) if on_show
-      rows << ActionDispatch::Router::Route.new("POST", path, controller, :create, format, constraints: row_constraints) if on_create
-      rows << ActionDispatch::Router::Route.new("PUT", path, controller, :update, format, constraints: row_constraints) if on_update
-      rows << ActionDispatch::Router::Route.new("DELETE", path, controller, :destroy, format, constraints: row_constraints) if on_destroy
+      rows << ActionDispatch::Router::Route.new("GET", path, controller, :show, format, constraints: row_constraints, as: as) if on_show
+      rows << ActionDispatch::Router::Route.new("POST", path, controller, :create, format, constraints: row_constraints, as: as) if on_create
+      rows << ActionDispatch::Router::Route.new("PUT", path, controller, :update, format, constraints: row_constraints, as: as) if on_update
+      rows << ActionDispatch::Router::Route.new("DELETE", path, controller, :destroy, format, constraints: row_constraints, as: as) if on_destroy
       rows
     end
 

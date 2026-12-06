@@ -2,10 +2,10 @@
 # items the path-helper generator needs, one tab-separated line each:
 #
 #   helper    <name> <verb> <default action>
-#   call      <helper> <pattern> <controller> <action> <line>
-#   route     <verb> <pattern> <controller> <action> <line>
-#   resources <pattern> <controller> <only> <line>
-#   resource  <pattern> <controller> <only> <line>
+#   call      <helper> <pattern> <controller> <action> <as> <line>
+#   route     <verb> <pattern> <controller> <action> <as> <line>
+#   resources <pattern> <controller> <only> <as> <line>
+#   resource  <pattern> <controller> <only> <as> <line>
 #
 # "-" marks an empty field. A row the reader cannot represent fails with exit 2
 # — the generator never guesses a path.
@@ -18,9 +18,11 @@
 # longer hides it. The expansion names are reserved: a local definition cannot
 # replace them.
 #
-# A row may carry one trailing `constraints:` keyword. The generator ignores
-# its value — a constraint never changes a helper's name or path — but refuses
-# any other keyword so a misspelled option cannot become dead configuration.
+# A row may carry one trailing keyword hash. `as:` is the declared helper
+# name (a literal Symbol; a single row's full name, or a resource's base); the
+# generator reads it. `constraints:` is runtime data and never reaches a
+# helper name. Any other keyword is refused so a misspelled option cannot
+# become dead configuration.
 #
 # Invoked by cli/gen-route-helpers.sh; POSIX awk only.
 
@@ -55,8 +57,8 @@ function argument_at(arguments, position,    n, parts) {
   return position <= n ? parts[position] : ""
 }
 
-# A trailing keyword hash is an argument node of its own. Only `constraints:`
-# is accepted; its value is runtime data and never reaches a helper name.
+# A trailing keyword hash is an argument node of its own. `as:` names the
+# helper; `constraints:` is runtime data and is not read here.
 function keyword_count(arguments,    n, parts, i, count) {
   if (!(arguments in type)) return 0
   n = split(array[arguments, "arguments"], parts, ",")
@@ -72,7 +74,7 @@ function positional_count(arguments) {
   return argument_count(arguments) - keyword_count(arguments)
 }
 
-function check_keyword(arguments, allowed,    count, node, n, parts, i, assoc, key) {
+function check_row_keywords(arguments,    count, node, n, parts, i, assoc, key, value) {
   count = keyword_count(arguments)
   if (count == 0) return
   if (count > 1)
@@ -87,9 +89,30 @@ function check_keyword(arguments, allowed,    count, node, n, parts, i, assoc, k
     if (type[assoc] != "AssocNode")
       fail("a row keyword must be a literal name: value pair")
     key = reference[assoc, "key"]
-    if (type[key] != "SymbolNode" || string[key, "value"] != allowed)
-      fail("unknown row keyword — only `" allowed ":` is accepted")
+    if (type[key] != "SymbolNode")
+      fail("a row keyword must be a symbol")
+    value = reference[assoc, "value"]
+    if (string[key, "value"] == "as") {
+      if (type[value] != "SymbolNode")
+        fail("as: must be a literal symbol")
+    } else if (string[key, "value"] != "constraints") {
+      fail("unknown row keyword — only `as:` and `constraints:` are accepted")
+    }
   }
+}
+
+function keyword_value(arguments, name,    node, n, parts, i, assoc, key) {
+  node = argument_at(arguments, argument_count(arguments))
+  if (type[node] != "KeywordHashNode") return ""
+  n = split(array[node, "elements"], parts, ",")
+  for (i = 1; i <= n; i++) {
+    if (parts[i] == "") continue
+    assoc = parts[i]
+    key = reference[assoc, "key"]
+    if (type[key] == "SymbolNode" && string[key, "value"] == name)
+      return symbol_value(reference[assoc, "value"])
+  }
+  return ""
 }
 
 function resolve_const(id,    parent) {
@@ -172,39 +195,43 @@ function learn_helpers(def_id) {
          default_action(reference[def_id, "parameters"])
 }
 
-function emit_call(id,    local_args, count) {
+function emit_call(id,    local_args, count, as) {
   local_args = reference[id, "arguments"]
-  check_keyword(local_args, "constraints")
+  check_row_keywords(local_args)
   count = positional_count(local_args)
   if (count < 2 || count > 3)
-    fail("line " node_line(id) ": " string[id, "name"] " takes path, controller, an optional action, and an optional constraints keyword")
+    fail("line " node_line(id) ": " string[id, "name"] " takes path, controller, an optional action, and optional as/constraints keywords")
   if (count == 3 && type[argument_at(local_args, 3)] != "SymbolNode")
     fail("line " node_line(id) ": " string[id, "name"] " action must be a literal symbol")
-  printf "call\t%s\t%s\t%s\t%s\t%d\n", string[id, "name"],
+  as = keyword_value(local_args, "as")
+  if (as == "") as = "-"
+  printf "call\t%s\t%s\t%s\t%s\t%s\t%d\n", string[id, "name"],
          require_string(argument_at(local_args, 1), string[id, "name"] " path"),
          require_const(argument_at(local_args, 2), string[id, "name"] " controller"),
          (count == 3 ? symbol_value(argument_at(local_args, 3)) : "-"),
-         node_line(id)
+         as, node_line(id)
 }
 
-function emit_route(id,    local_args) {
+function emit_route(id,    local_args, as) {
   local_args = reference[id, "arguments"]
-  check_keyword(local_args, "constraints")
+  check_row_keywords(local_args)
   if (positional_count(local_args) != 4)
     fail("line " node_line(id) ": Route.new takes verb, path, controller, and action")
   if (type[argument_at(local_args, 4)] != "SymbolNode")
     fail("line " node_line(id) ": Route.new action must be a literal symbol")
-  printf "route\t%s\t%s\t%s\t%s\t%d\n",
+  as = keyword_value(local_args, "as")
+  if (as == "") as = "-"
+  printf "route\t%s\t%s\t%s\t%s\t%s\t%d\n",
          require_string(argument_at(local_args, 1), "Route.new verb"),
          require_string(argument_at(local_args, 2), "Route.new path"),
          require_const(argument_at(local_args, 3), "Route.new controller"),
          symbol_value(argument_at(local_args, 4)),
-         node_line(id)
+         as, node_line(id)
 }
 
-function emit_expansion(kind, id,    local_args, count, only, local_only, i, n, parts) {
+function emit_expansion(kind, id,    local_args, count, only, as, local_only, i, n, parts) {
   local_args = reference[id, "arguments"]
-  check_keyword(local_args, "constraints")
+  check_row_keywords(local_args)
   count = positional_count(local_args)
   if (count < 2 || count > 4)
     fail("line " node_line(id) ": " kind " takes path, controller, format, and only — a further positional argument cannot run")
@@ -225,10 +252,12 @@ function emit_expansion(kind, id,    local_args, count, only, local_only, i, n, 
       fail("line " node_line(id) ": " kind " only: must be a list of symbols or nil")
     }
   }
-  printf "%s\t%s\t%s\t%s\t%d\n", kind,
+  as = keyword_value(local_args, "as")
+  if (as == "") as = "-"
+  printf "%s\t%s\t%s\t%s\t%s\t%d\n", kind,
          require_string(argument_at(local_args, 1), kind " path"),
          require_const(argument_at(local_args, 2), kind " controller"),
-         only, node_line(id)
+         only, as, node_line(id)
 }
 
 function emit_resources(id) {

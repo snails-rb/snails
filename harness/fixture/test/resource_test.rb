@@ -98,6 +98,14 @@ class ResourceTest < TestBase
     assert_equal true, rows[0].constraints.key?("user_id")
   end
 
+  # as: names every row of a singular resource.
+  def test_as_names_every_row
+    rows = Snails::RouteTable.resource("/profile", ApplicationController, :json, [:show], as: :account)
+    rows.each do |row|
+      assert_equal :account, row.name
+    end
+  end
+
   # An unknown action name is refused at table construction, not silently
   # dropped.
   def test_only_unknown_action_raises
@@ -121,5 +129,6 @@ FixtureRunner.run(ResourceTest, [
   "test_only_keeps_rest_order_regardless_of_list_order",
   "test_only_rejects_non_singular_actions",
   "test_parent_constraint_lands_on_every_row",
+  "test_as_names_every_row",
   "test_only_unknown_action_raises"
 ])

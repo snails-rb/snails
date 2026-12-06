@@ -99,6 +99,14 @@ class ResourcesTest < TestBase
     raise "expected ArgumentError for an unknown constraint name"
   end
 
+  # as: is the helper base; every row carries the declared name as metadata.
+  def test_as_names_the_resource_base
+    rows = Snails::RouteTable.resources("/posts", ApplicationController, :json, nil, as: :articles)
+    rows.each do |row|
+      assert_equal :articles, row.name
+    end
+  end
+
   def test_only_unknown_action_raises
     begin
       Snails::RouteTable.resources("/posts", ApplicationController, :json, [:indx])
@@ -121,5 +129,6 @@ FixtureRunner.run(ResourcesTest, [
   "test_constraints_land_on_rows_that_capture_the_parameter",
   "test_constraint_without_a_selected_row_raises",
   "test_unknown_constraint_name_raises",
+  "test_as_names_the_resource_base",
   "test_only_unknown_action_raises"
 ])

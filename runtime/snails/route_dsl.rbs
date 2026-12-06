@@ -1,10 +1,10 @@
 module Snails
   module RouteTable
-    def self.get: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?) -> ActionDispatch::Router::Route
-    def self.post: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?) -> ActionDispatch::Router::Route
-    def self.put: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?) -> ActionDispatch::Router::Route
-    def self.delete: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?) -> ActionDispatch::Router::Route
-    def self.resources: (String path, Class controller, ?Symbol? format, ?Array[Symbol]? only, ?constraints: Hash[Symbol, Regexp]?) -> Array[ActionDispatch::Router::Route]
-    def self.resource: (String path, Class controller, ?Symbol? format, ?Array[Symbol]? only, ?constraints: Hash[Symbol, Regexp]?) -> Array[ActionDispatch::Router::Route]
+    def self.get: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> ActionDispatch::Router::Route
+    def self.post: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> ActionDispatch::Router::Route
+    def self.put: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> ActionDispatch::Router::Route
+    def self.delete: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> ActionDispatch::Router::Route
+    def self.resources: (String path, Class controller, ?Symbol? format, ?Array[Symbol]? only, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> Array[ActionDispatch::Router::Route]
+    def self.resource: (String path, Class controller, ?Symbol? format, ?Array[Symbol]? only, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> Array[ActionDispatch::Router::Route]
   end
 end
