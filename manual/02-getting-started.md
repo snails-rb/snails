@@ -5,7 +5,7 @@ This chapter takes you from an empty directory to a running Snails app. You'll i
 ## Install the CLI
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash
+curl -fsSL https://snails-rb.org/install.sh | bash
 ```
 
 The installer puts `snails` on your `PATH` and keeps the release under `~/.local/share/snails`. If you manage tools with [mise](https://mise.jdx.dev/), install the same release as a tool instead:

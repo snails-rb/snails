@@ -786,7 +786,7 @@ cmd_doctor() {
       older)
         printf '  fail  CLI %s is older than the pin %s\n' "$(dist_own_version)" "$pin_value"
         failed=$((failed + 1))
-        printf '        install it with: curl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash -s -- --version %s\n' "$pin_value"
+        printf '        install it with: curl -fsSL https://snails-rb.org/install.sh | bash -s -- --version %s\n' "$pin_value"
         if ((verbose)); then
           printf '        running CLI: %s\n' "$SNAILS_ROOT/bin/snails"
         fi
@@ -1049,7 +1049,7 @@ require_cli_meets_pin() {
   pin="$(pins_rev "$pins")"
   cli_version="$(dist_own_version)"
   echo "[snails] pins.toml requires snails $pin or newer, but this CLI is $cli_version" >&2
-  echo "[snails] install it with: curl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash -s -- --version $pin" >&2
+  echo "[snails] install it with: curl -fsSL https://snails-rb.org/install.sh | bash -s -- --version $pin" >&2
   return 1
 }
 

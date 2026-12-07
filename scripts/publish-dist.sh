@@ -340,11 +340,11 @@ else
   {
     printf '## Install the CLI\n\n'
     if [[ $channel == stable ]]; then
-      printf 'This release is Latest, so install or update the CLI with:\n\n```sh\ncurl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash\n```\n'
+      printf 'This release is Latest, so install or update the CLI with:\n\n```sh\ncurl -fsSL https://snails-rb.org/install.sh | bash\n```\n'
     elif [[ -n $version ]]; then
-      printf 'This prerelease does not take Latest, so install the CLI by version:\n\n```sh\ncurl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash -s -- --version %s\n```\n' "$version"
+      printf 'This prerelease does not take Latest, so install the CLI by version:\n\n```sh\ncurl -fsSL https://snails-rb.org/install.sh | bash -s -- --version %s\n```\n' "$version"
     else
-      printf 'This edge release does not take Latest, so install the CLI by revision:\n\n```sh\ncurl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash -s -- --rev %s\n```\n' "$rev_full"
+      printf 'This edge release does not take Latest, so install the CLI by revision:\n\n```sh\ncurl -fsSL https://snails-rb.org/install.sh | bash -s -- --rev %s\n```\n' "$rev_full"
     fi
     printf '\n## Upgrade\n\n'
     printf 'With the CLI for this release installed, set `SNALS_REV` in your app'"'"'s `pins.toml`:\n\n```toml\nSNALS_REV="%s"\n```\n\n' "$consumer_pin"

@@ -25,7 +25,7 @@ In production, on a 1 GB node, the app process uses about 20 MB RSS and the bina
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash
+curl -fsSL https://snails-rb.org/install.sh | bash
 snails new demo
 demo/bin/test
 ```

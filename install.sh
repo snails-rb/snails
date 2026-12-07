@@ -1,7 +1,7 @@
 #!/bin/bash
 # Install the snails CLI from the source repository's published dist releases.
 #
-#   curl -fsSL https://raw.githubusercontent.com/snails-rb/snails/main/install.sh | bash
+#   curl -fsSL https://snails-rb.org/install.sh | bash
 #
 # The script downloads the dist for the latest release (a version, or an
 # edge rev), verifies its sha256 sidecar, unpacks it under
