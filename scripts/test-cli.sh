@@ -666,9 +666,9 @@ grep -q '^# SNAILS_ENV=' newapp/.env.sample && grep -q '^# SECRET_KEY_BASE=' new
 chk "the environment sample documents the framework variables" $? 0
 grep -q '^/.env$' newapp/.gitignore
 chk "new ignores the local .env file" $? 0
-grep -q '^/config/dev.env$' newapp/.gitignore
+grep -q '^/.env.development$' newapp/.gitignore
 chk "new ignores the local dev env" $? 0
-grep -q '^config/dev.env$' newapp/.dockerignore
+grep -q '^\.env\.development$' newapp/.dockerignore
 chk "the image context excludes the local dev env" $? 0
 grep -Fq "require_relative \"$SNAILS_VENDOR_DIR/boot\"" newapp/main.rb
 chk "the entry requires the vendored core boot" $? 0

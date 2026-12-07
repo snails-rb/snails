@@ -10,7 +10,7 @@
 /.env
 
 # Development server settings — exported by bin/dev; local, never committed.
-/config/dev.env
+/.env.development
 
 # Vendored core — assembled by `bin/snails sync`.
 /snails-core/
