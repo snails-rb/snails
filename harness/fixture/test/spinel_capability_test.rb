@@ -46,6 +46,13 @@ class SpinelCapabilityTest < TestBase
     assert_equal 2, SpinelCapabilityReopen.new.value
   end
 
+  # The included hook runs at include time and can register on the
+  # including class through a class method call on the hook argument.
+  def test_included_hook_registers_on_including_class
+    assert_equal [ :ensure_login ], SpinelCapabilityHookChild.hook_filters
+    assert_equal [], SpinelCapabilityHookBase.hook_filters
+  end
+
 end
 
 class SpinelCapabilityBase
@@ -121,11 +128,38 @@ class SpinelCapabilityReopen
   def value = 2
 end
 
+class SpinelCapabilityHookBase
+  HOOK_REG = []
+
+  def self.register_filter(name)
+    HOOK_REG << [self.name, name]
+  end
+
+  def self.hook_filters
+    names = []
+    HOOK_REG.each do |entry|
+      names << entry[1] if entry[0] == name
+    end
+    names
+  end
+end
+
+module SpinelCapabilityHookModule
+  def self.included(base)
+    base.register_filter(:ensure_login)
+  end
+end
+
+class SpinelCapabilityHookChild < SpinelCapabilityHookBase
+  include SpinelCapabilityHookModule
+end
+
 FixtureRunner.run(SpinelCapabilityTest, [
   "test_inherited_hook_copies_class_state",
   "test_ancestors_filter_registry",
   "test_literal_instance_variable_read_and_write",
   "test_class_body_class_eval_defines_method",
   "test_super_do_runs",
-  "test_reopen_last_definition_wins"
+  "test_reopen_last_definition_wins",
+  "test_included_hook_registers_on_including_class"
 ])
