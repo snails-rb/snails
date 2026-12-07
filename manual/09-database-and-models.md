@@ -67,6 +67,8 @@ end
 
 `all` is newest-first here because a whole-table read with an order is your decision, not the framework's. `projection` is the model's quoted column list, so a raw read and the inherited reads use the same column list.
 
+A model can subclass another model instead of `Sqlx::Base` directly — for example, shared query methods on an `ApplicationRecord` base. The generator follows the chain: a class in the chain with no `table_name` is an abstract base and gets no generated columns, and the concrete model declares its own `table_name` as usual. Type-override lists (`datetime_columns` and friends) are read from each model's own body, so declare them on the model whose table they describe.
+
 ## Remove a parent and its children
 
 There are no cascading associations. A cascade is app SQL, written where you can read it:

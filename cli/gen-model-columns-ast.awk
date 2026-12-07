@@ -6,6 +6,15 @@
 # Empty lists print as "-". A file without a Sqlx::Base model prints nothing
 # and exits 0; anything the reader cannot represent fails with exit 2.
 #
+# A model's superclass may be declared in another file (an indirect
+# Sqlx::Base subclass), so detection runs in three passes over this file,
+# as in gen-form-readers: edges_only prints EDGE class->superclass lines,
+# resolve_only turns those edges into MODEL lines (every class whose chain
+# reaches Sqlx::Base) and ABSTRACT lines (resolved classes another class
+# inherits from), and the default facts pass prints facts for classes in
+# the set named by `modelset`, skipping abstract members named by
+# `abstractset` when they declare no table_name.
+#
 # Every lookup goes through node ids, never dump order: spinel revs order the
 # dump differently (one prints attributes before children, the next after),
 # while the id graph is the same.
@@ -68,6 +77,28 @@ function model_name(id,    path, parts, n, i, namespace) {
   if (path == "") fail("unreadable class constant path")
   n = split(path, parts, "::")
   namespace = enclosing_namespace(id)
+  for (i = 1; i < n; i++) namespace = join_name(namespace, parts[i])
+  return join_name(namespace, parts[n])
+}
+
+# The class name as the edge pass records it and the facts pass looks it up
+# in the model set: constant path plus enclosing module scopes. Unlike
+# model_name it never fails — a class scope above simply contributes
+# nothing, and the facts pass refuses a real model there through
+# model_name.
+function edge_name(id,    path, parts, n, i, namespace, up, scope) {
+  path = resolve_const(reference[id, "constant_path"])
+  if (path == "") return ""
+  namespace = ""
+  up = parent[id]
+  while (up != "") {
+    if (type[up] == "ModuleNode") {
+      scope = resolve_const(reference[up, "constant_path"])
+      if (scope != "") namespace = namespace == "" ? scope : scope "::" namespace
+    }
+    up = parent[up]
+  }
+  n = split(path, parts, "::")
   for (i = 1; i < n; i++) namespace = join_name(namespace, parts[i])
   return join_name(namespace, parts[n])
 }
@@ -165,6 +196,25 @@ function first_argument(arguments,    n, parts) {
   return n >= 1 ? parts[1] : ""
 }
 
+BEGIN {
+  if (modelset != "") {
+    while ((getline line < modelset) > 0) model_set[line] = 1
+    close(modelset)
+  }
+  if (abstractset != "") {
+    while ((getline line < abstractset) > 0) abstract_set[line] = 1
+    close(abstractset)
+  }
+  edge_count = 0
+}
+
+/^EDGE\t/ {
+  edge_count++
+  edge_names[edge_count] = $2
+  edge_super[$2] = $3
+  next
+}
+
 /^SOURCE_FILE / { path = substr($0, 13); next }
 /^N / { type[$2] = $3; next }
 /^R / {
@@ -187,18 +237,55 @@ function first_argument(arguments,    n, parts) {
 /^I / { next }
 
 END {
+  if (resolve_only) {
+    for (i = 1; i <= edge_count; i++) {
+      if (edge_super[edge_names[i]] == "Sqlx::Base") resolved[edge_names[i]] = 1
+    }
+    changed = 1
+    while (changed) {
+      changed = 0
+      for (i = 1; i <= edge_count; i++) {
+        name = edge_names[i]
+        if (!(name in resolved) && (edge_super[name] in resolved)) {
+          resolved[name] = 1
+          changed = 1
+        }
+      }
+    }
+    for (i = 1; i <= edge_count; i++) {
+      if (edge_names[i] in resolved && (edge_super[edge_names[i]] in resolved)) {
+        abstract[edge_super[edge_names[i]]] = 1
+      }
+    }
+    for (name in resolved) printf "MODEL\t%s\n", name
+    for (name in abstract) printf "ABSTRACT\t%s\n", name
+    exit 0
+  }
   if (failed) exit 2
+  if (edges_only) {
+    for (id in type) {
+      if (type[id] != "ClassNode") continue
+      name = edge_name(id)
+      if (name == "") continue
+      super_name = resolve_const(reference[id, "superclass"])
+      printf "EDGE\t%s\t%s\n", name, (super_name == "" ? "-" : super_name)
+    }
+    exit 0
+  }
   models = 0
   for (id in type) {
     if (dynamic_model(id)) fail("a Sqlx::Base model created with Class.new cannot carry generated columns — declare a class")
     if (type[id] != "ClassNode") continue
-    if (resolve_const(reference[id, "superclass"]) != "Sqlx::Base") continue
-    models++
+    if (modelset != "") {
+      if (!(edge_name(id) in model_set)) continue
+    } else if (resolve_const(reference[id, "superclass"]) != "Sqlx::Base") continue
     name = model_name(id)
     table = ""; datetime_override = 0; date_override = 0; json = ""
     boolean_override = 0; boolean_declared = 0; bool_list = ""
     scan_body(reference[id, "body"], 0)
-    if (table == "") fail("model " name " must declare table_name as a class method (def self.table_name or class << self)")
+    if (table == "" && !(name in abstract_set)) fail("model " name " must declare table_name as a class method (def self.table_name or class << self)")
+    if (table == "") continue
+    models++
     if (json == "") json = "-"
     if (bool_list == "") bool_list = "-"
     printf "%s\t%s\t%s\t%d\t%d\t%s\t%d\t%s\n", path, name, table, datetime_override, date_override, json, boolean_override, bool_list

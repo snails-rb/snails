@@ -108,14 +108,19 @@ if [[ ! -d $app_dir ]]; then
   exit 0
 fi
 
-# A Sqlx::Base model must name its superclass, so a file that never mentions
-# Sqlx cannot be one. This keeps the parser away from every unrelated app
-# file without reading Ruby text here.
+# A direct Sqlx::Base model must name its superclass, so a file that never
+# mentions Sqlx cannot be one. Indirect models name an app superclass
+# instead, so every file under app/models is also a candidate for the
+# graph passes in parse_models.
 while IFS= read -r file; do
   if grep -q 'Sqlx' "$file"; then
     printf '%s\n' "$file" >>"$model_files"
   fi
 done < <(find "$app_dir" -type f -name '*.rb' | sort)
+if [[ -d $models_dir ]]; then
+  find "$models_dir" -type f -name '*.rb' >>"$model_files"
+fi
+sort -u "$model_files" >"$tmp/model_files.sorted" && mv "$tmp/model_files.sorted" "$model_files"
 candidate_count="$(wc -l <"$model_files" | tr -d ' ')"
 
 # A project without a schema or a model has nothing to generate. Minimal
@@ -164,14 +169,30 @@ ensure_toolchain() {
 # the path. A file that does not parse is a structural error — the build would
 # fail later with a less useful message.
 parse_models() {
-  local file dump="$tmp/dump"
+  # A model's superclass may live in another file, so detection is two
+  # passes over one set of dumps: edges from every model file resolve the
+  # model and abstract sets, then the facts pass reads declarations for
+  # classes in the model set.
+  local file dump index=0
+  : >"$tmp/edges"
+  : >"$tmp/dumps"
   while IFS= read -r file; do
     [[ $file == "$models_dir"/* ]] || continue
+    index=$((index + 1))
+    dump="$tmp/dump.$index"
     "$spinel_bin" --dump-ast "$file" >"$dump" 2>"$tmp/dump.err" || {
       die 2 "$file: spinel could not parse it — $(head -n 1 "$tmp/dump.err")"
     }
-    awk -f "$GEN_SCRIPTS/gen-model-columns-ast.awk" "$dump" >>"$facts_file" || exit 2
+    printf '%s\n' "$dump" >>"$tmp/dumps"
+    awk -v edges_only=1 -f "$GEN_SCRIPTS/gen-model-columns-ast.awk" "$dump" >>"$tmp/edges" || exit 2
   done <"$model_files"
+  awk -v resolve_only=1 -f "$GEN_SCRIPTS/gen-model-columns-ast.awk" "$tmp/edges" >"$tmp/resolved" || exit 2
+  grep '^MODEL' "$tmp/resolved" | cut -f2 >"$tmp/model_set" || true
+  grep '^ABSTRACT' "$tmp/resolved" | cut -f2 >"$tmp/abstract_set" || true
+  while IFS= read -r dump; do
+    awk -v modelset="$tmp/model_set" -v abstractset="$tmp/abstract_set" \
+      -f "$GEN_SCRIPTS/gen-model-columns-ast.awk" "$dump" >>"$facts_file" || exit 2
+  done <"$tmp/dumps"
 }
 
 # The attach target comes from the path under app/models, so a model filed
