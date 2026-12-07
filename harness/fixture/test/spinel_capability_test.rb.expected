@@ -4,4 +4,5 @@ ok test_literal_instance_variable_read_and_write
 ok test_class_body_class_eval_defines_method
 ok test_super_do_runs
 ok test_reopen_last_definition_wins
-SpinelCapabilityTest: 6 tests passed
+ok test_included_hook_registers_on_including_class
+SpinelCapabilityTest: 7 tests passed
