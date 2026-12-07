@@ -35,7 +35,6 @@ Some Rails features you may reach for don't exist here, by design:
 - No gems in the runtime sense — your app and the framework compile together into one binary.
 - No `rescue_from`. A controller rescues in an action, or overrides `process_action` for an app-wide response (see [Error Handling](20-error-handling.md)).
 - No `ActiveSupport::Concern`, `included do`, or `class_methods`. A concern is a plain module. Write the methods it adds.
-- No `before_action` inheritance. Registration belongs to the controller class that writes it, not to its subclasses. Declare the filter on each controller that needs it, or share the method through a parent.
 - No class-instance-variable inheritance. A value set on a parent class isn't copied to a subclass. Use a module constant or an explicit method.
 
 The list follows from the design decisions in [The Snails Design](https://snails-rb.org/blog/the-snails-design/).

@@ -2,15 +2,13 @@ require_relative "test_helper"
 require_relative "harness_runner"
 
 # before_action dialect (core) — registration (owner
-# flattening, only/except lists), owner-partitioned walk, send
-# dispatch (no per-controller case), filter halt, only/except filtering
-# through the action_name context, an error for a registered name
-# without a method, rejection of non-Symbol registrations, and
-# inherited filter methods. Ancestor auto-propagation of REGISTRATION
-# is not part of the dialect — the runtime keys filters by the registering
-# class name, so a subclass never sees the parent's registration. (The
-# inherited hook itself is available; the runtime deliberately does not
-# use it to copy registrations.)
+# flattening, only/except lists), inherited registration walked
+# ancestors-first, send dispatch (no per-controller case), filter halt,
+# only/except filtering through the action_name context, an error for a
+# registered name without a method, rejection of non-Symbol
+# registrations, inherited filter methods, exact-duplicate registration
+# running once, and disabling an inherited filter by overriding its
+# method with an empty body.
 class BeforeActionTest < TestBase
   # Registration: a class-body before_action lands as
   # [owner, [symbols], only-list, except-list].
@@ -50,8 +48,9 @@ class BeforeActionTest < TestBase
     assert_equal false, c.filter_ran?
   end
 
-  # Owner partition: another controller's registered filters do not
-  # run on this instance.
+  # Isolation: another controller's registered filters do not run on
+  # this instance. (Ancestors' filters do run — see the inherited
+  # registration cases below.)
   def test_owner_partition
     c = ApplicationController.new
     c.run_before_filters
@@ -152,6 +151,57 @@ class BeforeActionTest < TestBase
     c.run_before_filters
     assert_equal true, c.shared_ran?
   end
+
+  # Inherited registration: a filter registered on the parent runs on the
+  # child, which registers nothing for it.
+  def test_inherited_registration_runs_on_child
+    c = HarnessFilterChildController.new
+    c.run_before_filters
+    assert_equal true, !c.order_value.nil?
+  end
+
+  # Hierarchy order: the parent's filter runs before the child's, so the
+  # child's marker is the final order value.
+  def test_hierarchy_order_parent_first
+    c = HarnessFilterChildController.new
+    c.run_before_filters
+    assert_equal 2, c.order_value
+  end
+
+  # Inherited halt: the parent's inherited filter renders, so the child's
+  # own filter does not run.
+  def test_inherited_halt_skips_child_filter
+    c = HarnessHaltChildController.new
+    c.run_before_filters
+    assert_equal true, c.performed?
+    assert_equal false, c.child_ran?
+  end
+
+  # Exact duplicate: parent and child register the same name with the
+  # same conditions; the filter runs once, at the parent's position.
+  def test_exact_duplicate_runs_once
+    c = HarnessDupChildController.new
+    c.run_before_filters
+    assert_equal true, c.count_is_one?
+    assert_equal false, c.count_is_two?
+  end
+
+  # Override disables: the child overrides the inherited filter method
+  # with an empty body, so the guard does not run.
+  def test_method_override_disables_inherited_filter
+    c = HarnessGuardChildController.new
+    c.run_before_filters
+    assert_equal false, c.guarded?
+  end
+
+  # Live lookup: a filter registered on the parent after the child class
+  # was defined still runs on the child.
+  def test_late_parent_registration_runs_on_child
+    HarnessLateParentController.before_action(:late_filter)
+    c = HarnessLateChildController.new
+    c.run_before_filters
+    assert_equal true, c.late_ran?
+  end
 end
 
 FixtureRunner.run(BeforeActionTest, [
@@ -168,5 +218,11 @@ FixtureRunner.run(BeforeActionTest, [
   "test_except_match",
   "test_except_excluded",
   "test_conditional_filter_without_context_raises",
-  "test_inherited_filter_method"
+  "test_inherited_filter_method",
+  "test_inherited_registration_runs_on_child",
+  "test_hierarchy_order_parent_first",
+  "test_inherited_halt_skips_child_filter",
+  "test_exact_duplicate_runs_once",
+  "test_method_override_disables_inherited_filter",
+  "test_late_parent_registration_runs_on_child"
 ])
