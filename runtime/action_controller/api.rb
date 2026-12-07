@@ -132,11 +132,13 @@ module ActionController
     # register before-filters for the receiving controller class. Each name is a
     # Symbol method the chain dispatches with `send` at run time — the method
     # may live on the controller or a parent, and private is fine (`send`
-    # reaches both). Registration records the owner class: a filter runs only on
-    # instances of the class that registered it. The runtime does not copy
-    # registrations to subclasses (declare the filter again there, or share the
-    # method on a parent); the `inherited` hook itself exists, but the per-class
-    # owner key is the deliberate contract.
+    # reaches both). Registration is inherited: a filter registered on a
+    # parent runs on subclass instances, before the subclass's own filters,
+    # so a guard declared on a shared base class covers its subclasses.
+    # Declaring the same filter again in a subclass is a duplicate: when
+    # name, `only:` and `except:` all match an earlier registration in the
+    # chain, only the first runs. A subclass turns an inherited filter off
+    # by overriding its method with an empty body.
     #
     # @param names [Array[Symbol]] filter method names, run in
     #   registration order
@@ -160,10 +162,13 @@ module ActionController
       BEFORE_FILTERS << [self.name, names, only_list, except_list]
     end
 
-    # run this controller's registered before-filters in registration order,
-    # each filtered by its `only:`/`except:` lists. The chain stops at the first
-    # filter that has produced a response: a filter that renders/redirects/heads
-    # skips the remaining filters and, at the call site, the action body.
+    # run the before-filters registered on this controller and its ancestors:
+    # ancestors first, registration order within each class, each filtered by
+    # its `only:`/`except:` lists. An exact duplicate registration (same name,
+    # `only:` and `except:`) runs once, at its first position. The chain stops
+    # at the first filter that has produced a response: a filter that
+    # renders/redirects/heads skips the remaining filters and, at the call
+    # site, the action body.
     #
     # @return [void]
     # @raise [RuntimeError] a filter carrying `only:`/`except:` ran
@@ -174,12 +179,19 @@ module ActionController
     #   self.action_name = :create
     #   run_before_filters
     def run_before_filters
-      BEFORE_FILTERS.each do |entry|
-        next unless entry[0] == self.class.name
-        entry[1].each do |name|
-          next unless filter_applies?(entry[2], entry[3])
-          send(name)
-          return if performed?
+      seen = []
+      chain = self.class.ancestors.map { |klass| klass.name }.reverse
+      chain.each do |owner|
+        BEFORE_FILTERS.each do |entry|
+          next unless entry[0] == owner
+          entry[1].each do |name|
+            key = [name, entry[2], entry[3]]
+            next if seen.include?(key)
+            seen << key
+            next unless filter_applies?(entry[2], entry[3])
+            send(name)
+            return if performed?
+          end
         end
       end
     end

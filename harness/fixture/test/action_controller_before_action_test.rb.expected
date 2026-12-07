@@ -12,4 +12,10 @@ ok test_except_match
 ok test_except_excluded
 ok test_conditional_filter_without_context_raises
 ok test_inherited_filter_method
-BeforeActionTest: 14 tests passed
+ok test_inherited_registration_runs_on_child
+ok test_hierarchy_order_parent_first
+ok test_inherited_halt_skips_child_filter
+ok test_exact_duplicate_runs_once
+ok test_method_override_disables_inherited_filter
+ok test_late_parent_registration_runs_on_child
+BeforeActionTest: 20 tests passed
