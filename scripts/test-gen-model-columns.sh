@@ -846,5 +846,63 @@ cp widget.rb norb/app/models/widget.rb
 PATH="$WORK/shim:$PATH" bash "$G" norb >/dev/null 2>&1
 chk "the generator does not call ruby" $? 0
 
+# 9. Indirect models: a model whose superclass chain reaches Sqlx::Base
+#    through app classes generates like a direct model. A chain class
+#    with no table_name is an abstract base and is skipped; a leaf model
+#    without table_name is still refused.
+mk_app indirect
+cp canonical.sql indirect/db/schema.sql
+cat > indirect/app/models/application_record.rb <<'RB'
+class ApplicationRecord < Sqlx::Base
+end
+RB
+cat > indirect/app/models/mid_record.rb <<'RB'
+class MidRecord < ApplicationRecord
+end
+RB
+cat > indirect/app/models/widget.rb <<'RB'
+class Widget < MidRecord
+  def self.table_name = "widgets"
+end
+RB
+bash "$G" indirect >/dev/null 2>&1
+chk "an indirect model generates" $? 0
+grep -q 'COLUMNS = %w\[id label amount_cents active metadata created_at updated_at\]' indirect/gen/model_columns.rb
+chk "the indirect model gets the schema columns" $? 0
+grep -q 'include GeneratedModelReaders::Widget' indirect/gen/model_columns.rb
+chk "the indirect model is attached through include" $? 0
+grep -q 'GeneratedModelReaders::ApplicationRecord' indirect/gen/model_columns.rb
+chk "the abstract base is not attached" $? 1
+
+mk_app indirect_notable
+cp canonical.sql indirect_notable/db/schema.sql
+cat > indirect_notable/app/models/application_record.rb <<'RB'
+class ApplicationRecord < Sqlx::Base
+end
+RB
+cat > indirect_notable/app/models/widget.rb <<'RB'
+class Widget < ApplicationRecord
+end
+RB
+out="$(bash "$G" indirect_notable 2>&1)"
+chk "an indirect leaf without table_name is refused" $? 2
+if [[ $out == *"must declare table_name"* ]]; then match=0; else match=1; fi
+chk "the refusal names the missing declaration" "$match" 0
+
+mk_app indirect_nonliteral
+cp canonical.sql indirect_nonliteral/db/schema.sql
+cat > indirect_nonliteral/app/models/application_record.rb <<'RB'
+class ApplicationRecord < Sqlx::Base
+end
+RB
+cat > indirect_nonliteral/app/models/widget.rb <<'RB'
+class Widget < ApplicationRecord
+  TABLE = "widgets"
+  def self.table_name = TABLE
+end
+RB
+bash "$G" indirect_nonliteral >/dev/null 2>&1
+chk "a non-literal table_name in an indirect model is refused" $? 2
+
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [[ $fail == 0 ]]
