@@ -20,6 +20,8 @@ The server doesn't watch files. After an edit, stop it and run `bin/dev` again. 
 
 `bin/dev --fresh` recreates the development database first. Use it when an experiment has left rows you don't want. It isn't a migration command.
 
+Development-only switches belong in `.env.development` at the app root. `bin/dev` exports it into the server environment when present. It is local state: never commit it, and the test target never reads it (`test/support/test.env` is test-only).
+
 ## The database
 
 `snails new` creates `storage/` for a SQLite app. The demo app (`--scaffold`) adds a baseline migration, so run `snails migrate load` before its first boot:

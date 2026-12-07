@@ -66,7 +66,7 @@
 # the pinned toolchain on PATH — materializing it through the snails CLI when
 # the project copy under the pins file's directory is missing or stale.
 #
-# `config/dev.env` (KEY=val), when present, is exported into the server
+# `.env.development` (KEY=val), when present, is exported into the server
 # environment as the app's development settings. Its test counterpart is
 # test/support/test.env, which is server-only and test-only; this engine never sources it.
 # The server runs in the foreground: its output goes to the terminal and
@@ -99,7 +99,7 @@ shift
   echo "[snails] harness/ is retired — move the test support and cases to $APP_ROOT/test/ before running the dev server" >&2
   exit 1
 }
-DEV_ENV="$APP_ROOT/config/dev.env"
+DEV_ENV_FILE="$APP_ROOT/.env.development"
 SPIN_ROOT="${SPINEL_SRC:-$APP_ROOT}"
 PORT="${PORT:-3000}"
 
@@ -347,10 +347,10 @@ if (echo > /dev/tcp/127.0.0.1/"$PORT") 2>/dev/null; then
   echo "[snails] port $PORT is already in use" >&2
   exit 1
 fi
-if [[ -f "$DEV_ENV" ]]; then
+if [[ -f "$DEV_ENV_FILE" ]]; then
   set -a
   # shellcheck source=/dev/null
-  source "$DEV_ENV"
+  source "$DEV_ENV_FILE"
   set +a
 fi
 echo "[snails] serving $NAME on http://127.0.0.1:$PORT"
