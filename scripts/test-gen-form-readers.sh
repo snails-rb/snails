@@ -227,6 +227,46 @@ chk "the first form gets a reader" $? 0
 grep -q 'def body = read_attribute(:body)' pair/gen/form_readers.rb
 chk "the second form gets a reader" $? 0
 
+# 6. Indirect inheritance: a form whose superclass is a form declared in
+#    another file gets readers for its own declarations, and its base
+#    gets readers for the base declarations. A conditional declaration
+#    in an indirect form is refused, not silently skipped.
+mk_app indirect
+cat > indirect/app/forms/application_form.rb <<'RB'
+class ApplicationForm < Snails::Form
+  attribute :account_id, :integer
+end
+RB
+cat > indirect/app/forms/log_query_form.rb <<'RB'
+class LogQueryForm < ApplicationForm
+  attribute :limit, :integer, default: 50
+end
+RB
+bash "$G" indirect >/dev/null 2>&1
+chk "an indirect form inherits generation" $? 0
+grep -q 'def account_id = read_attribute(:account_id)' indirect/gen/form_readers.rb
+chk "the base form gets a reader for its attribute" $? 0
+grep -q 'def limit = read_attribute(:limit)' indirect/gen/form_readers.rb
+chk "the indirect form gets a reader for its own attribute" $? 0
+grep -q 'include GeneratedFormReaders::LogQueryForm' indirect/gen/form_readers.rb
+chk "the indirect form includes its reader module" $? 0
+
+mk_app indirect_nested
+cat > indirect_nested/app/forms/application_form.rb <<'RB'
+class ApplicationForm < Snails::Form
+  attribute :account_id, :integer
+end
+RB
+cat > indirect_nested/app/forms/child_form.rb <<'RB'
+class ChildForm < ApplicationForm
+  if true
+    attribute :title, :string
+  end
+end
+RB
+bash "$G" indirect_nested >/dev/null 2>&1
+chk "a conditional attribute in an indirect form is refused" $? 2
+
 echo "----"
 echo "pass=$pass fail=$fail"
 ((fail == 0))

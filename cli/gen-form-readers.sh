@@ -111,13 +111,26 @@ ensure_toolchain() {
 }
 
 parse_forms() {
-  local file dump="$tmp/dump"
+  # A form's superclass may live in another file, so detection is two passes
+  # over one set of dumps: edges from every file resolve the form set
+  # (classes whose inheritance chain reaches Snails::Form), then the facts
+  # pass reads attributes for classes in that set.
+  local file dump index=0
+  : >"$tmp/edges"
+  : >"$tmp/dumps"
   while IFS= read -r file; do
+    index=$((index + 1))
+    dump="$tmp/dump.$index"
     "$spinel_bin" --dump-ast "$file" >"$dump" 2>"$tmp/dump.err" || {
       die 2 "$file: spinel could not parse it — $(head -n 1 "$tmp/dump.err")"
     }
-    awk -f "$GEN_SCRIPTS/gen-form-readers-ast.awk" "$dump" >>"$facts_file" || exit 2
+    printf '%s\n' "$dump" >>"$tmp/dumps"
+    awk -v edges_only=1 -f "$GEN_SCRIPTS/gen-form-readers-ast.awk" "$dump" >>"$tmp/edges" || exit 2
   done <"$form_files"
+  awk -v resolve_only=1 -f "$GEN_SCRIPTS/gen-form-readers-ast.awk" "$tmp/edges" >"$tmp/form_set" || exit 2
+  while IFS= read -r dump; do
+    awk -v setfile="$tmp/form_set" -f "$GEN_SCRIPTS/gen-form-readers-ast.awk" "$dump" >>"$facts_file" || exit 2
+  done <"$tmp/dumps"
 }
 
 if ((form_count > 0)); then

@@ -1,0 +1,7 @@
+ok test_inherited_fields_project_in_hierarchy_order
+ok test_inherited_rules_run_ancestors_first
+ok test_inherited_custom_validate_runs
+ok test_child_rule_over_inherited_field
+ok test_redeclaration_overrides_type_and_default
+ok test_inherited_message_scope
+FormInheritanceTest: 6 tests passed

@@ -151,12 +151,20 @@ module Snails
         end
       end
 
-      # scope_key — the declared `message_scope` for this form, else
-      # the default subtree keyed by the form's class name.
+      # scope_key — the declared `message_scope` for this form or its
+      # nearest ancestor that declares one, else the default subtree keyed
+      # by the form's class name.
       def scope_key
         scope = nil
-        Form::MESSAGE_SCOPES.each do |entry|
-          scope = entry[1] if entry[0] == @form.class.name
+        found = false
+        @form.class.ancestors.each do |klass|
+          next if found
+          Form::MESSAGE_SCOPES.each do |entry|
+            if entry[0] == klass.name
+              scope = entry[1]
+              found = true
+            end
+          end
         end
         return scope unless scope.nil?
         "activemodel.errors.models.#{form_name}.attributes"
