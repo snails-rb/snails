@@ -6,8 +6,8 @@ module Snails
     # [form class name, attribute name, type], in declaration order. A list
     # instead of a class instance variable: Ruby does not copy a class
     # instance variable into a subclass. The form class name in each entry
-    # makes the per-class rule explicit — a base form shares methods, not
-    # field declarations.
+    # records the declaring class; lookups collect entries along the
+    # ancestor chain, so a base form's fields are inherited.
     ATTRIBUTES = []
 
     # Field names that would shadow the whole-form Hash. A generated reader
@@ -40,7 +40,9 @@ module Snails
     # uses it: `field_names` reads the declarations, so a rule declared before
     # its attribute cannot find the field. A generated reader named `to_h` is
     # rejected because it would replace the whole-form Hash; `attributes` is
-    # not a Form method, so it is a normal field name.
+    # not a Form method, so it is a normal field name. Redeclaring an
+    # ancestor's field in a subclass overrides its type and default; the
+    # same field declared twice for one form is rejected.
     #
     # `default:` fills the field when the input leaves it nil (an absent key, a
     # JSON null, or a blank String for a non-String type). The default must
@@ -55,7 +57,7 @@ module Snails
     # @raise [ArgumentError] a reserved name (`to_h`), a non-Symbol name, a
     #   non-Symbol or unknown type, an unknown option, a nil default, a
     #   default that is not the declared type, or the same attribute declared
-    #   twice — a rejected call adds nothing
+    #   twice for the same form — a rejected call adds nothing
     # @example
     #   attribute :title, :string
     #   attribute :count, :integer
@@ -92,27 +94,42 @@ module Snails
       ATTRIBUTES << [ self.name, name, type, default, has_default ]
     end
 
-    # The type of each declared attribute, by attribute name. A form that
-    # declares no attributes returns an empty Hash.
+    # The type of each declared attribute, by attribute name, inherited
+    # from ancestors. A subclass redeclaration of an ancestor's field
+    # overrides its type. A form that declares no attributes in its chain
+    # returns an empty Hash.
     #
     # @return [Hash[Symbol, Symbol]] attribute name => type
     def self.field_types
       types = {}
-      ATTRIBUTES.each do |entry|
-        types[entry[1]] = entry[2] if entry[0] == self.name
+      chain = ancestors.map { |klass| klass.name }.reverse
+      chain.each do |owner|
+        ATTRIBUTES.each do |entry|
+          types[entry[1]] = entry[2] if entry[0] == owner
+        end
       end
       types
     end
 
-    # The declared defaults, by attribute name, for the instance to fill in
-    # when the input leaves a field nil. A form without defaults returns an
+    # The declared defaults, by attribute name, inherited from ancestors,
+    # for the instance to fill in when the input leaves a field nil. A
+    # subclass redeclaration replaces the ancestor's default wholesale:
+    # without `default:` it removes it. A form without defaults returns an
     # empty Hash.
     #
     # @return [Hash[Symbol, untyped]] attribute name => default value
     def self.field_defaults
       defaults = {}
-      ATTRIBUTES.each do |entry|
-        defaults[entry[1]] = entry[3] if entry[0] == self.name && entry[4]
+      chain = ancestors.map { |klass| klass.name }.reverse
+      chain.each do |owner|
+        ATTRIBUTES.each do |entry|
+          next unless entry[0] == owner
+          if entry[4]
+            defaults[entry[1]] = entry[3]
+          else
+            defaults.delete(entry[1])
+          end
+        end
       end
       defaults
     end

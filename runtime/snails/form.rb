@@ -2,17 +2,17 @@
 # and an ordered error list. It validates input and does not write to the
 # database.
 #
-# Rules are stored in module-level arrays, not class instance variables: a
-# subclass does not inherit its parent's rules, and `valid?` selects entries
-# by class name. That is the framework's per-class declaration rule, not a
-# compiler limitation: a base form shares methods, not fields or rules.
+# Rules are stored in module-level arrays, not class instance variables,
+# keyed by the declaring class name. Lookups walk the ancestor chain, so a
+# subclass inherits its base form's fields and rules: a base form shares
+# declarations as well as methods, ancestors first.
 module Snails
   class Form
-    # ---- declaration lists (module-level, one per form class) -----
+    # ---- declaration lists (module-level, keyed by declaring class) -----
     # Array constants, not class instance variables: Ruby does not copy a
     # class instance variable into a subclass. The form class name in each
-    # entry makes the per-class rule explicit — a base form shares methods,
-    # not declarations.
+    # entry records the declaring class; lookups collect entries along the
+    # ancestor chain.
 
     VALIDATIONS = []
     MESSAGE_SCOPES = []
@@ -23,8 +23,10 @@ module Snails
     DEFAULT_RULE_OPTIONS = [ :if, :unless, :allow_nil, :allow_blank ]
 
     # The names of the fields this form declares, from its `attribute`
-    # declarations. They select input keys and check `validates` and
-    # `errors.add` names.
+    # declarations and its ancestors', ancestors first. They select input
+    # keys and check `validates` and `errors.add` names. A subclass that
+    # redeclares an ancestor's field overrides its type and default; the
+    # field keeps the ancestor's position.
     #
     # @return [Array[String]] the names in declaration order — a copy, so a
     #   caller cannot change the declaration
@@ -35,8 +37,14 @@ module Snails
     #   attribute :password, :string
     def self.field_names
       names = []
-      ATTRIBUTES.each do |entry|
-        names << entry[1].to_s if entry[0] == self.name
+      chain = ancestors.map { |klass| klass.name }.reverse
+      chain.each do |owner|
+        ATTRIBUTES.each do |entry|
+          if entry[0] == owner
+            field = entry[1].to_s
+            names << field unless names.include?(field)
+          end
+        end
       end
       if names.empty?
         raise ArgumentError, "#{self.name} must declare attributes: attribute :name, :type"
@@ -246,7 +254,8 @@ module Snails
     end
 
     # Clear the error list, add the type errors recorded from the input values,
-    # then run this class's validation rules in the order they were declared,
+    # then run this class's and its ancestors' validation rules, ancestors
+    # first, in declaration order within each class,
     # and return whether the input is valid. Rule conditions (`if`/`unless`/`allow_nil`/
     # `allow_blank`) decide what each rule may report, and custom `validate`
     # methods run in the same order — so `errors.full_messages` reflects
@@ -260,17 +269,20 @@ module Snails
       @attribute_type_errors.each do |entry|
         @errors.add(entry[0], :type, type_phrase: type_phrase(entry[1]))
       end
-      VALIDATIONS.each do |entry|
-        next unless entry[0] == self.class.name
-        if entry[1] == :custom
-          guards = entry[4]
-          if guards.is_a?(Hash)
-            next if guards.key?(:if) && !send(guards[:if])
-            next if guards.key?(:unless) && send(guards[:unless])
+      chain = self.class.ancestors.map { |klass| klass.name }.reverse
+      chain.each do |owner|
+        VALIDATIONS.each do |entry|
+          next unless entry[0] == owner
+          if entry[1] == :custom
+            guards = entry[4]
+            if guards.is_a?(Hash)
+              next if guards.key?(:if) && !send(guards[:if])
+              next if guards.key?(:unless) && send(guards[:unless])
+            end
+            send(entry[2])
+          else
+            run_rule(entry[2], entry[3], entry[4])
           end
-          send(entry[2])
-        else
-          run_rule(entry[2], entry[3], entry[4])
         end
       end
       @errors.empty?

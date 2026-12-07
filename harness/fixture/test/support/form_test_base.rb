@@ -449,6 +449,66 @@ class FormAttributeDeclarationForm < Snails::Form
 
 end
 
+# Inherited declarations: the base form declares fields, a presence rule,
+# a custom validate, and a message scope; subclasses inherit all of it.
+class FormInheritedBaseForm < Snails::Form
+  attribute :account_id, :integer
+  attribute :limit, :integer, default: 10
+  attribute :note, :string, default: "base note"
+
+  def account_id = read_attribute(:account_id)
+  def limit = read_attribute(:limit)
+  def note = read_attribute(:note)
+
+  message_scope "activemodel.errors.models.inherited_base.attributes"
+
+  validates :account_id, presence: true
+  validate :note_is_open
+
+  def note_is_open
+    errors.add(:note, "is closed") if note == "closed"
+  end
+end
+
+# The child adds a field, redeclares `limit` with a new default and `note`
+# without one, and adds its own presence rule and scope probe.
+class FormInheritedChildForm < FormInheritedBaseForm
+  attribute :query, :string
+  attribute :limit, :integer, default: 99
+  attribute :note, :string
+
+  def query = read_attribute(:query)
+
+  validates :query, presence: true
+  validate :note_scope_probe
+
+  def note_scope_probe
+    errors.add(:note, :nickname_taken) if note == "scoped"
+  end
+end
+
+# A grandchild adds one more field on top of the child's declarations.
+class FormInheritedGrandchildForm < FormInheritedChildForm
+  attribute :extra, :string
+
+  def extra = read_attribute(:extra)
+end
+
+# A rule declared on the child over an inherited field.
+class FormInheritedRulesChildForm < FormInheritedBaseForm
+  attribute :query, :string
+
+  def query = read_attribute(:query)
+
+  validates :account_id, numericality: { greater_than: 0 }
+end
+
+# A type override: the child's `account_id` is a String where the base
+# declared an Integer.
+class FormInheritedOverrideForm < FormInheritedBaseForm
+  attribute :account_id, :string
+end
+
 class FormTestBase < TestBase
   def assert_argument_error(fragment)
     raised = nil

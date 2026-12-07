@@ -9,6 +9,13 @@
 # Snails::Form class prints nothing. Anything the reader cannot represent
 # fails with exit 2.
 #
+# A form's superclass may be declared in another file (an indirect
+# Snails::Form subclass), so detection runs in three passes over this file:
+# edges_only prints EDGE class->superclass lines, resolve_only turns those
+# edges into the form set (every class whose chain reaches Snails::Form),
+# and the default facts pass prints attributes for classes in the set
+# named by `setfile`.
+#
 # Every lookup goes through node ids, never dump order: spinel revisions
 # order the dump differently, while the id graph stays the same.
 #
@@ -70,6 +77,27 @@ function form_name(id,    path, parts, n, i, namespace) {
   if (path == "") fail("unreadable class constant path")
   n = split(path, parts, "::")
   namespace = enclosing_namespace(id)
+  for (i = 1; i < n; i++) namespace = join_name(namespace, parts[i])
+  return join_name(namespace, parts[n])
+}
+
+# The class name as the edge pass records it and the facts pass looks it up
+# in the form set: constant path plus enclosing module scopes. Unlike
+# form_name it never fails — a class scope above simply contributes
+# nothing, and the facts pass refuses a real form there through form_name.
+function edge_name(id,    path, parts, n, i, namespace, up, scope) {
+  path = resolve_const(reference[id, "constant_path"])
+  if (path == "") return ""
+  namespace = ""
+  up = parent[id]
+  while (up != "") {
+    if (type[up] == "ModuleNode") {
+      scope = resolve_const(reference[up, "constant_path"])
+      if (scope != "") namespace = namespace == "" ? scope : scope "::" namespace
+    }
+    up = parent[up]
+  }
+  n = split(path, parts, "::")
   for (i = 1; i < n; i++) namespace = join_name(namespace, parts[i])
   return join_name(namespace, parts[n])
 }
@@ -141,12 +169,25 @@ function scan_body(body, form,    n, parts, i, node, arguments_node, arg_count, 
 function enclosing_form(id,    up) {
   up = parent[id]
   while (up != "") {
-    if (type[up] == "ClassNode" && resolve_const(reference[up, "superclass"]) == "Snails::Form") {
-      return up
-    }
+    if (type[up] == "ClassNode" && (edge_name(up) in form_set)) return up
     up = parent[up]
   }
   return ""
+}
+
+BEGIN {
+  if (setfile != "") {
+    while ((getline line < setfile) > 0) form_set[line] = 1
+    close(setfile)
+  }
+  edge_count = 0
+}
+
+/^EDGE\t/ {
+  edge_count++
+  edge_names[edge_count] = $2
+  edge_super[$2] = $3
+  next
 }
 
 /^SOURCE_FILE / { path = substr($0, 13); next }
@@ -171,11 +212,39 @@ function enclosing_form(id,    up) {
 /^I / { next }
 
 END {
+  if (resolve_only) {
+    for (i = 1; i <= edge_count; i++) {
+      if (edge_super[edge_names[i]] == "Snails::Form") resolved[edge_names[i]] = 1
+    }
+    changed = 1
+    while (changed) {
+      changed = 0
+      for (i = 1; i <= edge_count; i++) {
+        name = edge_names[i]
+        if (!(name in resolved) && (edge_super[name] in resolved)) {
+          resolved[name] = 1
+          changed = 1
+        }
+      }
+    }
+    for (name in resolved) print name
+    exit 0
+  }
   if (failed) exit 2
+  if (edges_only) {
+    for (id in type) {
+      if (type[id] != "ClassNode") continue
+      name = edge_name(id)
+      if (name == "") continue
+      super_name = resolve_const(reference[id, "superclass"])
+      printf "EDGE\t%s\t%s\n", name, (super_name == "" ? "-" : super_name)
+    }
+    exit 0
+  }
   forms = 0
   for (id in type) {
     if (type[id] != "ClassNode") continue
-    if (resolve_const(reference[id, "superclass"]) != "Snails::Form") continue
+    if (!(edge_name(id) in form_set)) continue
     forms++
     name = form_name(id)
     if (name in form_seen) fail("form " name " is declared more than once")
