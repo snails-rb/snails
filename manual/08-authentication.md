@@ -144,3 +144,7 @@ end
 `find_by` is enough when the token column is unique. A token table with an expiry or scope column is your schema. The framework does not store sessions or rotate tokens. `Snails::Security.secure_compare` compares two equal-length Strings in constant time; a length mismatch returns immediately.
 
 The signing key for tokens you issue yourself comes from `Snails.app.secret_key_base`. [Configuration](16-configuration.md) covers that setting.
+
+## Trail, a running example
+
+Trail owns a session the framework does not provide. Its [`SessionsController`](https://github.com/snails-rb/trail-demo/blob/main/app/controllers/sessions_controller.rb) compares the operator token the UI sends with `TRAIL_OPERATOR_TOKEN` through `Snails::Security.secure_compare`. It then sets a signed JWT cookie with an expiry from the app's own setting. The [`SessionAuth`](https://github.com/snails-rb/trail-demo/blob/main/app/controllers/concerns/session_auth.rb) concern verifies that cookie before the protected actions and rejects a missing or invalid session with 401. The [Trail source](https://github.com/snails-rb/trail-demo) holds both files, and the [live demo](https://trail-demo.snails-rb.org) runs them.
