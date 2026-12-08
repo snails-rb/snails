@@ -145,6 +145,15 @@ After the trace policy runs, the transport receives span batches. Each span has 
 
 Snails does not store traces. The collector handles storage, retention, and the trace UI. [Deploying](25-deploying.md) covers the container environment and the `GET /up` health check.
 
+## Trail, a running example
+
+Trail is a demo app built on Snails. It points the OTLP transport at its own ingest endpoint and stores one row per span in SQLite. Its [tracer setup](https://github.com/snails-rb/trail-demo/blob/main/config/environment.rb) also sets a trace policy and turns on parameterized SQL text in database spans. Its [trace ingest](https://github.com/snails-rb/trail-demo/blob/main/app/controllers/ingest/traces_controller.rb) stores the spans the transport sends. The UI shows the trace behind each chat response as a [waterfall](https://github.com/snails-rb/trail-demo/blob/main/web/src/traces/TraceWaterfall.tsx). The [live demo](https://trail-demo.snails-rb.org) runs the same app.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/snails-rb/snails/main/assets/demo/trail-logs-dark.webp">
+  <img alt="Trail logs beside a chat response showing its SQL and trace card" src="https://raw.githubusercontent.com/snails-rb/snails/main/assets/demo/trail-logs-light.webp">
+</picture>
+
 ## Limits
 
 - The `job.finished` and `job.failed` records are outside the run span and have no trace fields.
