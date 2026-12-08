@@ -78,7 +78,11 @@ module ActionDispatch
         elsif k == "HTTP_REFERER"
           r.referer = value.to_s
         elsif k == "REMOTE_ADDR"
-          r.remote_ip = value.to_s
+          r.remote_ip = ActionDispatch::RemoteIp.calculate(
+            env["HTTP_X_FORWARDED_FOR"].to_s,
+            value.to_s,
+            ActionDispatch::RemoteIp.trusted_proxies
+          )
         end
       end
       r
@@ -391,7 +395,11 @@ module ActionDispatch
       r.query_string = (env["QUERY_STRING"] || "").to_s
       r.script_name = (env["SCRIPT_NAME"] || "").to_s
       r.host = (env["HTTP_HOST"] || env["SERVER_NAME"] || "localhost").to_s
-      r.remote_ip = (env["REMOTE_ADDR"] || "127.0.0.1").to_s
+      r.remote_ip = ActionDispatch::RemoteIp.calculate(
+        env["HTTP_X_FORWARDED_FOR"].to_s,
+        (env["REMOTE_ADDR"] || "127.0.0.1").to_s,
+        ActionDispatch::RemoteIp.trusted_proxies
+      )
       r.referer = (env["HTTP_REFERER"] || "").to_s
       r.user_agent = (env["HTTP_USER_AGENT"] || "").to_s
       r

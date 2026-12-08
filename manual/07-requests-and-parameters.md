@@ -86,6 +86,20 @@ request.raw_post         # the same text without touching the cursor
 
 The parser has already consumed the body into `params` and `request.request_parameters`. Use those views instead of parsing `raw_post` again. `request.raw_post` returns the bytes without moving the cursor, for forwarding the body or for a parser the framework doesn't provide.
 
+### The client IP behind a proxy
+
+`request.remote_ip` is the client address, not the socket peer. When a proxy sets `X-Forwarded-For`, the dispatcher walks the list from the nearest proxy outward and stops at the first address that isn't a trusted proxy. Addresses further left may be client-supplied, so they don't win.
+
+The default trusted ranges are the loopback, private, and link-local blocks, for IPv4 and IPv6. A proxy outside those blocks needs an explicit entry in `config/environment.rb`:
+
+```ruby
+ActionDispatch::RemoteIp.trusted_proxies = ["10.0.0.0/8", "203.0.113.0/24"]
+```
+
+The assignment replaces the whole list, defaults included. An invalid entry raises `ArgumentError` when the app boots.
+
+The walk trusts the chain from the first untrusted hop outward, so it assumes a proxy at the edge sets or appends the header. If clients can reach the app directly, strip `X-Forwarded-For` at the edge first — a direct client can spoof its address otherwise.
+
 ## Cookies
 
 The request's parsed cookies are a String-keyed hash on `request.cookies`:
