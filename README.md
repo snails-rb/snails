@@ -26,10 +26,12 @@ In production, on a 1 GB node, the app process uses about 20 MB RSS and the bina
 
 Trail is a running snails app: watch its logs stream live, ask the chat about them, and follow each answer to the trace behind it.
 
+<a href="https://trail-demo.snails-rb.org">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/demo/trail-logs-dark.webp">
   <img alt="Trail live logs beside a chat answer showing its SQL and trace card" src="assets/demo/trail-logs-light.webp">
 </picture>
+</a>
 
 One native binary · SQLite job queue · JWT cookie session · OTLP traces · React UI
 
