@@ -22,14 +22,17 @@ Snails keeps the Rails conventions an API needs and builds the framework in plai
 
 In production, on a 1 GB node, the app process uses about 20 MB RSS and the binary is 4.3 MB. The node uses 362 MB, leaving 589 MB available. [The Snails Design](https://snails-rb.org/blog/the-snails-design/) makes the case. [A native Rails-like Ruby app using 20 MB of memory](https://snails-rb.org/blog/a-native-rails-like-ruby-app-using-20-mb-of-memory/) has the full story. [Coming from Rails](manual/04-coming-from-rails.md) covers the port. The frontend is a separate SPA or native app. Cookies, signed cookies, and CORS are built in. If you need server-rendered pages or the full Rails stack, Rails is the better fit.
 
-## See it run
+## Live Demo
+
+Trail is a running snails app: watch its logs stream live, ask the chat about them, and follow each answer to the trace behind it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/demo/trail-logs-dark.webp">
   <img alt="Trail live logs beside a chat answer showing its SQL and trace card" src="assets/demo/trail-logs-light.webp">
 </picture>
 
-Trail is a running snails app: watch its logs stream live, ask the chat about them, and follow each answer to the trace behind it.
+One native binary · SQLite job queue · JWT cookie session · OTLP traces · React UI
+
 [Open the live demo](https://trail-demo.snails-rb.org) · [trail-demo source](https://github.com/snails-rb/trail-demo)
 
 ## Install
