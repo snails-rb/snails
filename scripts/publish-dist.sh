@@ -26,8 +26,10 @@
 # an edge release), and the body opens with the app upgrade steps (the
 # pins.toml line to set, then `snails sync`) and the CLI install command,
 # followed by the change list since the previous version, and closes with
-# GitHub's Full Changelog compare link (`--notes-file` replaces the
-# generated body with hand-written notes).
+# GitHub's Full Changelog compare link. `--notes-head FILE` inserts
+# hand-written sections (Highlights, Breaking changes) between the upgrade
+# steps and the change list; `--notes-file` replaces the generated body
+# with hand-written notes instead.
 #
 # Channel flags make "the recommended install" a property of the release
 # instead of the newest one. A stable version takes Latest; a prerelease
@@ -38,7 +40,8 @@
 # installed by name.
 #
 # Usage: scripts/publish-dist.sh [rev] [--version vX.Y.Z] [--dry-run] [--out DIR]
-#                                 [--notes-file FILE] [--dist-repo OWNER/NAME]
+#                                 [--notes-file FILE] [--notes-head FILE]
+#                                 [--dist-repo OWNER/NAME]
 #   rev          commit to publish (default: HEAD); publishing requires it
 #                to be on origin/main — a pin must name merged content
 #   --version    publish a version release: the release tag is the version
@@ -47,6 +50,8 @@
 #                version takes Latest; a prerelease does not.
 #   --notes-file hand-written release body (Markdown) that replaces the
 #                generated install lines and change list; the title stays
+#   --notes-head hand-written sections inserted between the upgrade steps
+#                and the change list of the generated body
 #   --dry-run    build the assets and the release notes only (no gh, no network)
 #   --out DIR    where the assets are written (default: a fresh mktemp -d)
 #   --dist-repo  the release repository (default snails-rb/snails); a
@@ -67,11 +72,14 @@ CORE_PATHS=(runtime cli scaffold bin pins.toml LICENSE)
 usage() {
   cat <<'USAGE'
 usage: publish-dist.sh [rev] [--version vX.Y.Z] [--dry-run] [--out DIR]
-                       [--notes-file FILE] [--dist-repo OWNER/NAME]
+                       [--notes-file FILE] [--notes-head FILE]
+                       [--dist-repo OWNER/NAME]
   rev          commit to publish (default: HEAD; must be on origin/main)
   --version    also create+push the vX.Y.Z release tag at that commit
                (SemVer; 0.x = development, the API may change until 1.0.0)
   --notes-file hand-written release notes that replace the generated body
+  --notes-head hand-written sections inserted into the generated body,
+               between the upgrade steps and the change list
   --dry-run    build the assets and the release notes only (no gh, no network)
   --out DIR    asset output directory (default: a fresh mktemp -d)
   --dist-repo  the release repository (default snails-rb/snails)
@@ -81,6 +89,7 @@ USAGE
 rev=""
 version=""
 notes_file=""
+notes_head=""
 dry=0
 out=""
 dist_repo="snails-rb/snails"
@@ -88,6 +97,7 @@ while (($#)); do
   case "$1" in
     --version) version="${2:-}"; shift 2 ;;
     --notes-file) notes_file="${2:-}"; shift 2 ;;
+    --notes-head) notes_head="${2:-}"; shift 2 ;;
     --dry-run) dry=1; shift ;;
     --out) out="${2:-}"; shift 2 ;;
     --dist-repo) dist_repo="${2:-}"; shift 2 ;;
@@ -115,6 +125,24 @@ if [[ -n $notes_file ]]; then
     exit 1
   fi
   notes_file="$(cd "$(dirname "$notes_file")" && pwd)/$(basename "$notes_file")"
+fi
+
+# A notes head extends the generated body, so it cannot combine with a
+# fully hand-written one.
+if [[ -n $notes_file && -n $notes_head ]]; then
+  echo "[publish-dist] --notes-file and --notes-head cannot be combined" >&2
+  exit 1
+fi
+if [[ -n $notes_head ]]; then
+  if [[ ! -f $notes_head ]]; then
+    echo "[publish-dist] --notes-head does not exist: $notes_head" >&2
+    exit 1
+  fi
+  if [[ ! -s $notes_head ]]; then
+    echo "[publish-dist] --notes-head is empty: $notes_head" >&2
+    exit 1
+  fi
+  notes_head="$(cd "$(dirname "$notes_head")" && pwd)/$(basename "$notes_head")"
 fi
 
 rev_full="$(git -C "$ROOT" rev-parse --verify "${rev}^{commit}" 2>/dev/null)" || {
@@ -350,6 +378,10 @@ else
     printf 'With the CLI for this release installed, set `SNALS_REV` in your app'"'"'s `pins.toml`:\n\n```toml\nSNALS_REV="%s"\n```\n\n' "$consumer_pin"
     printf 'Then run:\n\n```sh\nsnails sync\n```\n\n'
     printf '`snails pins check` reports a compiler pin mismatch and names the `SPINEL_REV` to set.\n'
+    if [[ -n $notes_head ]]; then
+      printf '\n'
+      cat "$notes_head"
+    fi
     prev="$(previous_version_tag "$rev_full" "$version" "$skip_same_base")"
     printf '\n## Changes\n\n'
     if [[ -n $prev ]]; then

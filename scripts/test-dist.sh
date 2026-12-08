@@ -260,6 +260,27 @@ chk "--notes-file accepts a hand-written body" $? 0
 cmp -s notes.md notes-out/release-notes.md
 chk "the hand-written body is used unchanged" $? 0
 
+# 3e. --notes-head: hand-written sections land between the upgrade steps
+#     and the change list of the generated body. A missing or empty head
+#     is refused, and it cannot combine with --notes-file.
+printf '## Highlights\n\n- Head line.\n' > notes-head.md
+bash "$PUB" HEAD --version v9.9.9 --dry-run --out head-out --notes-head notes-head.md > head-ok.out 2>&1
+chk "--notes-head builds with generated notes" $? 0
+grep -q '## Highlights' head-out/release-notes.md
+chk "the head section is in the body" $? 0
+upgrade_line="$(grep -n '## Upgrade' head-out/release-notes.md | head -n1 | cut -d: -f1)"
+head_line="$(grep -n '## Highlights' head-out/release-notes.md | head -n1 | cut -d: -f1)"
+changes_line="$(grep -n '## Changes' head-out/release-notes.md | head -n1 | cut -d: -f1)"
+((upgrade_line < head_line && head_line < changes_line))
+chk "the head sits between upgrade and changes" $? 0
+bash "$PUB" HEAD --dry-run --out head-miss-out --notes-head notes-head-missing.md > head-miss.out 2>&1
+chk "--notes-head rejects a missing file" $? 1
+: > notes-head-empty.md
+bash "$PUB" HEAD --dry-run --out head-empty-out --notes-head notes-head-empty.md > head-empty.out 2>&1
+chk "--notes-head rejects an empty file" $? 1
+bash "$PUB" HEAD --dry-run --out head-both-out --notes-file notes.md --notes-head notes-head.md > head-both.out 2>&1
+chk "--notes-file and --notes-head cannot combine" $? 1
+
 # 3d. the change list spans the version, not the candidates. A synthetic
 #     repo carries a candidate and a stable release of the previous version
 #     (v0.1.0-rc.1, v0.1.0), then v0.2.0-rc.1 and v0.2.0-rc.2: a v0.2.0 body
