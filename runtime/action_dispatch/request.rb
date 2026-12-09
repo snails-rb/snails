@@ -81,7 +81,8 @@ module ActionDispatch
           r.remote_ip = ActionDispatch::RemoteIp.calculate(
             env["HTTP_X_FORWARDED_FOR"].to_s,
             value.to_s,
-            ActionDispatch::RemoteIp.trusted_proxies
+            ActionDispatch::RemoteIp.trusted_proxies,
+            forwarded: env["HTTP_FORWARDED"].to_s
           )
         end
       end
@@ -414,7 +415,8 @@ module ActionDispatch
       r.remote_ip = ActionDispatch::RemoteIp.calculate(
         env["HTTP_X_FORWARDED_FOR"].to_s,
         (env["REMOTE_ADDR"] || "127.0.0.1").to_s,
-        ActionDispatch::RemoteIp.trusted_proxies
+        ActionDispatch::RemoteIp.trusted_proxies,
+        forwarded: env["HTTP_FORWARDED"].to_s
       )
       r.referer = (env["HTTP_REFERER"] || "").to_s
       r.user_agent = (env["HTTP_USER_AGENT"] || "").to_s

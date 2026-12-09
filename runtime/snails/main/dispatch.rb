@@ -173,7 +173,8 @@ module Snails
       request_obj.remote_ip = ActionDispatch::RemoteIp.calculate(
         req.req_headers.fetch("x-forwarded-for", ""),
         req.remote_host,
-        ActionDispatch::RemoteIp.trusted_proxies
+        ActionDispatch::RemoteIp.trusted_proxies,
+        forwarded: req.req_headers.fetch("forwarded", "")
       )
       request_obj.referer = req.req_headers.fetch("referer", "")
       request_obj.host = req.req_headers.fetch("host", "localhost")
