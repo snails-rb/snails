@@ -838,6 +838,26 @@ grep -q 'driver: local' newpg/compose.yml && grep -q 'max-size: "20m"' newpg/com
 chk "the pg compose file bounds the app log" $? 0
 ! grep -q '127.0.0.1:5432' newpg/compose.yml
 chk "the pg compose file publishes no host port (the runner is in the container)" $? 0
+bash "$CLI" new newbatch --profile=batch >/dev/null 2>&1
+chk "new --profile=batch" $? 0
+grep -Fq "require_relative \"../$SNAILS_VENDOR_DIR/boot/batch\"" newbatch/config/boot.rb
+chk "new --profile=batch selects the batch profile" $? 0
+[[ ! -e newbatch/config/database.rb && ! -e newbatch/config/routes.rb && ! -e newbatch/Dockerfile && ! -e newbatch/compose.yml ]]
+chk "new --profile=batch stamps no database, routes, or image files" $? 0
+grep -q 'def self.batch_run' newbatch/config/environment.rb && ! grep -q 'ActiveJob.queue_adapter' newbatch/config/environment.rb
+chk "new --profile=batch stamps the lite environment with batch_run" $? 0
+[[ -f newbatch/test/batch_smoke_test.rb && -f newbatch/test/batch_smoke_test.rb.expected && ! -e newbatch/test/up_test.rb ]]
+chk "new --profile=batch seeds the batch smoke instead of the /up smoke" $? 0
+bash "$CLI" verify-scaffold newbatch >/dev/null 2>&1
+chk "verify-scaffold accepts the batch profile" $? 0
+bash "$CLI" new newbadbatch --profile=batch --scaffold >/dev/null 2>&1
+chk "new --profile=batch rejects --scaffold" $? 2
+[[ ! -e newbadbatch ]]
+chk "rejected scaffold combination leaves no tree" $? 0
+bash "$CLI" new newbadbatch2 --profile=batch --database=sqlite >/dev/null 2>&1
+chk "new --profile=batch rejects --database" $? 2
+bash "$CLI" new newbadprofile --profile=worker >/dev/null 2>&1
+chk "new rejects an unknown profile" $? 2
 bash "$CLI" new newbad --database=oracle >/dev/null 2>&1
 chk "new rejects an unknown database" $? 2
 [[ ! -e newbad ]]
