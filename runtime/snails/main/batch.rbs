@@ -1,0 +1,6 @@
+module Snails
+  module Main
+    def self.start: () -> untyped
+    def self.batch_run: (Array[String]) -> untyped
+  end
+end
