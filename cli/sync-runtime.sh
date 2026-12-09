@@ -169,8 +169,8 @@ if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
   fi
 
   # The app-owned boot profile the vendored boot entry requires — seeded
-  # once. `all` is the only profile today; a later profile is an app edit
-  # to this file, not a sync rewrite.
+  # once. The seed selects `all`; a batch app edits this file (or
+  # `snails new --profile=batch` stamps it), not a sync rewrite.
   dst="$APP_ROOT/config/boot.rb"
   if [[ ! -f $dst ]]; then
     mkdir -p "$APP_ROOT/config"
@@ -192,8 +192,14 @@ if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
   # from the scaffold/new template as sqlite. The app owns the file after
   # that; `snails new --database=postgresql` stamps pg directly, and a
   # missing file on an existing app is a partial tree that starts on sqlite.
+  # The batch profile has no database, so it never seeds the file.
+  is_batch_profile=0
+  if [[ -f $APP_ROOT/config/boot.rb ]] \
+    && grep -Eq "^require_relative \"\\.\\./($SNAILS_VENDOR_DIR|runtime)/boot/batch\"" "$APP_ROOT/config/boot.rb"; then
+    is_batch_profile=1
+  fi
   dst="$APP_ROOT/config/database.rb"
-  if [[ ! -f $dst ]]; then
+  if [[ ! -f $dst && $is_batch_profile == 0 ]]; then
     backend="sqlite"
     mkdir -p "$APP_ROOT/config"
     content="$(<"$SNAILS_ROOT/scaffold/new/config/database.rb")"

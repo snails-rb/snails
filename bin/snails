@@ -32,13 +32,14 @@
 #       output omits: the drift list under `--check`, and otherwise the
 #       internal paths (distribution cache, scaffold source).
 #
-#   bin/snails new <dir> [--database=sqlite|postgresql] [--scaffold]
+#   bin/snails new <dir> [--profile=all|batch] [--database=sqlite|postgresql] [--scaffold]
 #       Create a project skeleton from the scaffolds — the server entry,
 #       app seeds, /up health controller, and the scaffold/new template
 #       (config, main.rb, spin.toml, pins.toml, bin/<name>.rb + the
 #       bin/test·bin/dev wrappers; `__X__` placeholders are substituted)
 #       — and vendor the core. The result serves
-#       `GET /up`. `--database` stamps the app's database configuration
+#       `GET /up`, unless `--profile=batch` selects the one-shot batch
+#       profile (no server, no database). `--database` stamps the app's database configuration
 #       (config/database.rb; default: sqlite; postgresql selects
 #       `snails-core/database/postgresql`). `--scaffold`
 #       overlays the full API-mode template (scaffold/full: posts +
@@ -272,17 +273,21 @@ usage() { usage_overview; }
 
 help_new() {
   cat <<'HELP'
-Usage: snails new <dir> [--database=sqlite|postgresql] [--scaffold]
+Usage: snails new <dir> [--profile=all|batch] [--database=sqlite|postgresql] [--scaffold]
 
-Create a project skeleton that serves GET /up.
+Create a project skeleton. The default profile serves GET /up;
+--profile=batch creates a one-shot batch program instead (no server, no
+database).
 
 Options:
-  --database=sqlite|postgresql  Database adapter (default: sqlite)
-  --scaffold                   Add the posts and comments JSON API example
+  --profile=all|batch           Boot profile (default: all)
+  --database=sqlite|postgresql  Database adapter (default: sqlite; not used with --profile=batch)
+  --scaffold                   Add the posts and comments JSON API example (server profile only)
 
 Examples:
   snails new demo
   snails new demo --database=postgresql --scaffold
+  snails new worker --profile=batch
 HELP
 }
 
@@ -1779,17 +1784,30 @@ substitute_placeholder() {
 # Create a project skeleton from the scaffolds and vendor the core.
 # The generated tree serves `GET /up`; extend it with app code.
 cmd_new() {
-  local dir="" database="sqlite" full=0
+  local dir="" database="sqlite" database_explicit=0 full=0 profile="all"
   while (($#)); do
     case "$1" in
-      --database=*) database="${1#--database=}"; shift ;;
+      --database=*) database="${1#--database=}"; database_explicit=1; shift ;;
+      --profile=*) profile="${1#--profile=}"; shift ;;
       --scaffold) full=1; shift ;;
       -h|--help) help_for new; exit 0 ;;
       -*) unknown_flag new "$1" ;;
       *) dir="$1"; shift ;;
     esac
   done
-  [[ -n $dir ]] || { echo "[snails] usage: snails new <dir> [--database=sqlite|postgresql] [--scaffold]" >&2; exit 2; }
+  [[ -n $dir ]] || { echo "[snails] usage: snails new <dir> [--profile=all|batch] [--database=sqlite|postgresql] [--scaffold]" >&2; exit 2; }
+  case "$profile" in
+    all|batch) ;;
+    *) echo "[snails] unknown profile: $profile (want all|batch)" >&2; exit 2 ;;
+  esac
+  if [[ $profile == batch && $full == 1 ]]; then
+    echo "[snails] --scaffold is the server API template; it does not apply to --profile=batch" >&2
+    exit 2
+  fi
+  if [[ $profile == batch && $database_explicit == 1 ]]; then
+    echo "[snails] --profile=batch has no database; drop --database" >&2
+    exit 2
+  fi
   local database_adapter database_backend
   case "$database" in
     sqlite)     database_adapter="sqlite"; database_backend="sqlite" ;;
@@ -1809,7 +1827,7 @@ cmd_new() {
   # the folder is gitignored, so a clone still gets it from load/apply (the
   # dev runner also creates the directory, not the database). pg owns no
   # app-side database directory.
-  if [[ $database_backend == sqlite ]]; then
+  if [[ $database_backend == sqlite && $profile == all ]]; then
     mkdir -p "$dir/storage"
   fi
   local name db_name
@@ -1839,6 +1857,18 @@ cmd_new() {
   # The wrappers ship executable; cp masks the mode with the ambient
   # umask, so re-assert it.
   chmod +x "$dir/bin/test" "$dir/bin/dev" "$dir/bin/build-image" "$dir/bin/build-binary" "$dir/bin/compose"
+
+  # Batch profile: the server template's database/routes/image files do not
+  # apply. Drop them and stamp the batch boot selection, the lite
+  # environment, and the lite codegen list instead — before sync, so the
+  # create-once seeds (config/boot.rb, config/codegen.rb) keep these.
+  if [[ $profile == batch ]]; then
+    rm -f "$dir/config/database.rb" "$dir/config/routes.rb" "$dir/Dockerfile" \
+      "$dir/compose.sqlite.yml" "$dir/compose.pg.yml" "$dir/.env.sample" "$dir/deploy/Caddyfile"
+    cp "$SNAILS_ROOT/scaffold/batch/config/boot.rb" "$dir/config/boot.rb"
+    cp "$SNAILS_ROOT/scaffold/batch/config/environment.rb" "$dir/config/environment.rb"
+    cp "$SNAILS_ROOT/scaffold/batch/config/codegen.rb" "$dir/config/codegen.rb"
+  fi
 
   # The require-all generator is a CLI engine (`bin/snails gen-require-all`):
   # gen/* carries the `# scan:` specs, and the CLI turns them into the
@@ -1886,7 +1916,9 @@ cmd_new() {
   # Stamp the template placeholders (the value side is literal — see
   # substitute_placeholder).
   substitute_placeholder "$dir/config/application.rb" __APP_NAME__ "$name"
-  substitute_placeholder "$dir/config/database.rb" __DB_BACKEND__ "$database_backend"
+  if [[ $profile == all ]]; then
+    substitute_placeholder "$dir/config/database.rb" __DB_BACKEND__ "$database_backend"
+  fi
   substitute_placeholder "$dir/bin/${name}.rb" __APP_NAME__ "$name"
   substitute_placeholder "$dir/pins.toml" __SPINEL_REV__ "$spinel_rev"
   substitute_placeholder "$dir/pins.toml" __SNALS_REV__ "$core_rev"
@@ -1899,24 +1931,26 @@ cmd_new() {
   # environment are chosen here, not guessed from the binary later. The
   # compose example ships one template per adapter; the selected file becomes
   # compose.yml.
-  case "$database_backend" in
-    sqlite)
-      substitute_placeholder "$dir/Dockerfile" __DB_PACKAGE__ "sqlite3"
-      substitute_placeholder "$dir/Dockerfile" __DB_ENV__ "ENV DATABASE_PATH=/snails/storage/production.sqlite3"
-      substitute_placeholder "$dir/Dockerfile" __DB_VOLUME__ "VOLUME /snails/storage"
-      ;;
-    postgresql)
-      substitute_placeholder "$dir/Dockerfile" __DB_PACKAGE__ "postgresql-client"
-      substitute_placeholder "$dir/Dockerfile" __DB_ENV__ "# PG_URL is provided by the deploy secret."
-      substitute_placeholder "$dir/Dockerfile" __DB_VOLUME__ "# PostgreSQL: no app-owned volume; the database is external."
-      ;;
-  esac
-  cp "$dir/compose.${database_adapter}.yml" "$dir/compose.yml"
-  rm -f "$dir/compose.sqlite.yml" "$dir/compose.pg.yml"
-  substitute_placeholder "$dir/compose.yml" __APP_NAME__ "$name"
-  substitute_placeholder "$dir/compose.yml" __SPINEL_REV__ "$spinel_rev"
-  substitute_placeholder "$dir/compose.yml" __SNALS_REV__ "$core_rev"
-  substitute_placeholder "$dir/compose.yml" __DB_NAME__ "$db_name"
+  if [[ $profile == all ]]; then
+    case "$database_backend" in
+      sqlite)
+        substitute_placeholder "$dir/Dockerfile" __DB_PACKAGE__ "sqlite3"
+        substitute_placeholder "$dir/Dockerfile" __DB_ENV__ "ENV DATABASE_PATH=/snails/storage/production.sqlite3"
+        substitute_placeholder "$dir/Dockerfile" __DB_VOLUME__ "VOLUME /snails/storage"
+        ;;
+      postgresql)
+        substitute_placeholder "$dir/Dockerfile" __DB_PACKAGE__ "postgresql-client"
+        substitute_placeholder "$dir/Dockerfile" __DB_ENV__ "# PG_URL is provided by the deploy secret."
+        substitute_placeholder "$dir/Dockerfile" __DB_VOLUME__ "# PostgreSQL: no app-owned volume; the database is external."
+        ;;
+    esac
+    cp "$dir/compose.${database_adapter}.yml" "$dir/compose.yml"
+    rm -f "$dir/compose.sqlite.yml" "$dir/compose.pg.yml"
+    substitute_placeholder "$dir/compose.yml" __APP_NAME__ "$name"
+    substitute_placeholder "$dir/compose.yml" __SPINEL_REV__ "$spinel_rev"
+    substitute_placeholder "$dir/compose.yml" __SNALS_REV__ "$core_rev"
+    substitute_placeholder "$dir/compose.yml" __DB_NAME__ "$db_name"
+  fi
 
   # The pins file declares the source: a checkout-created app names the
   # checkout working tree, a dist-created app names the pin. The nested
@@ -1926,6 +1960,17 @@ cmd_new() {
   # result, so only its progress (stderr) passes through, not its
   # `synced` line.
   cmd_sync "$dir" >/dev/null
+
+  # Batch profile: the seeded /up smoke belongs to the server profile.
+  # Swap it for the batch smoke, which runs the built binary once. Sync
+  # also re-seeds config/database.rb when absent; the batch profile has
+  # no database configuration, so drop the seeded file here.
+  if [[ $profile == batch ]]; then
+    rm -f "$dir/config/database.rb"
+    rm -f "$dir/test/up_test.rb" "$dir/test/up_test.rb.expected"
+    cp "$SNAILS_ROOT/scaffold/batch/test/batch_smoke_test.rb" "$dir/test/batch_smoke_test.rb"
+    cp "$SNAILS_ROOT/scaffold/batch/test/batch_smoke_test.rb.expected" "$dir/test/batch_smoke_test.rb.expected"
+  fi
 
   # --scaffold: overlay the full API-mode template (posts + nested
   # comments JSON resources, test CRUD cases) — after sync, so the
@@ -1951,8 +1996,10 @@ cmd_new() {
   # --scaffold overlay replaced config/routes.rb). The boot chain requires
   # the file, so generate it before the first boot (sync already
   # seeded a placeholder).
-  require_cli_file "$SNAILS_ROOT/cli/gen-route-helpers.sh" "the route-helper generator"
-  bash "$SNAILS_ROOT/cli/gen-route-helpers.sh" "$dir" >/dev/null
+  if [[ $profile == all ]]; then
+    require_cli_file "$SNAILS_ROOT/cli/gen-route-helpers.sh" "the route-helper generator"
+    bash "$SNAILS_ROOT/cli/gen-route-helpers.sh" "$dir" >/dev/null
+  fi
   # Model columns: generated from the schema dump, which only the explicit
   # `migrate dump` writes. A fresh tree has none yet, so this stays a no-op
   # and the first build names the dump repair.
@@ -1967,6 +2014,14 @@ cmd_new() {
     bash "$SNAILS_ROOT/cli/gen-form-readers.sh" "$dir" >/dev/null
   fi
 
+  if [[ $profile == batch ]]; then
+    echo "[snails] created $dir (batch profile)"
+    echo "  cd $dir"
+    echo "  bin/dev          run the batch once"
+    echo "  bin/test         run the test suite"
+    echo "  bin/build-binary build the batch binary"
+    return 0
+  fi
   if ((full)); then
     echo "[snails] created $dir (GET /up + posts + comments API)"
   else

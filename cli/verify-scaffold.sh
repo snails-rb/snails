@@ -24,10 +24,12 @@
 #      (config/database.rb) exist — the core boot chain requires them;
 #      config/database.rb requires exactly one backend. A stray retired name
 #      (config/db.rb) is an error. Their content is app-owned, so the
-#      contract only requires that they exist.
+#      contract only requires that they exist. The batch profile has no
+#      database configuration, so section 2b skips it there.
 #   3. the /up contract holds: config/routes.rb declares GET /up, and no
 #      app file requires the health controller (the core boot loads its
-#      definition — a stale require points at a deleted file)
+#      definition — a stale require points at a deleted file). The batch
+#      profile serves no routes, so the declaration check skips it there.
 #   4. Snails::HealthController is defined exactly once, in the vendored
 #      core (snails-core/snails/health_controller.rb); an app/** definition is
 #      the retired scaffold copy and must be deleted
@@ -117,6 +119,7 @@ fi
 #     the app-owned config/boot.rb profile; its target profile file is
 #     core-owned. A test helper that still names the retired app boot is
 #     a stale require (the file is gone).
+boot_profile_name=""
 boot_rb="$app_root/boot.rb"
 if [[ -e $boot_rb ]]; then
   errors+=("boot.rb: retired — the boot entry is $SNAILS_VENDOR_DIR/boot.rb (vendored core); delete boot.rb after replacing main.rb with scaffold/main.rb")
@@ -134,8 +137,11 @@ elif grep -q '^require_relative "\.\./config/boot"$' "$boot_entry"; then
     profile_count="$(printf '%s\n' "$profile_targets" | grep -c . || true)"
     if [[ $profile_count != 1 ]]; then
       errors+=("config/boot.rb: must select exactly one boot profile with require_relative \"../$SNAILS_VENDOR_DIR/boot/<profile>\"")
-    elif [[ ! -f "$app_root/$SNAILS_VENDOR_DIR/boot/$profile_targets.rb" ]]; then
-      errors+=("$SNAILS_VENDOR_DIR/boot/$profile_targets.rb: missing (the selected boot profile) — run: $sync_command to vendor the core")
+    else
+      boot_profile_name="$profile_targets"
+      if [[ ! -f "$app_root/$SNAILS_VENDOR_DIR/boot/$profile_targets.rb" ]]; then
+        errors+=("$SNAILS_VENDOR_DIR/boot/$profile_targets.rb: missing (the selected boot profile) — run: $sync_command to vendor the core")
+      fi
     fi
   fi
 fi
@@ -180,7 +186,7 @@ done
 if [[ -f "$app_root/config/db.rb" ]]; then
   errors+=("config/db.rb: the retired configuration name — rename it to config/database.rb and update its require to the $SNAILS_VENDOR_DIR/database/ backend path")
 fi
-if [[ ! -f "$app_root/config/database.rb" ]]; then
+if [[ $boot_profile_name != batch && ! -f "$app_root/config/database.rb" ]]; then
   errors+=("config/database.rb: missing (the app's database configuration — the boot chain requires it; require exactly one of $SNAILS_VENDOR_DIR/database/sqlite or $SNAILS_VENDOR_DIR/database/postgresql, or rerun 'snails new' for the expected layout)")
 fi
 
@@ -195,7 +201,9 @@ for rel in gen/controllers.rb config/routes.rb; do
   fi
 done
 
-if [[ -f $routes ]]; then
+if [[ $boot_profile_name == batch ]]; then
+  : # the batch profile serves no routes — no /up declaration to check
+elif [[ -f $routes ]]; then
   # A GET /up row is written either as Route.new("GET", "/up", ...) or
   # through a verb helper: bare `get "/up"` or `get("/up", ...)`.
   if ! grep -Eq 'Route\.new\("GET",[[:space:]]*"/up"' "$routes" \
