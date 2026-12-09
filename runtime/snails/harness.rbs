@@ -1,5 +1,18 @@
 module Snails
   module Harness
+    class BatchResult
+      def initialize: (Integer, String, String) -> void
+      def exit_status: () -> untyped
+      def stdout: () -> String
+      def stderr: () -> String
+      def success?: () -> bool
+    end
+
+    class BatchTest < IntegrationTest
+      def run_batch: (?Array[String], ?env: Hash[String, untyped]) -> BatchResult
+      def assert_exit_status: (Integer, BatchResult) -> void
+    end
+
     class IntegrationTest
       def assert: (untyped value, ?untyped message) -> void
       def assert_nil: (untyped value, ?untyped message) -> void

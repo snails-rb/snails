@@ -7,6 +7,10 @@
 # generated bin/test wrapper hands off here). A consumer with a richer gate
 # composes its own app-owned steps around the CLI call.
 #
+# The batch profile takes a separate path (see the batch branch below
+# step 1): no database, no server boot — the app binary is built once and
+# cases run it as a subprocess.
+#
 # usage: snails harness test <app_root> [--force] [--verbose] [-- <case file>...]
 #   <app_root>  spin root — the directory holding test/
 #   --force     run even when snails-core/ does not match its declared
@@ -266,6 +270,27 @@ else
   echo "[snails] stopped before the build — run: $sync_command (the check above says why)" >&2
   echo "[snails] to compile the tree as it stands instead: $force_command" >&2
   exit 1
+fi
+
+# Batch profile gate — no database, no server: build the app binary and run
+# the cases against it as a subprocess (BATCH_BIN). The batch env file
+# (test/support/test.env) travels as BATCH_ENV_FILE; BatchTest loads it into
+# the subprocess environment. Any other profile keeps the server gate below.
+# shellcheck source=boot-profile.sh
+source "$ENGINE_DIR/boot-profile.sh"
+BOOT_PROFILE="$(boot_profile_for "$SPIN_ROOT")" || exit 1
+if [[ $BOOT_PROFILE == batch ]]; then
+  run_generators "$CLI" "$SPIN_ROOT" >&2
+  APP_NAME_VAL="$(pins_get "$(pins_discover "$SPIN_ROOT")" APP_NAME "[snails]")" || exit 1
+  ( cd "$SPIN_ROOT" && spin build ) >&2 || exit 1
+  BATCH_BIN_PATH="$SPIN_ROOT/build/bin/$APP_NAME_VAL"
+  [[ -x $BATCH_BIN_PATH ]] || { echo "[snails] batch binary not found: $BATCH_BIN_PATH" >&2; exit 1; }
+  export BATCH_BIN="$BATCH_BIN_PATH"
+  if [[ -f "$TEST_ENV" ]]; then
+    export BATCH_ENV_FILE="$TEST_ENV"
+  fi
+  SPIN_ROOT="$SPIN_ROOT" bash "$ENGINE_DIR/spin-test.sh" "$APP_ROOT" ${RUNNER_ARGS[@]+"${RUNNER_ARGS[@]}"}
+  exit 0
 fi
 
 # 2. Compile the single verification binary. The bundle also carries the

@@ -53,6 +53,10 @@
 #     only; the database inside it is initialized by the explicit
 #     `migrate load`.
 #
+# The batch profile has no database and no server: the runner builds the
+# binary and runs it once with the forwarded args instead (see the batch
+# branch above step 2).
+#
 # Before the build, every target is checked (`migrate check`, read-only): an
 # uninitialized database, or a schema that is behind the app's db/migrate
 # files, shows up only as background-job failures, never as a failed request,
@@ -224,6 +228,36 @@ else
   echo "[snails] stopped before the build — run: $sync_command (the check above says why)" >&2
   echo "[snails] to serve the tree as it stands instead: $force_command" >&2
   exit 1
+fi
+
+# Batch profile — no database, no server: build (unless --skip-build) and
+# run the binary once with the forwarded args. --fresh names the development
+# database, which this profile does not have.
+# shellcheck source=boot-profile.sh
+source "$ENGINE_DIR/boot-profile.sh"
+BOOT_PROFILE="$(boot_profile_for "$SPIN_ROOT")" || exit 1
+if [[ $BOOT_PROFILE == batch ]]; then
+  if ((FRESH)); then
+    echo "[snails] --fresh recreates the development database; the batch profile has none" >&2
+    exit 2
+  fi
+  BINS=("$SPIN_ROOT"/bin/*.rb)
+  [[ ${#BINS[@]} -eq 1 ]] || { echo "[snails] expected exactly one bin/*.rb target: ${BINS[*]:-none}" >&2; exit 1; }
+  NAME="$(basename "${BINS[0]}" .rb)"
+  BIN="$SPIN_ROOT/build/bin/$NAME"
+  if ((SKIP_BUILD == 0)); then
+    run_generators "$CLI" "$SPIN_ROOT" >&2
+    ( cd "$SPIN_ROOT" && spin build ) >&2
+  fi
+  [[ -x $BIN ]] || { echo "[snails] binary not found: $BIN (drop --skip-build or run spin build)" >&2; exit 1; }
+  if [[ -f "$DEV_ENV_FILE" ]]; then
+    set -a
+    # shellcheck source=/dev/null
+    source "$DEV_ENV_FILE"
+    set +a
+  fi
+  echo "[snails] running batch $NAME"
+  exec "$BIN" ${BIN_ARGS[@]+"${BIN_ARGS[@]}"}
 fi
 
 # 2. Resolve the DB adapter before building: a missing database must stop in
