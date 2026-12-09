@@ -22,6 +22,8 @@ ENGINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SNAILS_ROOT="$(cd "$ENGINE_DIR/.." && pwd)"
 # shellcheck source=vendor-dir.sh
 source "$ENGINE_DIR/vendor-dir.sh"
+# shellcheck source=boot-profile.sh
+source "$ENGINE_DIR/boot-profile.sh"
 CORE="$SNAILS_ROOT/runtime"
 
 APP_ROOT=""
@@ -194,8 +196,7 @@ if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
   # missing file on an existing app is a partial tree that starts on sqlite.
   # The oneshot profile has no database, so it never seeds the file.
   is_oneshot_profile=0
-  if [[ -f $APP_ROOT/config/boot.rb ]] \
-    && grep -Eq "^require_relative \"\\.\\./($SNAILS_VENDOR_DIR|runtime)/boot/oneshot\"" "$APP_ROOT/config/boot.rb"; then
+  if [[ "$(boot_profile_for "$APP_ROOT" 2>/dev/null || true)" == oneshot ]]; then
     is_oneshot_profile=1
   fi
   dst="$APP_ROOT/config/database.rb"

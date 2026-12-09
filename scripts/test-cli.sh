@@ -850,6 +850,15 @@ chk "new --oneshot stamps the lite environment with oneshot_run" $? 0
 chk "new --oneshot seeds the oneshot smoke instead of the /up smoke" $? 0
 bash "$CLI" verify-scaffold newoneshot >/dev/null 2>&1
 chk "verify-scaffold accepts the oneshot profile" $? 0
+( source "$ROOT/cli/boot-profile.sh"; boot_profile_for newoneshot >/dev/null 2>&1 )
+chk "boot_profile_for reads the oneshot selection" $? 0
+printf 'require_relative "../snails-core/boot/"\n' > newoneshot/config/boot.rb
+( source "$ROOT/cli/boot-profile.sh"; boot_profile_for newoneshot >/dev/null 2>&1 )
+chk "boot_profile_for rejects an empty profile name" $? 2
+printf 'require_relative "../snails-core/boot/bogus"\n' > newoneshot/config/boot.rb
+( source "$ROOT/cli/boot-profile.sh"; boot_profile_for newoneshot >/dev/null 2>&1 )
+chk "boot_profile_for rejects an unknown profile" $? 2
+printf 'require_relative "../snails-core/boot/oneshot"\n' > newoneshot/config/boot.rb
 bash "$CLI" new newbadoneshot --oneshot --scaffold >/dev/null 2>&1
 chk "new --oneshot rejects --scaffold" $? 2
 [[ ! -e newbadoneshot ]]

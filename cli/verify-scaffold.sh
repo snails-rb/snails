@@ -47,6 +47,8 @@ ROOT="$(cd "$ENGINE_DIR/.." && pwd)"
 source "$ENGINE_DIR/app-root.sh"
 # shellcheck source=vendor-dir.sh
 source "$ENGINE_DIR/vendor-dir.sh"
+# shellcheck source=boot-profile.sh
+source "$ENGINE_DIR/boot-profile.sh"
 MAIN_CANONICAL="$ROOT/scaffold/main.rb"
 CORE_HEALTH_RB="$SNAILS_VENDOR_DIR/snails/health_controller.rb"
 # The core boot chain's require-all files — one file per folder group.
@@ -132,8 +134,7 @@ elif grep -q '^require_relative "\.\./config/boot"$' "$boot_entry"; then
   if [[ ! -f $boot_profile ]]; then
     errors+=("config/boot.rb: missing — the boot entry requires it (run: $sync_command to seed)")
   else
-    profile_re="^require_relative \"\\.\\./$SNAILS_VENDOR_DIR/boot/\\([A-Za-z0-9_]*\\)\"$"
-    profile_targets="$(sed -n "s|$profile_re|\\1|p" "$boot_profile")"
+    profile_targets="$(boot_profile_extract "$boot_profile")"
     profile_count="$(printf '%s\n' "$profile_targets" | grep -c . || true)"
     if [[ $profile_count != 1 ]]; then
       errors+=("config/boot.rb: must select exactly one boot profile with require_relative \"../$SNAILS_VENDOR_DIR/boot/<profile>\"")
