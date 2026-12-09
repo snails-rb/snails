@@ -11,7 +11,7 @@ if Snails::Harness.file_selected?
   class OneshotSmokeTest < Snails::Harness::OneshotTest
     test "oneshot binary exits 0" do
       result = run_oneshot
-      assert_exit_status(0, result)
+      assert_equal(0, result.exit_status)
     end
   end
 end
