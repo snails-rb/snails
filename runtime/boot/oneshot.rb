@@ -1,6 +1,6 @@
-# Batch profile — the one-shot boot sequence.
+# Oneshot profile — the one-shot boot sequence.
 #
-# Loads the profile-shared core head and the batch process entry, then the
+# Loads the profile-shared core head and the oneshot process entry, then the
 # app's own config: application settings, the codegen load lists, and the
 # environment wiring last (so an app reopen of `Snails::Main` wins, exactly
 # as in the `all` profile). There is no web slice, no database adapter, and
@@ -15,7 +15,7 @@ require_relative "../snails/time_zone"
 require_relative "../ext"
 
 require_relative "../snails/core"
-require_relative "../snails/main/batch"
+require_relative "../snails/main/oneshot"
 
 require_relative "../../config/application"
 require_relative "../../config/codegen"

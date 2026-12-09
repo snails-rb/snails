@@ -7,7 +7,7 @@
 # generated bin/test wrapper hands off here). A consumer with a richer gate
 # composes its own app-owned steps around the CLI call.
 #
-# The batch profile takes a separate path (see the batch branch below
+# The oneshot profile takes a separate path (see the oneshot branch below
 # step 1): no database, no server boot — the app binary is built once and
 # cases run it as a subprocess.
 #
@@ -272,22 +272,22 @@ else
   exit 1
 fi
 
-# Batch profile gate — no database, no server: build the app binary and run
-# the cases against it as a subprocess (BATCH_BIN). The batch env file
-# (test/support/test.env) travels as BATCH_ENV_FILE; BatchTest loads it into
+# Oneshot profile gate — no database, no server: build the app binary and run
+# the cases against it as a subprocess (ONESHOT_BIN). The oneshot env file
+# (test/support/test.env) travels as ONESHOT_ENV_FILE; OneshotTest loads it into
 # the subprocess environment. Any other profile keeps the server gate below.
 # shellcheck source=boot-profile.sh
 source "$ENGINE_DIR/boot-profile.sh"
 BOOT_PROFILE="$(boot_profile_for "$SPIN_ROOT")" || exit 1
-if [[ $BOOT_PROFILE == batch ]]; then
+if [[ $BOOT_PROFILE == oneshot ]]; then
   run_generators "$CLI" "$SPIN_ROOT" >&2
   APP_NAME_VAL="$(pins_get "$(pins_discover "$SPIN_ROOT")" APP_NAME "[snails]")" || exit 1
   ( cd "$SPIN_ROOT" && spin build ) >&2 || exit 1
-  BATCH_BIN_PATH="$SPIN_ROOT/build/bin/$APP_NAME_VAL"
-  [[ -x $BATCH_BIN_PATH ]] || { echo "[snails] batch binary not found: $BATCH_BIN_PATH" >&2; exit 1; }
-  export BATCH_BIN="$BATCH_BIN_PATH"
+  ONESHOT_BIN_PATH="$SPIN_ROOT/build/bin/$APP_NAME_VAL"
+  [[ -x $ONESHOT_BIN_PATH ]] || { echo "[snails] oneshot binary not found: $ONESHOT_BIN_PATH" >&2; exit 1; }
+  export ONESHOT_BIN="$ONESHOT_BIN_PATH"
   if [[ -f "$TEST_ENV" ]]; then
-    export BATCH_ENV_FILE="$TEST_ENV"
+    export ONESHOT_ENV_FILE="$TEST_ENV"
   fi
   SPIN_ROOT="$SPIN_ROOT" bash "$ENGINE_DIR/spin-test.sh" "$APP_ROOT" ${RUNNER_ARGS[@]+"${RUNNER_ARGS[@]}"}
   exit 0

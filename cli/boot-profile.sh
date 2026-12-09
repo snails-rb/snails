@@ -7,7 +7,7 @@
 # are read, so a comment that mentions a profile does not confuse detection.
 #
 # Sourced (never executed):
-#   boot_profile_for <app_root> — print the profile name (`all`, `batch`, …);
+#   boot_profile_for <app_root> — print the profile name (`all`, `oneshot`, …);
 #   if the selection is missing or ambiguous, print a message on stderr and
 #   return 2.
 # shellcheck shell=bash

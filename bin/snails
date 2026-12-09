@@ -32,14 +32,14 @@
 #       output omits: the drift list under `--check`, and otherwise the
 #       internal paths (distribution cache, scaffold source).
 #
-#   bin/snails new <dir> [--profile=all|batch] [--database=sqlite|postgresql] [--scaffold]
+#   bin/snails new <dir> [--oneshot] [--database=sqlite|postgresql] [--scaffold]
 #       Create a project skeleton from the scaffolds — the server entry,
 #       app seeds, /up health controller, and the scaffold/new template
 #       (config, main.rb, spin.toml, pins.toml, bin/<name>.rb + the
 #       bin/test·bin/dev wrappers; `__X__` placeholders are substituted)
 #       — and vendor the core. The result serves
-#       `GET /up`, unless `--profile=batch` selects the one-shot batch
-#       profile (no server, no database). `--database` stamps the app's database configuration
+#       `GET /up`, unless `--oneshot` selects the one-shot profile
+#       (no server, no database). `--database` stamps the app's database configuration
 #       (config/database.rb; default: sqlite; postgresql selects
 #       `snails-core/database/postgresql`). `--scaffold`
 #       overlays the full API-mode template (scaffold/full: posts +
@@ -273,21 +273,21 @@ usage() { usage_overview; }
 
 help_new() {
   cat <<'HELP'
-Usage: snails new <dir> [--profile=all|batch] [--database=sqlite|postgresql] [--scaffold]
+Usage: snails new <dir> [--oneshot] [--database=sqlite|postgresql] [--scaffold]
 
-Create a project skeleton. The default profile serves GET /up;
---profile=batch creates a one-shot batch program instead (no server, no
-database).
+Create a project skeleton. The default creates a server app serving
+GET /up; --oneshot creates a one-shot program instead (no server, no
+database): it runs once and exits with its status.
 
 Options:
-  --profile=all|batch           Boot profile (default: all)
-  --database=sqlite|postgresql  Database adapter (default: sqlite; not used with --profile=batch)
-  --scaffold                   Add the posts and comments JSON API example (server profile only)
+  --oneshot                    Create a one-shot app instead of a server app
+  --database=sqlite|postgresql  Database adapter (default: sqlite; not used with --oneshot)
+  --scaffold                   Add the posts and comments JSON API example (server app only)
 
 Examples:
   snails new demo
   snails new demo --database=postgresql --scaffold
-  snails new worker --profile=batch
+  snails new exporter --oneshot
 HELP
 }
 
@@ -1788,24 +1788,20 @@ cmd_new() {
   while (($#)); do
     case "$1" in
       --database=*) database="${1#--database=}"; database_explicit=1; shift ;;
-      --profile=*) profile="${1#--profile=}"; shift ;;
+      --oneshot) profile="oneshot"; shift ;;
       --scaffold) full=1; shift ;;
       -h|--help) help_for new; exit 0 ;;
       -*) unknown_flag new "$1" ;;
       *) dir="$1"; shift ;;
     esac
   done
-  [[ -n $dir ]] || { echo "[snails] usage: snails new <dir> [--profile=all|batch] [--database=sqlite|postgresql] [--scaffold]" >&2; exit 2; }
-  case "$profile" in
-    all|batch) ;;
-    *) echo "[snails] unknown profile: $profile (want all|batch)" >&2; exit 2 ;;
-  esac
-  if [[ $profile == batch && $full == 1 ]]; then
-    echo "[snails] --scaffold is the server API template; it does not apply to --profile=batch" >&2
+  [[ -n $dir ]] || { echo "[snails] usage: snails new <dir> [--oneshot] [--database=sqlite|postgresql] [--scaffold]" >&2; exit 2; }
+  if [[ $profile == oneshot && $full == 1 ]]; then
+    echo "[snails] --scaffold is the server API template; it does not apply to --oneshot" >&2
     exit 2
   fi
-  if [[ $profile == batch && $database_explicit == 1 ]]; then
-    echo "[snails] --profile=batch has no database; drop --database" >&2
+  if [[ $profile == oneshot && $database_explicit == 1 ]]; then
+    echo "[snails] --oneshot has no database; drop --database" >&2
     exit 2
   fi
   local database_adapter database_backend
@@ -1858,16 +1854,16 @@ cmd_new() {
   # umask, so re-assert it.
   chmod +x "$dir/bin/test" "$dir/bin/dev" "$dir/bin/build-image" "$dir/bin/build-binary" "$dir/bin/compose"
 
-  # Batch profile: the server template's database/routes/image files do not
-  # apply. Drop them and stamp the batch boot selection, the lite
+  # Oneshot profile: the server template's database/routes/image files do not
+  # apply. Drop them and stamp the oneshot boot selection, the lite
   # environment, and the lite codegen list instead — before sync, so the
   # create-once seeds (config/boot.rb, config/codegen.rb) keep these.
-  if [[ $profile == batch ]]; then
+  if [[ $profile == oneshot ]]; then
     rm -f "$dir/config/database.rb" "$dir/config/routes.rb" "$dir/Dockerfile" \
       "$dir/compose.sqlite.yml" "$dir/compose.pg.yml" "$dir/.env.sample" "$dir/deploy/Caddyfile"
-    cp "$SNAILS_ROOT/scaffold/batch/config/boot.rb" "$dir/config/boot.rb"
-    cp "$SNAILS_ROOT/scaffold/batch/config/environment.rb" "$dir/config/environment.rb"
-    cp "$SNAILS_ROOT/scaffold/batch/config/codegen.rb" "$dir/config/codegen.rb"
+    cp "$SNAILS_ROOT/scaffold/oneshot/config/boot.rb" "$dir/config/boot.rb"
+    cp "$SNAILS_ROOT/scaffold/oneshot/config/environment.rb" "$dir/config/environment.rb"
+    cp "$SNAILS_ROOT/scaffold/oneshot/config/codegen.rb" "$dir/config/codegen.rb"
   fi
 
   # The require-all generator is a CLI engine (`bin/snails gen-require-all`):
@@ -1961,15 +1957,15 @@ cmd_new() {
   # `synced` line.
   cmd_sync "$dir" >/dev/null
 
-  # Batch profile: the seeded /up smoke belongs to the server profile.
-  # Swap it for the batch smoke, which runs the built binary once. Sync
-  # also re-seeds config/database.rb when absent; the batch profile has
+  # Oneshot profile: the seeded /up smoke belongs to the server profile.
+  # Swap it for the oneshot smoke, which runs the built binary once. Sync
+  # also re-seeds config/database.rb when absent; the oneshot profile has
   # no database configuration, so drop the seeded file here.
-  if [[ $profile == batch ]]; then
+  if [[ $profile == oneshot ]]; then
     rm -f "$dir/config/database.rb"
     rm -f "$dir/test/up_test.rb" "$dir/test/up_test.rb.expected"
-    cp "$SNAILS_ROOT/scaffold/batch/test/batch_smoke_test.rb" "$dir/test/batch_smoke_test.rb"
-    cp "$SNAILS_ROOT/scaffold/batch/test/batch_smoke_test.rb.expected" "$dir/test/batch_smoke_test.rb.expected"
+    cp "$SNAILS_ROOT/scaffold/oneshot/test/oneshot_smoke_test.rb" "$dir/test/oneshot_smoke_test.rb"
+    cp "$SNAILS_ROOT/scaffold/oneshot/test/oneshot_smoke_test.rb.expected" "$dir/test/oneshot_smoke_test.rb.expected"
   fi
 
   # --scaffold: overlay the full API-mode template (posts + nested
@@ -2014,12 +2010,12 @@ cmd_new() {
     bash "$SNAILS_ROOT/cli/gen-form-readers.sh" "$dir" >/dev/null
   fi
 
-  if [[ $profile == batch ]]; then
-    echo "[snails] created $dir (batch profile)"
+  if [[ $profile == oneshot ]]; then
+    echo "[snails] created $dir (oneshot app)"
     echo "  cd $dir"
-    echo "  bin/dev          run the batch once"
+    echo "  bin/dev          run the oneshot once"
     echo "  bin/test         run the test suite"
-    echo "  bin/build-binary build the batch binary"
+    echo "  bin/build-binary build the oneshot binary"
     return 0
   fi
   if ((full)); then

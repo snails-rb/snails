@@ -1,15 +1,15 @@
-# App environment — the batch profile's wiring, run once at boot.
+# App environment — the oneshot profile's wiring, run once at boot.
 #
 # Settings (values) are in `config/application.rb`. This file decides what to
 # wire for the current mode: the process time zone and the logger settings.
 # There is no job queue adapter and no mailer provider in this profile —
-# the process runs one batch and exits; scheduling belongs to the caller
+# the process runs one oneshot and exits; scheduling belongs to the caller
 # (cron, a systemd timer, CI). The file belongs to the app. `snails sync`
 # never rewrites it.
 #
 # Reopening `Snails::Main` here replaces the default entry behavior: boot
-# requires this file last, so the last definition wins. The batch entry
-# (`Snails::Main.start` in the core's batch slice) calls `batch_run` once
+# requires this file last, so the last definition wins. The oneshot entry
+# (`Snails::Main.start` in the core's oneshot slice) calls `oneshot_run` once
 # with the process arguments; an `Integer` return value is the exit code,
 # any other value means 0.
 
@@ -32,11 +32,11 @@ Snails.time_zone = "UTC"
 # Snails.logger.record_formatter = MyRecordFormatter.new
 # Snails.logger.progname         = "myapp"
 
-# The batch work — define the app's one-shot job here (or call a service
+# The oneshot work — define the app's one-shot job here (or call a service
 # under app/services/). Return the process exit code.
 module Snails
   module Main
-    def self.batch_run(args)
+    def self.oneshot_run(args)
       # TODO: your one-shot work goes here.
       0
     end

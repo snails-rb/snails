@@ -6,7 +6,7 @@
 # constant that names another file's constant — that file requires the file
 # that defines it.
 #
-# The batch profile loads only the groups a one-shot program needs. Seeded
+# The oneshot profile loads only the groups a one-shot program needs. Seeded
 # once; app-owned afterwards.
 require_relative "../gen/lib"
 require_relative "../gen/services"

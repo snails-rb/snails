@@ -2,7 +2,7 @@
 # profile loads, in the order the `all` profile has always loaded them.
 #
 # `runtime/snails.rb` (the `all` entry index) requires this file first and
-# then the queue/routing/entry tail. The `batch` profile requires this file
+# then the queue/routing/entry tail. The `oneshot` profile requires this file
 # alone, so a one-shot binary never loads the tail's web slices.
 #
 # `logger` loads before the files that reopen it, and `application` loads

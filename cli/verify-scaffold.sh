@@ -24,11 +24,11 @@
 #      (config/database.rb) exist — the core boot chain requires them;
 #      config/database.rb requires exactly one backend. A stray retired name
 #      (config/db.rb) is an error. Their content is app-owned, so the
-#      contract only requires that they exist. The batch profile has no
+#      contract only requires that they exist. The oneshot profile has no
 #      database configuration, so section 2b skips it there.
 #   3. the /up contract holds: config/routes.rb declares GET /up, and no
 #      app file requires the health controller (the core boot loads its
-#      definition — a stale require points at a deleted file). The batch
+#      definition — a stale require points at a deleted file). The oneshot
 #      profile serves no routes, so the declaration check skips it there.
 #   4. Snails::HealthController is defined exactly once, in the vendored
 #      core (snails-core/snails/health_controller.rb); an app/** definition is
@@ -186,7 +186,7 @@ done
 if [[ -f "$app_root/config/db.rb" ]]; then
   errors+=("config/db.rb: the retired configuration name — rename it to config/database.rb and update its require to the $SNAILS_VENDOR_DIR/database/ backend path")
 fi
-if [[ $boot_profile_name != batch && ! -f "$app_root/config/database.rb" ]]; then
+if [[ $boot_profile_name != oneshot && ! -f "$app_root/config/database.rb" ]]; then
   errors+=("config/database.rb: missing (the app's database configuration — the boot chain requires it; require exactly one of $SNAILS_VENDOR_DIR/database/sqlite or $SNAILS_VENDOR_DIR/database/postgresql, or rerun 'snails new' for the expected layout)")
 fi
 
@@ -201,8 +201,8 @@ for rel in gen/controllers.rb config/routes.rb; do
   fi
 done
 
-if [[ $boot_profile_name == batch ]]; then
-  : # the batch profile serves no routes — no /up declaration to check
+if [[ $boot_profile_name == oneshot ]]; then
+  : # the oneshot profile serves no routes — no /up declaration to check
 elif [[ -f $routes ]]; then
   # A GET /up row is written either as Route.new("GET", "/up", ...) or
   # through a verb helper: bare `get "/up"` or `get("/up", ...)`.

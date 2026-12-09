@@ -53,8 +53,8 @@
 #     only; the database inside it is initialized by the explicit
 #     `migrate load`.
 #
-# The batch profile has no database and no server: the runner builds the
-# binary and runs it once with the forwarded args instead (see the batch
+# The oneshot profile has no database and no server: the runner builds the
+# binary and runs it once with the forwarded args instead (see the oneshot
 # branch above step 2).
 #
 # Before the build, every target is checked (`migrate check`, read-only): an
@@ -230,15 +230,15 @@ else
   exit 1
 fi
 
-# Batch profile — no database, no server: build (unless --skip-build) and
+# Oneshot profile — no database, no server: build (unless --skip-build) and
 # run the binary once with the forwarded args. --fresh names the development
 # database, which this profile does not have.
 # shellcheck source=boot-profile.sh
 source "$ENGINE_DIR/boot-profile.sh"
 BOOT_PROFILE="$(boot_profile_for "$SPIN_ROOT")" || exit 1
-if [[ $BOOT_PROFILE == batch ]]; then
+if [[ $BOOT_PROFILE == oneshot ]]; then
   if ((FRESH)); then
-    echo "[snails] --fresh recreates the development database; the batch profile has none" >&2
+    echo "[snails] --fresh recreates the development database; the oneshot profile has none" >&2
     exit 2
   fi
   BINS=("$SPIN_ROOT"/bin/*.rb)
@@ -256,7 +256,7 @@ if [[ $BOOT_PROFILE == batch ]]; then
     source "$DEV_ENV_FILE"
     set +a
   fi
-  echo "[snails] running batch $NAME"
+  echo "[snails] running oneshot $NAME"
   exec "$BIN" ${BIN_ARGS[@]+"${BIN_ARGS[@]}"}
 fi
 

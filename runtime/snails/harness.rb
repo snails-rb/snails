@@ -517,8 +517,8 @@ module Snails
       end
     end
 
-    # The outcome of one batch binary run — what a batch case asserts on.
-    class BatchResult
+    # The outcome of one oneshot binary run — what a oneshot case asserts on.
+    class OneshotResult
       attr_reader :exit_status, :stdout, :stderr
 
       def initialize(exit_status, stdout, stderr)
@@ -527,7 +527,7 @@ module Snails
         @stderr = stderr
       end
 
-      # true when the batch process exited 0.
+      # true when the oneshot process exited 0.
       #
       # @return [Boolean] whether the exit status is 0
       def success?
@@ -535,53 +535,53 @@ module Snails
       end
     end
 
-    # Base class for batch cases — a batch app's test classes inherit it,
-    # e.g. `class ProducerSmokeTest < Snails::Harness::BatchTest`. The batch
-    # binary is a subprocess, not the live server: `run_batch` runs it and
-    # hands back a `BatchResult`. Assertions are the shared ones from
+    # Base class for oneshot cases — a oneshot app's test classes inherit it,
+    # e.g. `class ProducerSmokeTest < Snails::Harness::OneshotTest`. The oneshot
+    # binary is a subprocess, not the live server: `run_oneshot` runs it and
+    # hands back a `OneshotResult`. Assertions are the shared ones from
     # `IntegrationTest`.
     #
     # The binary's environment is the inherited test-process environment,
-    # overridden by the batch env file (`BATCH_ENV_FILE`, set by the harness
+    # overridden by the oneshot env file (`ONESHOT_ENV_FILE`, set by the harness
     # engine to test/support/test.env), with `SNAILS_ENV=test` as the
     # default when neither sets it. Per-run overrides go through `env:`.
-    # A receiver the batch pushes to is the app's own test support code —
+    # A receiver the oneshot pushes to is the app's own test support code —
     # the harness provides the run, not the other end of it.
-    class BatchTest < IntegrationTest
-      # Run the built batch binary once and capture its outcome.
+    class OneshotTest < IntegrationTest
+      # Run the built oneshot binary once and capture its outcome.
       #
-      # The binary path comes from `BATCH_BIN` (the harness batch mode
+      # The binary path comes from `ONESHOT_BIN` (the harness oneshot mode
       # builds the app binary and sets it); without it the case fails
       # loudly instead of silently testing nothing.
       #
       # @param args [Array<String>] the process arguments after the program name
       # @param env [Hash] per-run environment overrides (values are stringified)
-      # @return [BatchResult] the captured exit status, stdout, and stderr
-      # @raise [RuntimeError] when `BATCH_BIN` is not set
+      # @return [OneshotResult] the captured exit status, stdout, and stderr
+      # @raise [RuntimeError] when `ONESHOT_BIN` is not set
       # @example
-      #   result = run_batch(env: { "TELEMETRY_URL" => receiver_url })
+      #   result = run_oneshot(env: { "TELEMETRY_URL" => receiver_url })
       #   assert_exit_status(0, result)
-      def run_batch(args = [], env: {})
-        binary = ENV["BATCH_BIN"]
+      def run_oneshot(args = [], env: {})
+        binary = ENV["ONESHOT_BIN"]
         if binary.nil? || binary.empty?
-          raise "BATCH_BIN is not set — run the cases through the harness batch mode (bin/test)"
+          raise "ONESHOT_BIN is not set — run the cases through the harness oneshot mode (bin/test)"
         end
 
         merged = {}
         ENV.each_pair { |k, v| merged[k] = v }
-        load_batch_env_file(merged)
+        load_oneshot_env_file(merged)
         merged["SNAILS_ENV"] = "test" unless merged.key?("SNAILS_ENV")
         env.each_pair { |k, v| merged[k] = v.to_s }
 
         stdout, stderr, status = Open3.capture3(merged, binary, *args)
-        BatchResult.new(status.exitstatus, stdout, stderr)
+        OneshotResult.new(status.exitstatus, stdout, stderr)
       end
 
-      # pass when the batch run exited with the expected status; the
+      # pass when the oneshot run exited with the expected status; the
       # failure names the status and the first stderr line.
       #
       # @param expected [Integer] the expected exit status
-      # @param result [BatchResult] the run to check
+      # @param result [OneshotResult] the run to check
       # @return [void]
       # @raise [RuntimeError] the exit status differs
       def assert_exit_status(expected, result)
@@ -592,11 +592,11 @@ module Snails
 
       private
 
-      # Merge the batch env file (`KEY=value` lines) into the subprocess
+      # Merge the oneshot env file (`KEY=value` lines) into the subprocess
       # environment. A missing path or file leaves the environment as the
       # inherited test-process values.
-      def load_batch_env_file(merged)
-        path = ENV["BATCH_ENV_FILE"]
+      def load_oneshot_env_file(merged)
+        path = ENV["ONESHOT_ENV_FILE"]
         return if path.nil? || path.empty? || !File.exist?(path)
 
         File.readlines(path).each do |line|
