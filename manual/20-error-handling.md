@@ -18,14 +18,14 @@ A response whose status is 500 or higher is also recorded as `request.failed`, e
 
 ## Input validation status
 
-The framework turns a `ParameterMissing` into a 400, and a body that does not parse gets the 400 in the default table above. When a form rejects a value, the controller chooses the status, because only the action knows which values it expects from the query string and which from the body. `Snails::Form` never raises on invalid input; it answers `valid?` and `errors`, and the controller renders the response.
+The framework turns a `ParameterMissing` into a 400, and a body that does not parse gets the 400 in the default table above. When a form rejects a value, the controller chooses the status, because only the action knows which values it expects from the query string and which from the body. `Snails::Form` never raises on invalid input. It exposes `valid?` and `errors`, and the controller renders the response.
 
 | Input | Status | Decided by |
 |---|---:|---|
 | Required or blank parameter | 400 | framework (`ParameterMissing`) |
 | A scalar key whose value is a Hash or Array (`params.expect`) | 400 | framework (`ParameterMissing`) |
-| A query form fails its type check or a rule | 400 | controller |
-| A body form fails its type check or a rule | 422 | controller |
+| A query form fails its type check or a validation | 400 | controller |
+| A body form fails its type check or a validation | 422 | controller |
 
 The query string is part of the URL, so an invalid value makes the request malformed (400). The server received and understood the body; 422 says its content is not acceptable. The controller renders that status in the action, and the error body is the app's choice. [Forms and Validation](13-forms.md) shows how to declare the form.
 

@@ -165,7 +165,7 @@ A few details matter:
 - `before_action` runs before the listed actions. A filter that renders a response halts the chain and the action.
 - An action that renders nothing returns `204 No Content`. The default isn't a bare 200 with no body.
 
-`before_action` registration is inherited. A filter declared on a base class runs on its subclasses, before each subclass's own filters — declare a shared guard once on the base. Declaring the same filter again in a subclass with the same `only:` and `except:` doesn't run it twice. To turn an inherited filter off in one subclass, override its method with an empty body.
+`before_action` registration is inherited. A filter declared on a base class runs on its subclasses, before each subclass's own filters — declare a shared filter once on the base. Declaring the same filter again in a subclass with the same `only:` and `except:` doesn't run it twice. To turn an inherited filter off in one subclass, override its method with an empty body.
 
 ## Render a response
 
