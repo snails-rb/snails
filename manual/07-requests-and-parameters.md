@@ -182,7 +182,7 @@ permitted[:title]    # => nil
 
 The result is another `Parameters` object with String keys at every level. A Symbol filter keeps a scalar value of any type except a nested Hash or Array: `nil`, `false`, and numbers stay. `{}` keeps a nested Hash as-is. An array of Symbols keeps only those keys of a nested Hash, and maps each Hash element of an array through the same list. Unknown fields don't raise — they are dropped, which is the point of a permit list. Filter names are Symbols because they are code; result keys are Strings because they are request data.
 
-`require`, `permit`, and `expect` are the strong-parameters surface. Read a field directly with `params["field"]` when its type is already clear; use a form when several fields need type checks and rules.
+`require`, `permit`, and `expect` are the strong-parameters surface. Read a field directly with `params["field"]` when its type is already clear; use a form when several fields need type checks and validations.
 
 ## Uploads
 
