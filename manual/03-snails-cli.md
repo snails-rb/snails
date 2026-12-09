@@ -44,9 +44,10 @@ Run `snails help --all` to see the commands the build, CI, and generated `bin/` 
 snails new myapp
 snails new demo --scaffold
 snails new demo --database=postgresql --scaffold
+snails new exporter --oneshot
 ```
 
-`new` copies the project skeleton, installs the pinned framework, creates the test harness, and prints the next commands. `--scaffold` adds the posts-and-comments demo app. `--database` selects `sqlite` or `postgresql`.
+`new` copies the project skeleton, installs the pinned framework, creates the test harness, and prints the next commands. `--scaffold` adds the posts-and-comments demo app. `--database` selects `sqlite` or `postgresql`. `--oneshot` creates a one-shot program instead of a server: no database, no routes — `bin/dev` runs it once and `bin/test` runs its cases against the built binary.
 
 ## Everyday commands
 

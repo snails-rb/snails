@@ -22,6 +22,8 @@ ENGINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SNAILS_ROOT="$(cd "$ENGINE_DIR/.." && pwd)"
 # shellcheck source=vendor-dir.sh
 source "$ENGINE_DIR/vendor-dir.sh"
+# shellcheck source=boot-profile.sh
+source "$ENGINE_DIR/boot-profile.sh"
 CORE="$SNAILS_ROOT/runtime"
 
 APP_ROOT=""
@@ -169,8 +171,8 @@ if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
   fi
 
   # The app-owned boot profile the vendored boot entry requires — seeded
-  # once. `all` is the only profile today; a later profile is an app edit
-  # to this file, not a sync rewrite.
+  # once. The seed selects `all`; a oneshot app edits this file (or
+  # `snails new --oneshot` stamps it), not a sync rewrite.
   dst="$APP_ROOT/config/boot.rb"
   if [[ ! -f $dst ]]; then
     mkdir -p "$APP_ROOT/config"
@@ -192,8 +194,13 @@ if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
   # from the scaffold/new template as sqlite. The app owns the file after
   # that; `snails new --database=postgresql` stamps pg directly, and a
   # missing file on an existing app is a partial tree that starts on sqlite.
+  # The oneshot profile has no database, so it never seeds the file.
+  is_oneshot_profile=0
+  if [[ "$(boot_profile_for "$APP_ROOT" 2>/dev/null || true)" == oneshot ]]; then
+    is_oneshot_profile=1
+  fi
   dst="$APP_ROOT/config/database.rb"
-  if [[ ! -f $dst ]]; then
+  if [[ ! -f $dst && $is_oneshot_profile == 0 ]]; then
     backend="sqlite"
     mkdir -p "$APP_ROOT/config"
     content="$(<"$SNAILS_ROOT/scaffold/new/config/database.rb")"

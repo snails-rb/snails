@@ -838,6 +838,35 @@ grep -q 'driver: local' newpg/compose.yml && grep -q 'max-size: "20m"' newpg/com
 chk "the pg compose file bounds the app log" $? 0
 ! grep -q '127.0.0.1:5432' newpg/compose.yml
 chk "the pg compose file publishes no host port (the runner is in the container)" $? 0
+bash "$CLI" new newoneshot --oneshot >/dev/null 2>&1
+chk "new --oneshot" $? 0
+grep -Fq "require_relative \"../$SNAILS_VENDOR_DIR/boot/oneshot\"" newoneshot/config/boot.rb
+chk "new --oneshot selects the oneshot profile" $? 0
+[[ ! -e newoneshot/config/database.rb && ! -e newoneshot/config/routes.rb && ! -e newoneshot/Dockerfile && ! -e newoneshot/compose.yml ]]
+chk "new --oneshot stamps no database, routes, or image files" $? 0
+grep -q 'def self.oneshot_run' newoneshot/config/environment.rb && ! grep -q 'ActiveJob.queue_adapter' newoneshot/config/environment.rb
+chk "new --oneshot stamps the lite environment with oneshot_run" $? 0
+[[ -f newoneshot/test/oneshot_smoke_test.rb && -f newoneshot/test/oneshot_smoke_test.rb.expected && ! -e newoneshot/test/up_test.rb ]]
+chk "new --oneshot seeds the oneshot smoke instead of the /up smoke" $? 0
+bash "$CLI" verify-scaffold newoneshot >/dev/null 2>&1
+chk "verify-scaffold accepts the oneshot profile" $? 0
+( source "$ROOT/cli/boot-profile.sh"; boot_profile_for newoneshot >/dev/null 2>&1 )
+chk "boot_profile_for reads the oneshot selection" $? 0
+printf 'require_relative "../snails-core/boot/"\n' > newoneshot/config/boot.rb
+( source "$ROOT/cli/boot-profile.sh"; boot_profile_for newoneshot >/dev/null 2>&1 )
+chk "boot_profile_for rejects an empty profile name" $? 2
+printf 'require_relative "../snails-core/boot/bogus"\n' > newoneshot/config/boot.rb
+( source "$ROOT/cli/boot-profile.sh"; boot_profile_for newoneshot >/dev/null 2>&1 )
+chk "boot_profile_for rejects an unknown profile" $? 2
+printf 'require_relative "../snails-core/boot/oneshot"\n' > newoneshot/config/boot.rb
+bash "$CLI" new newbadoneshot --oneshot --scaffold >/dev/null 2>&1
+chk "new --oneshot rejects --scaffold" $? 2
+[[ ! -e newbadoneshot ]]
+chk "rejected scaffold combination leaves no tree" $? 0
+bash "$CLI" new newbadoneshot2 --oneshot --database=sqlite >/dev/null 2>&1
+chk "new --oneshot rejects --database" $? 2
+bash "$CLI" new newbadprofile --profile=oneshot >/dev/null 2>&1
+chk "new rejects the retired --profile option" $? 2
 bash "$CLI" new newbad --database=oracle >/dev/null 2>&1
 chk "new rejects an unknown database" $? 2
 [[ ! -e newbad ]]

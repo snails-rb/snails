@@ -1,0 +1,15 @@
+module Snails
+  module Harness
+    class OneshotResult
+      def initialize: (Integer?, String, String) -> void
+      def exit_status: () -> Integer
+      def stdout: () -> String
+      def stderr: () -> String
+      def success?: () -> bool
+    end
+
+    class OneshotTest < IntegrationTest
+      def run_oneshot: (?Array[String], ?env: Hash[String, untyped]) -> OneshotResult
+    end
+  end
+end

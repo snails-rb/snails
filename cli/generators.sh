@@ -26,7 +26,11 @@
 run_generators() { # <cli> <app_root>
   local cli="$1" app_root="$2"
   "$cli" gen-require-all "$app_root"
-  "$cli" gen-route-helpers "$app_root"
+  # The oneshot profile has no route table; the helper generator reads
+  # config/routes.rb, so it runs only when the app declares routes.
+  if [[ -f "$app_root/config/routes.rb" ]]; then
+    "$cli" gen-route-helpers "$app_root"
+  fi
   "$cli" gen-model-columns "$app_root"
   "$cli" gen-form-readers "$app_root"
 }
