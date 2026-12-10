@@ -143,9 +143,22 @@ fi
 # Runtime-only staging trees (no config/ and no app/, e.g. --check) have
 # no app contract and are skipped.
 if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
+  # Folder-triggered seeding matches gen-require-all: a group gets its spec
+  # file when the app folder exists (or the boot chain requires it). Groups
+  # with neither stay absent — the generator creates them on demand.
+  boot_profile_name="$(boot_profile_for "$APP_ROOT" 2>/dev/null || true)"
   for name in lib controllers helpers mailers models model_columns forms jobs services route_helpers; do
     dst="$APP_ROOT/gen/$name.rb"
-    if [[ ! -f $dst ]]; then
+    [[ -f $dst ]] && continue
+    seed_it=0
+    if [[ -d $APP_ROOT/app/$name ]]; then
+      seed_it=1
+    elif [[ $name == lib || $name == services ]]; then
+      seed_it=1
+    elif [[ $boot_profile_name != oneshot ]]; then
+      seed_it=1
+    fi
+    if ((seed_it)); then
       mkdir -p "$APP_ROOT/gen"
       cp "$SNAILS_ROOT/scaffold/seed/gen/$name.rb" "$dst"
       created_from_scaffold "$dst"

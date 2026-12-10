@@ -186,13 +186,26 @@ list_has() {
 }
 
 # required_groups <app_root> — the require-all groups the boot chain
-# requires, one per line. The vendored core boot is the authority; a tree
-# pinned before the core boot existed keeps its app boot as the authority.
-# Without either, or without any gen require in the boot, the scaffold
-# default applies. route_helpers is skipped — it has its own generator and
-# no scan spec, so its presence stays verify-scaffold's contract.
+# requires, one per line. The authority is the app's config/codegen.rb:
+# it lists exactly the gen/* files the selected profile loads, so the
+# oneshot profile (lib, services) never demands the rest. Without a
+# codegen list, a legacy app boot is the authority; without either, the
+# scaffold default applies. route_helpers is skipped — it has its own
+# generator and no scan spec, so its presence stays verify-scaffold's
+# contract.
 required_groups() {
   local app_root="$1" boot name found=""
+  if [[ -f "$app_root/config/codegen.rb" ]]; then
+    while IFS= read -r name; do
+      [[ $name == route_helpers ]] && continue
+      found="$found$name"$'\n'
+    done < <(sed -n -e 's/^require_relative "\.\.\/gen\/\([A-Za-z0-9_]*\)"$/\1/p' \
+                     -e 's/^require_relative "gen\/\([A-Za-z0-9_]*\)"$/\1/p' "$app_root/config/codegen.rb")
+    if [[ -n $found ]]; then
+      printf '%s\n' "$found"
+      return 0
+    fi
+  fi
   for boot in "$app_root/$SNAILS_VENDOR_DIR/boot.rb" "$app_root/runtime/boot.rb" "$app_root/boot.rb"; do
     [[ -f $boot ]] || continue
     while IFS= read -r name; do
@@ -201,9 +214,10 @@ required_groups() {
     done < <(sed -n -e 's/^require_relative "gen\/\([A-Za-z0-9_]*\)"$/\1/p' \
                      -e 's/^require_relative "\.\.\/gen\/\([A-Za-z0-9_]*\)"$/\1/p' "$boot")
     # The vendored core boot entry is the authority even when it names no
-    # group: the selected profile requires config/codegen.rb, and the core
-    # default list applies. A legacy runtime/ boot is the same authority;
-    # only a tree without either falls back to its app boot.
+    # group: the selected profile requires config/codegen.rb (handled
+    # above), and the core default list applies. A legacy runtime/ boot
+    # is the same authority; only a tree without either falls back to
+    # its app boot.
     if [[ $boot == "$app_root/$SNAILS_VENDOR_DIR/boot.rb" || $boot == "$app_root/runtime/boot.rb" ]]; then
       break
     fi
@@ -292,20 +306,34 @@ app_dir="$app_root/app"
 [[ -d $app_dir ]] || die 2 "no app/ directory: $app_dir — pass the app root (the directory that holds app/)"
 
 gen_dir="$app_root/gen"
-if [[ ! -d $gen_dir ]]; then
-  repair_arg="$(app_root_argument "$app_root")"
-  sync_command="snails sync"
-  [[ -n $repair_arg ]] && sync_command+=" $(shell_quote "$repair_arg")"
-  die 2 "no gen/ directory: $gen_dir — run: $sync_command to seed it"
-fi
+[[ -d $gen_dir ]] || mkdir -p "$gen_dir"
+
+# Folder-triggered seeding: a group gets a spec file when its app folder
+# exists, or when the boot chain requires it. Groups with neither stay
+# absent — the generator owns creation, so a fresh tree carries only the
+# folders it actually uses.
+for name in lib controllers helpers mailers models forms jobs services; do
+  if [[ -f "$gen_dir/$name.rb" ]]; then
+    continue
+  fi
+  if [[ -d "$app_dir/$name" ]]; then
+    seed="$GEN_SCRIPTS/../scaffold/seed/gen/$name.rb"
+    [[ -f $seed ]] || continue
+    cp "$seed" "$gen_dir/$name.rb"
+    echo "[snails] seeded gen/$name.rb (app/$name/ exists)" >&2
+  fi
+done
 
 REQUIRED="$(required_groups "$app_root")"
 for name in $REQUIRED; do
   [[ -f "$gen_dir/$name.rb" ]] || {
-    repair_arg="$(app_root_argument "$app_root")"
-    sync_command="snails sync"
-    [[ -n $repair_arg ]] && sync_command+=" $(shell_quote "$repair_arg")"
-    die 2 "the boot chain requires gen/$name.rb but it is missing — run: $sync_command to seed it (or restore the file)"
+    seed="$GEN_SCRIPTS/../scaffold/seed/gen/$name.rb"
+    if [[ -f $seed ]]; then
+      cp "$seed" "$gen_dir/$name.rb"
+      echo "[snails] seeded gen/$name.rb (boot chain requires it)" >&2
+    else
+      die 2 "the boot chain requires gen/$name.rb but it is missing and no seed exists — restore the file"
+    fi
   }
 done
 

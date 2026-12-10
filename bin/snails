@@ -1838,7 +1838,11 @@ cmd_new() {
   # declaring the route.
   mkdir -p "$dir/app"
   mkdir -p "$dir/gen"
-  cp "$SNAILS_ROOT/scaffold/seed/gen/"*.rb "$dir/gen/"
+  if [[ $profile == oneshot ]]; then
+    cp "$SNAILS_ROOT/scaffold/seed/gen/lib.rb" "$SNAILS_ROOT/scaffold/seed/gen/services.rb" "$dir/gen/"
+  else
+    cp "$SNAILS_ROOT/scaffold/seed/gen/"*.rb "$dir/gen/"
+  fi
 
   # Project template: `scaffold/new/**` is copied wholesale — config, the
   # bin/ wrappers, spin.toml, pins.toml — so the template stays the single
