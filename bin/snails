@@ -209,6 +209,11 @@ source "$SNAILS_ROOT/cli/semver.sh"
 # shellcheck source=cli/download.sh
 source "$SNAILS_ROOT/cli/download.sh"
 
+# Dist assembly is shared with the publish script (cli/dist-assemble.sh):
+# the git pin source assembles the same tree a release asset carries.
+# shellcheck source=cli/dist-assemble.sh
+source "$SNAILS_ROOT/cli/dist-assemble.sh"
+
 # Temp trees (pinned core copies, --check staging) removed on exit.
 TMPDIRS=()
 cleanup() {
@@ -409,13 +414,14 @@ HELP
 
 help_sync() {
   cat <<'HELP'
-Usage: snails sync [<app_root>] [--pins FILE] [--from-checkout] [--check] [--skip-toolchain] [--verbose]
+Usage: snails sync [<app_root>] [--pins FILE] [--from-checkout] [--from-git] [--check] [--skip-toolchain] [--verbose]
 
 Vendor the framework declared by pins.toml into <app_root>/snails-core/.
 
 Options:
   --pins FILE        Read the pin from FILE (default: nearest pins.toml)
   --from-checkout    Vendor from the checkout; requires SNALS_SOURCE="checkout"
+  --from-git         Vendor from git; requires SNALS_SOURCE="git"
   --check            Check without writing
   --skip-toolchain   Do not install or check the pinned spinel toolchain
   --verbose          Print drift and internal paths
@@ -828,8 +834,12 @@ cmd_doctor() {
         printf '  warn  SNALS_SOURCE: checkout (builds the core working tree as it stands) — set SNALS_SOURCE="pin" to build the pinned release\n'
         warn=$((warn + 1))
         ;;
+      git)
+        printf '  ok    SNALS_SOURCE: git (fetches the pinned rev from git)\n'
+        ok=$((ok + 1))
+        ;;
       *)
-        printf '  fail  SNALS_SOURCE: %s (want pin|checkout)\n' "$snals_source"
+        printf '  fail  SNALS_SOURCE: %s (want pin|checkout|git)\n' "$snals_source"
         failed=$((failed + 1))
         ;;
     esac
@@ -1297,6 +1307,138 @@ fetch_dist() {
   fi
 }
 
+# dist_git_url — the remote the git pin source clones. The default is the
+# source repository; SNAILS_GIT_URL overrides it (a mirror, or a test's
+# local bare repository).
+dist_git_url() {
+  if [[ -n ${SNAILS_GIT_URL:-} ]]; then
+    printf '%s' "$SNAILS_GIT_URL"
+  else
+    printf '%s' "https://github.com/$(dist_repo).git"
+  fi
+}
+
+# dist_git_mirror_dir — the bare mirror cache for the git remote, keyed by
+# a digest of its URL so two remotes never share one mirror.
+dist_git_mirror_dir() {
+  local key
+  if command -v sha256sum >/dev/null 2>&1; then
+    key="$(printf '%s' "$(dist_git_url)" | sha256sum | cut -c1-16)"
+  else
+    key="$(printf '%s' "$(dist_git_url)" | shasum -a 256 | cut -c1-16)"
+  fi
+  printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/snails/git/$key"
+}
+
+# dist_git_has_rev <repo> <rev> — true when the repo carries the commit.
+dist_git_has_rev() {
+  git -C "$1" cat-file -e "${2}^{commit}" 2>/dev/null
+}
+
+# dist_git_source_repo <rev> — print a repo that carries rev: this CLI's
+# own git checkout when it has the rev, else the mirror cache (cloned on
+# first use, fetched when the rev is missing; fetching the sha directly
+# is the fallback for a commit no ref points at). Progress goes to stderr;
+# failures name the rev and the remote.
+dist_git_source_repo() {
+  local rev="$1" url mirror tmp
+  if [[ -e $SNAILS_ROOT/.git ]] && dist_git_has_rev "$SNAILS_ROOT" "$rev"; then
+    printf '%s' "$SNAILS_ROOT"
+    return 0
+  fi
+  url="$(dist_git_url)"
+  mirror="$(dist_git_mirror_dir)"
+  if [[ ! -d $mirror ]]; then
+    echo "[snails] cloning $url (git pin source)" >&2
+    tmp="${mirror}.tmp.$$"
+    rm -rf "$tmp"
+    mkdir -p "$(dirname "$mirror")"
+    if ! git clone --mirror --quiet "$url" "$tmp"; then
+      rm -rf "$tmp"
+      echo "[snails] could not clone $url — check the remote and your network (git is required for SNALS_SOURCE=\"git\")" >&2
+      return 1
+    fi
+    rm -rf "$mirror"
+    mv "$tmp" "$mirror"
+  elif ! dist_git_has_rev "$mirror" "$rev"; then
+    if ! git -C "$mirror" fetch -q --prune origin; then
+      echo "[snails] could not fetch $url — check the remote and your network" >&2
+      return 1
+    fi
+  fi
+  if ! dist_git_has_rev "$mirror" "$rev"; then
+    git -C "$mirror" fetch -q origin "$rev" 2>/dev/null || true
+  fi
+  if ! dist_git_has_rev "$mirror" "$rev"; then
+    echo "[snails] SNALS_REV($rev) is not in $url — record a full rev that exists on the remote (run 'git rev-parse $rev' in the snails checkout)" >&2
+    return 1
+  fi
+  printf '%s' "$mirror"
+}
+
+# fetch_dist_git <pin> <rev> — assemble the dist tree for a git-source pin
+# from the repo that carries rev, and cache it under the rev the same
+# way fetch_dist caches a downloaded asset (the write is atomic and REV
+# is verified). The commit is the integrity proof: the tree is archived
+# from the rev, never copied from a working tree.
+fetch_dist_git() {
+  local pin="$1" rev="$2" dest tmp source_repo p assemble_rc=0
+  if ! pins_rev_is_full "$rev"; then
+    echo "[snails] SNALS_SOURCE=\"git\" requires SNALS_REV to be a full 40-hex rev (got $pin) — version pins use SNALS_SOURCE=\"pin\"" >&2
+    return 1
+  fi
+  dest="$(dist_cache_dir "$rev")"
+  tmp="${dest}.tmp.$$"
+  rm -rf "$tmp"
+  mkdir -p "$tmp"
+  source_repo="$(dist_git_source_repo "$rev")" || { rm -rf "$tmp"; return 1; }
+  for p in "${DIST_CORE_PATHS[@]}"; do
+    if ! git -C "$source_repo" cat-file -e "$rev:$p" 2>/dev/null; then
+      rm -rf "$tmp"
+      echo "[snails] SNALS_REV(${rev:0:7}) does not carry $p — not a dist rev; bump it to a rev that carries the dist paths" >&2
+      return 1
+    fi
+  done
+  echo "[snails] assembling dist $pin from git" >&2
+  assemble_dist_tree "$source_repo" "$rev" "$rev" "$tmp" || assemble_rc=$?
+  if ((assemble_rc != 0)); then
+    rm -rf "$tmp"
+    echo "[snails] could not assemble the dist for $rev — the rev carries the dist paths but assembly failed" >&2
+    return 1
+  fi
+  if [[ ! -f $tmp/REV || $(<"$tmp/REV") != "$rev" ]]; then
+    rm -rf "$tmp"
+    echo "[snails] the assembled dist for $rev is not revision $rev — delete the cached dist and retry" >&2
+    return 1
+  fi
+  rm -rf "$dest"
+  mv "$tmp" "$dest"
+  if (( ${verbose:-0} )); then
+    echo "[snails] dist $pin -> $dest (cache)" >&2
+  else
+    echo "[snails] dist $pin cached" >&2
+  fi
+}
+
+# resolve_dist_git <pin> <rev> — the dist cache path for a git-source pin:
+# this distribution's own tree when its REV matches, the cache entry
+# next (a previous sync assembled it), then a fresh assembly. Mirrors
+# resolve_dist so both pin sources use the same cache layout.
+resolve_dist_git() {
+  local pin="$1" rev="$2" dest
+  if [[ -n "$(dist_own_rev)" && $rev == "$(dist_own_rev)" ]]; then
+    printf '%s' "$SNAILS_ROOT"
+    return 0
+  fi
+  dest="$(dist_cache_dir "$rev")"
+  if dist_cache_matches "$rev" "$pin" "$rev"; then
+    printf '%s' "$dest"
+    return 0
+  fi
+  fetch_dist_git "$pin" "$rev" || return 1
+  printf '%s' "$dest"
+}
+
 # dist_release_tag <pin> <rev> — the release tag that carries the pin's
 # assets. A version pin prefers its version-tagged release; a version
 # published before version-keyed releases falls back to the `rev-<rev>`
@@ -1381,7 +1523,7 @@ verify_pin_dist() {
     # no release carries yet. The refusal explains the channel split; the
     # pin itself is not broken.
     echo "[snails] SNALS_REV($rev) is not published — no reachable release rev-$rev" >&2
-    echo "[snails] this is an edge pin: use a snails checkout (SNAILS_DIR) for it, or pin a released vX.Y.Z version" >&2
+    echo "[snails] this is an edge pin: use a snails checkout (SNAILS_DIR) for it, pin a released vX.Y.Z version, or set SNALS_SOURCE=\"git\" to fetch it from git" >&2
   fi
   return 1
 }
@@ -1429,6 +1571,51 @@ declared_spinel_dist() {
   tmp="$(mktemp)"
   TMPDIRS+=("$tmp")
   dist_download "$tag" "pins.toml" "$tmp" 2>/dev/null || return 2
+  value="$(pins_declared_spinel "$tmp")"
+  [[ -n $value ]] || return 1
+  printf '%s' "$value"
+  return 0
+}
+
+# verify_pin_git <rev> — git-source pin check: the rev is reachable (the
+# dist cache, this CLI's checkout, or the mirror) and carries every dist
+# path, so sync can assemble it. Prints the tree the spinel pair check
+# reads (the cache entry, or the source repo) on stdout; progress and
+# failures stay on stderr.
+verify_pin_git() {
+  local rev="$1" source_repo p dir
+  # A cached assembly already proved this rev once: no remote needed.
+  dir="$(dist_cache_dir "$rev")"
+  if dist_cache_matches "$rev" "$rev" "$rev"; then
+    printf '%s' "$dir"
+    return 0
+  fi
+  source_repo="$(dist_git_source_repo "$rev")" || return 1
+  for p in "${DIST_CORE_PATHS[@]}"; do
+    if ! git -C "$source_repo" cat-file -e "$rev:$p" 2>/dev/null; then
+      echo "[snails] SNALS_REV(${rev:0:7}) does not carry $p — not a dist rev; bump it to a rev that carries the dist paths" >&2
+      return 1
+    fi
+  done
+  printf '%s' "$source_repo"
+}
+
+# declared_spinel_git <rev> <source> — the spinel revision the pinned rev
+# declares in git-source mode: the assembled cache tree's pins file when
+# the source is that tree, else rev:pins.toml in the source repo
+# verify_pin_git resolved. Return 0 with the value printed; 1 = reached
+# but declares none; 2 = not reachable (reported by the caller).
+declared_spinel_git() {
+  local rev="$1" source="$2" value tmp
+  if [[ -f $source/pins.toml && -f $source/REV && $(<"$source/REV") == "$rev" ]]; then
+    value="$(pins_declared_spinel "$source/pins.toml")"
+    [[ -n $value ]] || return 1
+    printf '%s' "$value"
+    return 0
+  fi
+  tmp="$(mktemp)"
+  TMPDIRS+=("$tmp")
+  git -C "$source" show "$rev:pins.toml" > "$tmp" 2>/dev/null || return 2
   value="$(pins_declared_spinel "$tmp")"
   [[ -n $value ]] || return 1
   printf '%s' "$value"
@@ -1493,12 +1680,13 @@ report_core_drift() {
 }
 
 cmd_sync() {
-  local app_root="" pins="" check=0 verbose=0 from_checkout=0 explicit=0
+  local app_root="" pins="" check=0 verbose=0 from_checkout=0 from_git=0 explicit=0
   local skip_toolchain=0 toolchain="" toolchain_dir=""
   while (($#)); do
     case "$1" in
       --pins)    pins="${2:-}"; explicit=1; shift 2 ;;
       --from-checkout) from_checkout=1; shift ;;
+      --from-git) from_git=1; shift ;;
       --check)   check=1; shift ;;
       --skip-toolchain) skip_toolchain=1; shift ;;
       --verbose) verbose=1; shift ;;
@@ -1541,10 +1729,11 @@ cmd_sync() {
   # Pin resolution: explicit --pins wins; otherwise the nearest pins file
   # at or above <app_root> declares the project pin. The pins file's
   # SNALS_SOURCE selects the vendoring source: "pin" restores SNALS_REV,
-  # and "checkout" takes the core checkout's working tree. A tree without a
-  # pin revision is declaration-only and keeps the pre-declaration behavior,
-  # vendoring from this checkout. --from-checkout confirms the checkout
-  # source; it never overrides the declaration.
+  # "checkout" takes the core checkout's working tree, and "git" fetches
+  # the full-rev pin from git and assembles it. A tree without a pin
+  # revision is declaration-only and keeps the pre-declaration behavior,
+  # vendoring from this checkout. --from-checkout and --from-git confirm
+  # their sources; neither overrides the declaration.
   if [[ -z $pins ]]; then
     local discovered
     discovered="$(pins_discover "$app_root")"
@@ -1555,7 +1744,15 @@ cmd_sync() {
   if [[ -n $pins ]]; then
     [[ -f $pins ]] || { echo "[snails] no such pins file: $pins" >&2; exit 1; }
     source="$(pins_source "$pins")" || exit 1
-    [[ -n "$(pins_rev "$pins")" ]] || source="checkout"
+    if [[ $source == "git" ]]; then
+      from_git=1
+      if ! pins_rev_is_full "$(pins_rev "$pins")"; then
+        echo "[snails] $pins declares SNALS_SOURCE=\"git\" — SNALS_REV must be a full 40-hex rev (got $(pins_rev "$pins")); version pins use SNALS_SOURCE=\"pin\"" >&2
+        exit 1
+      fi
+    elif [[ -z "$(pins_rev "$pins")" ]]; then
+      source="checkout"
+    fi
   fi
   if [[ $source == "checkout" ]]; then
     if ((DIST_MODE)); then
@@ -1564,7 +1761,10 @@ cmd_sync() {
     fi
     from_checkout=1
   elif ((from_checkout)) && [[ -n $pins ]]; then
-    echo "[snails] $pins declares SNALS_SOURCE=\"pin\" — set it to \"checkout\" to vendor from this checkout" >&2
+    echo "[snails] $pins declares SNALS_SOURCE=\"$source\" — set it to \"checkout\" to vendor from this checkout" >&2
+    exit 1
+  elif ((from_git)) && [[ -n $pins && $source != "git" ]]; then
+    echo "[snails] $pins declares SNALS_SOURCE=\"$source\" — set it to \"git\" to vendor from git" >&2
     exit 1
   fi
 
@@ -1589,7 +1789,11 @@ cmd_sync() {
     fi
   fi
   if [[ -n $rev && $from_checkout -eq 0 ]]; then
-    if ((DIST_MODE)); then
+    if ((from_git)); then
+      # The git source assembles the pin rev from git into the dist cache —
+      # the same tree a release asset would carry, in either CLI mode.
+      engine="$(resolve_dist_git "$pin_declared" "$rev")" || exit 1
+    elif ((DIST_MODE)); then
       # There is no git here: the pin resolves through the distribution's
       # own version (or revision), the pin's cache entry, then a verified
       # download. Every failure is reported.
@@ -2191,18 +2395,26 @@ cmd_verify_pins() {
   # valid under a newer CLI. A declared pin (full revision or vX.Y.Z
   # version) resolves to its full revision first; errors keep naming the
   # declared value the user wrote.
-  local snals_rev spinel_rev snals_source snals_ok=0 declared="" rc=0 snals_resolved=""
+  local snals_rev spinel_rev snals_source snals_ok=0 declared="" rc=0 snals_resolved="" git_source=""
   snals_rev="$(pins_rev "$pins")"
   spinel_rev="$(pins_get "$pins" SPINEL_REV)"
   snals_source="$(pins_get "$pins" SNALS_SOURCE)" || snals_source=""
-  if [[ -n $snals_source && $snals_source != "pin" && $snals_source != "checkout" ]]; then
-    errors+=("SNALS_SOURCE must be \"pin\" or \"checkout\", got: $snals_source")
+  if [[ -n $snals_source && $snals_source != "pin" && $snals_source != "checkout" && $snals_source != "git" ]]; then
+    errors+=("SNALS_SOURCE must be \"pin\", \"checkout\", or \"git\", got: $snals_source")
   fi
 
   if [[ -z $snals_rev ]]; then
     errors+=("SNALS_REV is not declared")
+  elif [[ $snals_source == "git" ]] && ! pins_rev_is_full "$snals_rev"; then
+    errors+=("SNALS_SOURCE=\"git\" requires SNALS_REV to be a full 40-hex rev (got $snals_rev) — version pins use SNALS_SOURCE=\"pin\"")
   elif ! snals_resolved="$(resolve_pin_rev "$snals_rev" "$pins" 2>&1)"; then
     errors+=("$(printf '%s' "$snals_resolved" | tail -n1 | sed 's/^\[snails\] //')")
+  elif [[ $snals_source == "git" ]]; then
+    if git_source="$(verify_pin_git "$snals_resolved")"; then
+      snals_ok=1
+    else
+      errors+=("SNALS_REV($snals_rev): the git source could not reach the pinned rev — see the message above")
+    fi
   elif ((DIST_MODE)); then
     if out="$(verify_pin_dist "$snals_rev" "$snals_resolved" 2>&1)"; then
       snals_ok=1
@@ -2232,13 +2444,19 @@ cmd_verify_pins() {
   if [[ -z $spinel_rev ]]; then
     errors+=("SPINEL_REV is not declared")
   elif ((snals_ok)); then
-    if ((DIST_MODE)); then
+    if [[ $snals_source == "git" ]]; then
+      declared="$(declared_spinel_git "$snals_resolved" "$git_source")" || rc=$?
+    elif ((DIST_MODE)); then
       declared="$(declared_spinel_dist "$snals_rev" "$snals_resolved")" || rc=$?
     else
       declared="$(declared_spinel_checkout "$snals_resolved")" || rc=$?
     fi
     if ((rc == 2)); then
-      errors+=("SNALS_REV($snals_rev): the pinned rev's spinel declaration could not be read (not this dist's rev, not cached, fetch failed) — run verify-pins from a snails checkout, or verify with the dist of that rev")
+      if [[ $snals_source == "git" ]]; then
+        errors+=("SNALS_REV($snals_rev): the pinned rev's spinel declaration could not be read (the git source did not reach it) — check SNAILS_GIT_URL and your network")
+      else
+        errors+=("SNALS_REV($snals_rev): the pinned rev's spinel declaration could not be read (not this dist's rev, not cached, fetch failed) — run verify-pins from a snails checkout, or verify with the dist of that rev")
+      fi
     elif [[ -z $declared ]]; then
       errors+=("SNALS_REV($snals_rev) carries no spinel pin declaration (SPINEL_REV) — bump it to a revision that declares one")
     elif [[ $spinel_rev != "$declared" ]]; then

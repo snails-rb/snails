@@ -977,9 +977,83 @@ cp wtdirty/pins.toml "$WORK/wtdirty-pins.bak"
 sed -i 's/^SNALS_SOURCE=.*/SNALS_SOURCE="bogus"/' wtdirty/pins.toml
 core_check "$WORK/wt/bin/snails" wtdirty >"$check_log" 2>&1; check_rc=$?
 chk "an invalid source is refused" "$check_rc" 1
-grep -q 'SNALS_SOURCE must be "pin" or "checkout"' "$check_log"
+grep -q 'SNALS_SOURCE must be "pin", "checkout", or "git"' "$check_log"
 chk "the invalid source names the accepted values" $? 0
 cp "$WORK/wtdirty-pins.bak" wtdirty/pins.toml
+
+# 8d. The git pin source fetches SNALS_REV from git and assembles the
+#     dist tree locally — no checkout working tree and no published
+#     asset. The fixture remote is a bare mirror of a temp repo carrying
+#     the real dist paths at its own rev, so the pin rev exists nowhere
+#     in this checkout and the mirror path is what runs. Expectations:
+#     sync vendors the fixture rev, verify-pins reads the spinel pair
+#     from that rev, core check names the git source, and a second sync
+#     reuses the dist cache with the remote gone.
+mkdir -p "$WORK/gitsrc"
+cp -R "$ROOT/runtime" "$ROOT/cli" "$ROOT/scaffold" "$ROOT/bin" "$WORK/gitsrc/"
+cp "$ROOT/pins.toml" "$ROOT/LICENSE" "$WORK/gitsrc/"
+git -C "$WORK/gitsrc" init -q -b main
+git -C "$WORK/gitsrc" add -A
+git -C "$WORK/gitsrc" -c user.email=snails-test@example.com -c user.name="Snails Test" commit -q --no-verify -m "git source fixture"
+git_rev="$(git -C "$WORK/gitsrc" rev-parse HEAD)"
+git clone --mirror -q "$WORK/gitsrc" "$WORK/git-mirror.git"
+chk "git source fixture setup" $? 0
+
+cp -R wtapp gitapp
+sed -i "s/^SNALS_REV=.*/SNALS_REV=\"$git_rev\"/" gitapp/pins.toml
+sed -i '/^SNALS_SOURCE=/d' gitapp/pins.toml
+printf 'SNALS_SOURCE="git"\n' >> gitapp/pins.toml
+grep -q '^SNALS_SOURCE="git"$' gitapp/pins.toml
+chk "the git app declares the git source" $? 0
+
+saved_git_url="${SNAILS_GIT_URL:-}"
+export SNAILS_GIT_URL="file://$WORK/git-mirror.git"
+bash "$CLI" sync gitapp --skip-toolchain >/dev/null 2>&1
+chk "sync vendors the pinned rev through the git source" $? 0
+grep -q "^  REV = \"$git_rev\"$" gitapp/$SNAILS_VENDOR_DIR/snails/version.rb
+chk "the vendored core carries the git pin revision" $? 0
+bash "$CLI" verify-pins gitapp >/dev/null 2>&1
+chk "verify-pins accepts the git pin pair" $? 0
+core_check "$CLI" gitapp >/dev/null 2>&1
+chk "core check accepts the declared git source" $? 0
+chk "the git source is named" "$CORE_SOURCE" "git"
+
+# A version pin is not a git pin: the git source refuses it at entry.
+cp gitapp/pins.toml "$WORK/gitapp-pins.bak"
+sed -i 's/^SNALS_REV=.*/SNALS_REV="v1.2.3"/' gitapp/pins.toml
+bash "$CLI" sync gitapp --skip-toolchain > gitver.out 2>&1
+chk "a version pin is refused for the git source" $? 1
+grep -q 'must be a full 40-hex rev' gitver.out
+chk "the refusal names the full-rev rule" $? 0
+
+# An unknown rev fails naming the remote it was looked up in.
+sed -i 's/^SNALS_REV=.*/SNALS_REV="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"/' gitapp/pins.toml
+bash "$CLI" sync gitapp --skip-toolchain > gitunknown.out 2>&1
+chk "an unknown rev is refused" $? 1
+grep -q 'is not in' gitunknown.out
+chk "the refusal names the remote search" $? 0
+cp "$WORK/gitapp-pins.bak" gitapp/pins.toml
+
+# A mismatched spinel pair fails against the pinned rev's own record.
+sed -i 's/^SPINEL_REV=.*/SPINEL_REV="0000000000000"/' gitapp/pins.toml
+bash "$CLI" verify-pins gitapp > gitpair.out 2>&1
+chk "a mismatched spinel pair is refused" $? 1
+grep -q 'not the revision declared for' gitpair.out
+chk "the refusal names the declared spinel rev" $? 0
+cp "$WORK/gitapp-pins.bak" gitapp/pins.toml
+
+# With the remote gone, the cached assembly still verifies and checks:
+# the second sync never touches the network.
+rm -rf "$WORK/git-mirror.git"
+bash "$CLI" verify-pins gitapp >/dev/null 2>&1
+chk "verify-pins reuses the cached git assembly" $? 0
+bash "$CLI" sync gitapp --check --from-git >/dev/null 2>&1
+chk "sync --check reuses the cached git assembly" $? 0
+if [[ -n $saved_git_url ]]; then
+  export SNAILS_GIT_URL="$saved_git_url"
+else
+  unset SNAILS_GIT_URL
+fi
 
 git -C "$ROOT" worktree remove --force "$WORK/wt"
 git -C "$ROOT" worktree prune

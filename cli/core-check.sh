@@ -26,8 +26,8 @@ core_checkout_root() {
 
 # core_check <cli> <app_root> — print the check's progress on stderr and
 # return 0 when the vendored core matches its declared source, 1 otherwise.
-# On success CORE_SOURCE is "pin" or "checkout"; the caller names the
-# source in its build line.
+# On success CORE_SOURCE is "pin", "checkout", or "git"; the caller names
+# the source in its build line.
 CORE_SOURCE=""
 core_check() {
   local cli="$1" app_root="$2" pins source report=""
@@ -43,6 +43,13 @@ core_check() {
       if report="$("$cli" sync "$app_root" --check 2>&1)"; then
         [[ -z $report ]] || printf '%s\n' "$report" >&2
         CORE_SOURCE="pin"
+        return 0
+      fi
+      ;;
+    git)
+      if report="$("$cli" sync "$app_root" --check --from-git 2>&1)"; then
+        [[ -z $report ]] || printf '%s\n' "$report" >&2
+        CORE_SOURCE="git"
         return 0
       fi
       ;;

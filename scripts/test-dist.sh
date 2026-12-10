@@ -173,6 +173,7 @@ chk "the dist revision names the packaged rev" $? 0
 mkdir -p fake/scripts fake/cli
 cp "$PUB" fake/scripts/
 cp "$ROOT/cli/semver.sh" fake/cli/
+cp "$ROOT/cli/dist-assemble.sh" fake/cli/
 git -C fake init -q
 git -C fake add -A
 git -C fake -c user.name=snails -c user.email=snails@test \
@@ -292,6 +293,8 @@ mkdir -p tagsrepo
 cp -R dist/. tagsrepo/
 mkdir -p tagsrepo/scripts
 cp "$PUB" tagsrepo/scripts/
+mkdir -p tagsrepo/cli
+cp "$ROOT/cli/dist-assemble.sh" tagsrepo/cli/
 git -C tagsrepo init -q
 git -C tagsrepo add -A
 git -C tagsrepo -c user.name=snails -c user.email=snails@test \
@@ -354,6 +357,7 @@ chk "an unversioned body closes with the compare link to its rev tag" $? 0
 mkdir -p fakev/scripts fakev/cli
 cp "$PUB" fakev/scripts/
 cp "$ROOT/cli/semver.sh" fakev/cli/
+cp "$ROOT/cli/dist-assemble.sh" fakev/cli/
 git -C fakev init -q
 git -C fakev add -A
 git -C fakev -c user.name=snails -c user.email=snails@test \
