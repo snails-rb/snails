@@ -55,6 +55,8 @@ set -euo pipefail
 GEN_SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=app-root.sh
 source "$GEN_SCRIPTS/app-root.sh"
+# shellcheck source=boot-profile.sh
+source "$GEN_SCRIPTS/boot-profile.sh"
 
 die() {
   local code="$1"
@@ -342,6 +344,12 @@ fi
 while [[ $app_root == */ && $app_root != / ]]; do
   app_root="${app_root%/}"
 done
+
+# The oneshot profile declares no routes, so there is nothing to generate:
+# exit before the route-table check, without touching the output file.
+if [[ "$(boot_profile_for "$app_root" 2>/dev/null || true)" == oneshot ]]; then
+  exit 0
+fi
 
 routes_file="$app_root/config/routes.rb"
 [[ -f $routes_file ]] || die 2 "no route table: $routes_file — restore config/routes.rb (a scaffolded app declares GET /up)"
