@@ -1,7 +1,7 @@
 #!/bin/bash
-# Dist tree assembly — the one place that turns a git revision into the
-# published dist layout: the core paths at the revision, a REV file
-# naming it, and stamped version metadata. publish-dist publishes this
+# Dist tree assembly — the one place that builds the published dist
+# layout from a git revision: the core paths at the revision, a REV
+# file naming it, and stamped version metadata. publish-dist publishes this
 # tree as a release asset; the git pin source (SNALS_SOURCE="git")
 # assembles the same tree locally from a clone, so both channels vendor
 # a byte-identical tree for a revision.

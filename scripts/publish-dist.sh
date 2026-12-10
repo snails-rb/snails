@@ -315,7 +315,7 @@ trap 'rm -rf "$stage"' EXIT
 
 # The artifact carries its own version metadata. The version label is the
 # release tag when one is being created, otherwise the full rev; the exact
-# rev is always the full commit. Assembly is the shared engine's job
+# rev is always the full commit. Assembly lives in the shared engine
 # (cli/dist-assemble.sh) — the git pin source assembles the same tree.
 if ! git -C "$ROOT" cat-file -e "$rev_full:runtime/snails/version.rb" 2>/dev/null; then
   echo "[publish-dist] ${rev_full:0:12} does not carry runtime/snails/version.rb — not a version-bearing dist" >&2

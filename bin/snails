@@ -1337,8 +1337,8 @@ dist_git_has_rev() {
 
 # dist_git_source_repo <rev> — print a repo that carries rev: this CLI's
 # own git checkout when it has the rev, else the mirror cache (cloned on
-# first use, fetched when the rev is missing; a reachable-sha fetch is
-# the last try for a commit no ref points at). Progress goes to stderr;
+# first use, fetched when the rev is missing; fetching the sha directly
+# is the fallback for a commit no ref points at). Progress goes to stderr;
 # failures name the rev and the remote.
 dist_git_source_repo() {
   local rev="$1" url mirror tmp
@@ -1377,10 +1377,10 @@ dist_git_source_repo() {
 }
 
 # fetch_dist_git <pin> <rev> — assemble the dist tree for a git-source pin
-# from the repo that carries rev, and cache it under the rev exactly as
-# fetch_dist caches a downloaded asset (atomic tmp -> dest swap, REV
-# verified). The commit itself is the integrity proof: the tree is
-# archived from the rev, never copied from a working tree.
+# from the repo that carries rev, and cache it under the rev the same
+# way fetch_dist caches a downloaded asset (the write is atomic and REV
+# is verified). The commit is the integrity proof: the tree is archived
+# from the rev, never copied from a working tree.
 fetch_dist_git() {
   local pin="$1" rev="$2" dest tmp source_repo p assemble_rc=0
   if ! pins_rev_is_full "$rev"; then
@@ -1423,7 +1423,7 @@ fetch_dist_git() {
 # resolve_dist_git <pin> <rev> — the dist cache path for a git-source pin:
 # this distribution's own tree when its REV matches, the cache entry
 # next (a previous sync assembled it), then a fresh assembly. Mirrors
-# resolve_dist so both pin sources land in the same cache layout.
+# resolve_dist so both pin sources use the same cache layout.
 resolve_dist_git() {
   local pin="$1" rev="$2" dest
   if [[ -n "$(dist_own_rev)" && $rev == "$(dist_own_rev)" ]]; then
@@ -1791,8 +1791,7 @@ cmd_sync() {
   if [[ -n $rev && $from_checkout -eq 0 ]]; then
     if ((from_git)); then
       # The git source assembles the pin rev from git into the dist cache —
-      # the same tree a release asset would carry, whichever CLI mode runs
-      # this sync.
+      # the same tree a release asset would carry, in either CLI mode.
       engine="$(resolve_dist_git "$pin_declared" "$rev")" || exit 1
     elif ((DIST_MODE)); then
       # There is no git here: the pin resolves through the distribution's
