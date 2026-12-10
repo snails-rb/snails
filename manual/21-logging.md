@@ -67,4 +67,4 @@ Remote delivery is off until a transport is set. A delivery failure is reported 
 
 Jobs write `job.started`, `job.finished`, `job.deferred`, and `job.failed` with the job name, run id, attempt count, and duration. `job.deferred` is a warning for a row the running binary can't execute. The row waits in pending for another process to pick it up. The worker and scheduler loops write `worker.drain_failed`, `worker.loop_stopped`, `scheduler.callback_failed`, `scheduler.run_failed`, and `scheduler.loop_stopped` when their units fail. Those events include the pid and the exception, so a bad job or callback is visible without a request.
 
-[Local Development](22-local-development.md) covers the run loop. [Error Handling](20-error-handling.md) covers which failures become a 500. [Tracing](30-tracing.md) covers the trace ids on records and spans.
+[Local Development](22-local-development.md) covers the run loop. [Error Handling](20-error-handling.md) covers which failures become a 500. [Tracing](31-tracing.md) covers the trace ids on records and spans.
