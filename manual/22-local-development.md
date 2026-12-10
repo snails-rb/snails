@@ -48,6 +48,6 @@ The `bin/` wrappers resolve the CLI without a machine-specific path: `SNAILS_DIR
 SNAILS_DIR=/path/to/snails bin/dev
 ```
 
-Without `SNAILS_DIR`, the wrapper uses the installed release. A project created from a checkout records `SNALS_SOURCE="checkout"` in `pins.toml`, so its framework comes from that working tree. A project created from a release records `"pin"` and syncs the published release. [Updating Snails](26-updating-snails.md) covers the pin.
+Without `SNAILS_DIR`, the wrapper uses the installed release. A project created from a checkout records `SNALS_SOURCE="checkout"` in `pins.toml`, so its framework comes from that working tree. A project created from a release records `"pin"` and syncs the published release. A project can also record `"git"` to fetch its pinned commit from git — no checkout, no published release. [Updating Snails](26-updating-snails.md) covers the pin.
 
 [Concurrency](23-concurrency.md) explains the server's green threads, OS workers, and database pool.

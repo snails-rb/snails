@@ -13,7 +13,8 @@ SNALS_REV="vX.Y.Z"
 SPINEL_REV="<spinel-rev>"
 
 # Build source — "pin" copies SNALS_REV; "checkout" copies the framework
-# checkout's working tree, so a build compiles it as it stands.
+# checkout's working tree, so a build compiles it as it stands; "git" fetches
+# the pinned commit from git and vendors it assembled.
 SNALS_SOURCE="pin"
 
 # App identity — dev database and container names derive from it, never the
@@ -25,7 +26,7 @@ Replace `vX.Y.Z` and `<spinel-rev>` with the release and compiler revision you p
 
 `APP_NAME` never moves — it is your app's name, not the framework's (see [Your App's Structure](05-your-app-structure.md)).
 
-`SNALS_SOURCE` says where the framework copy in your app came from. A project created from an installed Snails says `"pin"` and you leave it alone. A project created from a development checkout says `"checkout"`, which builds from that working tree as it stands — including changes you haven't committed. Both build. The choice is about what your artifact contains, not whether the build is allowed.
+`SNALS_SOURCE` says where the framework copy in your app came from. A project created from an installed Snails says `"pin"` and you leave it alone. A project created from a development checkout says `"checkout"`, which builds from that working tree as it stands — including changes you haven't committed. `"git"` fetches the pinned commit from the snails repository itself, so an unpublished commit works without a checkout or a release. All three build. The choice is about what your artifact contains, not whether the build is allowed.
 
 ## Check before you change
 
@@ -50,9 +51,20 @@ Exit code 0 means everything matches. A mismatch prints what disagrees and exits
 [snails] core in sync
 ```
 
-A project on an edge pin (`SNALS_REV` is a full commit) resolves that commit from the checkout or the published dist. An installed release resolves a `vX.Y.Z` pin through the release tagged with that version.
+A project on an edge pin (`SNALS_REV` is a full commit) resolves that commit from the checkout, the published dist, or — with `SNALS_SOURCE="git"` — from git itself. An installed release resolves a `vX.Y.Z` pin through the release tagged with that version.
 
 Keep the CLI at or above the version you pin. When the release is newer than the CLI, run the install command from the README first, then set `SNALS_REV`. `bin/dev` and `bin/test` stop when the running CLI is older than the pin, and print both versions and the install command.
+
+## Ride a main commit without a release
+
+`SNALS_SOURCE="git"` vendors a pinned commit fetched from git. Sync clones the repository into a local cache and assembles the framework copy from that commit, so nothing needs publishing first: any commit on the snails repository works, and your installed CLI can stay a release while the framework copy rides `main`. Later syncs of the same commit reuse the assembled cache and stay offline.
+
+1. Set `SNALS_REV` to the full commit you want.
+2. Set `SNALS_SOURCE="git"`. The git source takes a full commit only — a release version keeps `"pin"`.
+3. Set `SPINEL_REV` to the compiler revision that commit declares. `snails pins check` names the expected value when they disagree.
+4. Run `snails sync`, then `snails pins check` and `bin/test`. `SNAILS_GIT_URL` overrides the remote the first sync clones from.
+
+To move back, set `SNALS_SOURCE="pin"` and a release version, then sync again.
 
 ## Go back
 

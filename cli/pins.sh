@@ -58,7 +58,8 @@ pins_get() {
 }
 
 # pins_source <file> [prefix] — the declared build source: `pin` (vendor
-# SNALS_REV) or `checkout` (vendor the core checkout's working tree).
+# SNALS_REV), `checkout` (vendor the core checkout's working tree), or
+# `git` (fetch SNALS_REV from git and vendor the assembled dist tree).
 # If absent, the source is `pin`: apps created before the source key existed
 # keep the pin behavior. Any other value fails with a clear error.
 pins_source() {
@@ -66,9 +67,9 @@ pins_source() {
   source="$(pins_get "$file" SNALS_SOURCE "$prefix")" || return 1
   [[ -n $source ]] || source="pin"
   case "$source" in
-    pin|checkout) ;;
+    pin|checkout|git) ;;
     *)
-      echo "$prefix $file: SNALS_SOURCE must be \"pin\" or \"checkout\", got: $source" >&2
+      echo "$prefix $file: SNALS_SOURCE must be \"pin\", \"checkout\", or \"git\", got: $source" >&2
       return 1
       ;;
   esac
