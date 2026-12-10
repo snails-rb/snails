@@ -74,6 +74,40 @@ end
 
 `bin/build-binary` produces one native binary. Copy it to the host, write its environment file beside it (mode `600`), and point your scheduler at it. There is no image and no compose file for this type. [Deploying](25-deploying.md) covers the server image recipes.
 
+On a host with systemd, trigger the binary from a timer. Check both unit files into your app repository:
+
+```ini
+# host-metrics-producer.service
+[Unit]
+Description=Host metrics producer (oneshot)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/host-metrics-producer
+```
+
+```ini
+# host-metrics-producer.timer
+[Unit]
+Description=Run host-metrics-producer every minute
+
+[Timer]
+OnCalendar=minutely
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+Install them under `/etc/systemd/system/` and enable the timer:
+
+```sh
+systemctl daemon-reload
+systemctl enable --now host-metrics-producer.timer
+```
+
+Cron is the same shape on Ubuntu hosts: a `* * * * *` entry pointing at the binary.
+
 ## Which type
 
 Ask who starts the program. A request means a server app. The app's own scheduler means a job. Anything else — cron, a timer, a person at a shell on a host without the server — means a oneshot, unless the work needs the app's data. If it does, keep the work in the app. The types differ in deployment, not in what the code may touch.
