@@ -179,35 +179,37 @@ chk "the base controller loads before a subclass whose folder sorts earlier" "$b
 base_count="$(grep -c 'require_relative "../app/controllers/api/application_controller"$' basefirst/gen/controllers.rb)"
 chk "the base controller is required once" "$base_count" 1
 
-# 3e. The app's boot is the authority for the required groups: a tree pinned
-#     before the lib group existed (boot without gen/lib) generates without
-#     gen/lib.rb — a newer CLI must not demand a file its boot does not load.
-#     A boot that does require it fails loudly when the file is gone.
+# 3e. The app's codegen list is the authority for the required groups: a
+#     tree whose codegen does not load gen/lib generates without it — a
+#     newer CLI must not demand a file its codegen does not load. A list
+#     that does require it reseeds the file instead of failing.
 mk_app skew
-cat > skew/boot.rb <<'RB'
-require_relative "gen/controllers"
-require_relative "gen/helpers"
-require_relative "gen/mailers"
-require_relative "gen/models"
-require_relative "gen/jobs"
-require_relative "gen/services"
-require_relative "gen/route_helpers"
+cat > skew/config/codegen.rb <<'RB'
+require_relative "../gen/controllers"
+require_relative "../gen/helpers"
+require_relative "../gen/mailers"
+require_relative "../gen/models"
+require_relative "../gen/jobs"
+require_relative "../gen/services"
+require_relative "../gen/route_helpers"
 RB
 rm skew/gen/lib.rb
 bash "$G" skew --check >/dev/null 2>&1
-chk "a boot without gen/lib does not demand it" $? 0
+chk "a codegen without gen/lib does not demand it" $? 0
 
 mk_app skew2
-cat > skew2/boot.rb <<'RB'
-require_relative "gen/lib"
-require_relative "gen/controllers"
+cat > skew2/config/codegen.rb <<'RB'
+require_relative "../gen/lib"
+require_relative "../gen/controllers"
 RB
 rm skew2/gen/lib.rb
 bash "$G" skew2 >/dev/null 2>&1
-chk "a boot that requires gen/lib fails without it" $? 2
+chk "a codegen that requires gen/lib reseeds it" $? 0
 
 # 3f. The vendored core boot is the authority over a legacy app boot: an
 #     older app boot naming fewer groups must not narrow the core chain.
+#     With no codegen list, the core default still demands gen/lib, and a
+#     missing file is reseeded rather than failing.
 mk_app coreboot
 cat > coreboot/boot.rb <<'RB'
 require_relative "gen/controllers"
@@ -216,7 +218,7 @@ mkdir -p coreboot/snails-core
 cp "$ROOT/runtime/boot.rb" coreboot/snails-core/boot.rb
 rm coreboot/gen/lib.rb
 bash "$G" coreboot >/dev/null 2>&1
-chk "the core boot is the authority over a legacy app boot" $? 2
+chk "the core boot reseeds a required file" $? 0
 
 # 4. Recursion: a trailing `**` is one level, `**/*` recurses. Hidden
 #    entries are not matched (the scan is explicit about its files).
@@ -347,10 +349,14 @@ bash "$G" damage >/dev/null 2>&1
 chk "a missing app/ fails" $? 2
 mk_app damage && rm -rf damage/gen
 bash "$G" damage >/dev/null 2>&1
-chk "a missing gen/ fails" $? 2
+chk "a missing gen/ is created" $? 0
+[[ -d damage/gen ]]
+chk "the created gen/ exists" $? 0
 mk_app damage && rm damage/gen/services.rb
 bash "$G" damage >/dev/null 2>&1
-chk "a missing core file fails" $? 2
+chk "a missing required file is reseeded" $? 0
+[[ -f damage/gen/services.rb ]]
+chk "the reseeded file exists" $? 0
 
 # 11. Interpreter contract: the generator is shell-only. With a `ruby`
 #     that fails loudly shadowed on PATH it still regenerates.

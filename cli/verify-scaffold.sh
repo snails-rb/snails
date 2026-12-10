@@ -162,10 +162,27 @@ fi
   || errors+=("test/support/test.env: test target file missing — run: $sync_command to seed")
 
 # 2. the core-default require-all files: the core boot chain requires them
-#    all.
+#    all. The oneshot profile loads only lib/services, so only those two
+#    are required there; the rest follow folder presence (see sync).
 for rel in "${REQUIRED_APP_FILES[@]}"; do
+  if [[ $boot_profile_name == oneshot ]]; then
+    case "$rel" in
+      gen/lib.rb|gen/services.rb) ;;
+      *) continue ;;
+    esac
+  fi
   [[ -f "$app_root/$rel" ]] || errors+=("$rel: core-default require-all file missing — run: $sync_command to seed")
 done
+# Folder without a codegen entry: warn (not an error) so the app decides.
+if [[ -d "$app_root/app" ]]; then
+  codegen_file="$app_root/config/codegen.rb"
+  for folder in lib controllers helpers mailers models forms jobs services; do
+    if [[ -d "$app_root/app/$folder" && -f "$codegen_file" ]] \
+      && ! grep -q "gen/$folder\"" "$codegen_file"; then
+      echo "[snails] warning: app/$folder/ exists but config/codegen.rb does not load gen/$folder.rb — add the require to load it" >&2
+    fi
+  done
+fi
 
 # the core boot chain also requires the app config reopen — sync seeds it
 # once (values are app-owned).
