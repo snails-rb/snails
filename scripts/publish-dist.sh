@@ -65,9 +65,11 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# The dist layout a pin restores — the same five paths verify-pin.sh
-# checks — plus the generated REV file.
-CORE_PATHS=(runtime cli scaffold bin pins.toml LICENSE)
+# The dist layout a pin restores — assembled by the shared engine in
+# cli/dist-assemble.sh (the git pin source assembles the same tree).
+# shellcheck source=cli/dist-assemble.sh
+source "$ROOT/cli/dist-assemble.sh"
+CORE_PATHS=("${DIST_CORE_PATHS[@]}")
 
 usage() {
   cat <<'USAGE'
@@ -313,24 +315,20 @@ trap 'rm -rf "$stage"' EXIT
 
 # The artifact carries its own version metadata. The version label is the
 # release tag when one is being created, otherwise the full rev; the exact
-# rev is always the full commit.
-git -C "$ROOT" archive --format=tar "$rev_full" -- "${CORE_PATHS[@]}" | tar -x -C "$stage"
-printf '%s\n' "$rev_full" > "$stage/REV"
-version_value="${version:-$rev_full}"
-version_file="$stage/runtime/snails/version.rb"
-if [[ ! -f $version_file ]]; then
+# rev is always the full commit. Assembly is the shared engine's job
+# (cli/dist-assemble.sh) — the git pin source assembles the same tree.
+if ! git -C "$ROOT" cat-file -e "$rev_full:runtime/snails/version.rb" 2>/dev/null; then
   echo "[publish-dist] ${rev_full:0:12} does not carry runtime/snails/version.rb — not a version-bearing dist" >&2
   exit 1
 fi
-awk -v version="$version_value" -v rev="$rev_full" '
-  /^[[:space:]]*VERSION = / { print "  VERSION = \"" version "\""; next }
-  /^[[:space:]]*REV = /     { print "  REV = \"" rev "\""; next }
-  { print }
-' "$version_file" > "$version_file.tmp"
-mv "$version_file.tmp" "$version_file"
-if ! grep -Fqx "  VERSION = \"$version_value\"" "$version_file" ||
-   ! grep -Fqx "  REV = \"$rev_full\"" "$version_file"; then
-  echo "[publish-dist] could not stamp $version_file — the revision's metadata format changed" >&2
+version_value="${version:-$rev_full}"
+assemble_rc=0
+assemble_dist_tree "$ROOT" "$rev_full" "$version_value" "$stage" || assemble_rc=$?
+if ((assemble_rc == 2)); then
+  echo "[publish-dist] could not stamp $stage/runtime/snails/version.rb — the revision's metadata format changed" >&2
+  exit 1
+elif ((assemble_rc != 0)); then
+  echo "[publish-dist] could not archive ${rev_full:0:12} — the dist paths could not be read from the revision" >&2
   exit 1
 fi
 tar -cf "$out/dist.tar" -C "$stage" "${CORE_PATHS[@]}" REV
