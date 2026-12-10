@@ -72,4 +72,4 @@ Set `SNALS_REV` back to the version you came from, restore the matching `SPINEL_
 
 `SNALS_SOURCE="checkout"` follows the working tree rather than a release. To move a checkout project back to a published release, set `SNALS_SOURCE="pin"` and the release's `SNALS_REV` before syncing.
 
-[Deploying](25-deploying.md) covers the image rebuild that follows a pin change. [Troubleshooting](27-troubleshooting.md) covers a sync that refuses the declaration.
+[Deploying](25-deploying.md) covers the image rebuild that follows a pin change. [Troubleshooting](28-troubleshooting.md) covers a sync that refuses the declaration.

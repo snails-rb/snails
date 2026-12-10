@@ -109,6 +109,6 @@ The test process doesn't start a worker loop, so a job enqueued from a case runs
 
 `test/support/test.env` holds server-only environment for the test server. Put a test-only `SECRET_KEY_BASE` there when the app signs values. Never a production key. The test process keeps its own environment.
 
-A failed build or boot keeps the server log and names its path. `bin/test --verbose` prints the full log. [Troubleshooting](27-troubleshooting.md) covers the common failure lines.
+A failed build or boot keeps the server log and names its path. `bin/test --verbose` prints the full log. [Troubleshooting](28-troubleshooting.md) covers the common failure lines.
 
 [Local Development](22-local-development.md) covers the server loop. [Deploying](25-deploying.md) covers the image that runs the same binary.

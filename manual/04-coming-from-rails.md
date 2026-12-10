@@ -52,4 +52,4 @@ When you reach for a Rails feature, the replacement is usually one chapter away:
 - Cache: [Caching](18-caching.md)
 - Errors: [Error Handling](20-error-handling.md)
 
-When the replacement isn't there, the [FAQ](28-faq.md) says what isn't included, and [Troubleshooting](27-troubleshooting.md) covers the errors a Rails habit usually produces.
+When the replacement isn't there, the [FAQ](29-faq.md) says what isn't included, and [Troubleshooting](28-troubleshooting.md) covers the errors a Rails habit usually produces.
