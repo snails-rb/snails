@@ -92,4 +92,4 @@ The image is a standard container image. On Fly.io, Cloud Run, Kubernetes, or a 
 
 `bin/build-binary` writes `build/<app>` for a host that runs the binary directly. Install the runtime libraries and time zone data, and run it under a supervisor such as systemd. The binary starts one process. Run multiple copies or containers when you need more capacity. [Concurrency](23-concurrency.md) covers the process model.
 
-[Updating Snails](26-updating-snails.md) covers a framework bump and its rebuild.
+[Updating Snails](27-updating-snails.md) covers a framework bump and its rebuild.

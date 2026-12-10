@@ -146,4 +146,4 @@ Commands:
 snails <version> (rev <commit>)
 ```
 
-[Local Development](22-local-development.md) covers the scripts around the CLI. [Updating Snails](26-updating-snails.md) covers the pin and `sync`.
+[Local Development](22-local-development.md) covers the scripts around the CLI. [Updating Snails](27-updating-snails.md) covers the pin and `sync`.

@@ -32,7 +32,7 @@ For SQLite, the database file under `storage/` survives. Your migration history 
 
 ### Something broke after an update — how do I go back?
 
-Set `SNALS_REV` in `pins.toml` back to the version you came from, restore the matching `SPINEL_REV`, run `snails sync`, and run `bin/test` (see [Updating Snails](26-updating-snails.md)).
+Set `SNALS_REV` in `pins.toml` back to the version you came from, restore the matching `SPINEL_REV`, run `snails sync`, and run `bin/test` (see [Updating Snails](27-updating-snails.md)).
 
 ### Can I use Rails gems?
 
@@ -70,4 +70,4 @@ The path is under `test/`. An unknown path fails with a clear error rather than 
 
 `render(json: record)` uses `as_json` when the record defines it. Otherwise the encoder falls back to `to_s`. Define `as_json` on the model or render a Hash (see [Time, Dates, and JSON](17-time-dates-and-json.md)).
 
-If you have the exact error line, [Troubleshooting](27-troubleshooting.md) lists the actual error lines and their fixes.
+If you have the exact error line, [Troubleshooting](28-troubleshooting.md) lists the actual error lines and their fixes.

@@ -82,7 +82,7 @@ The database is under contention. `Sqlx::Busy` is a SQLite lock wait past `DATAB
 
 ### `pins.toml requires snails vX.Y.Z or newer, but this CLI is ...`
 
-The installed CLI is older than the app's pin. It stops `bin/dev` and `bin/test` because the pinned version expects a newer CLI. Install the pinned release, then run the command again. `which -a snails` shows which install runs first when more than one exists. See [Updating Snails](26-updating-snails.md).
+The installed CLI is older than the app's pin. It stops `bin/dev` and `bin/test` because the pinned version expects a newer CLI. Install the pinned release, then run the command again. `which -a snails` shows which install runs first when more than one exists. See [Updating Snails](27-updating-snails.md).
 
 ### The first `snails new` stops in a compiler build
 
