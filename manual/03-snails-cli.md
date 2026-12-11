@@ -49,6 +49,8 @@ snails new exporter --oneshot
 
 `new` copies the project skeleton, installs the pinned framework, creates the test harness, and prints the next commands. `--scaffold` adds the posts-and-comments demo app. `--database` selects `sqlite` or `postgresql`. `--oneshot` creates a one-shot program instead of a server: no database, no routes — `bin/dev` runs it once and `bin/test` runs its cases against the built binary.
 
+[Running Programs](26-running-programs.md) covers the one-shot program.
+
 ## Everyday commands
 
 `snails generate` adds the files a feature needs. `job_queue` is the only generator:
