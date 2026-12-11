@@ -1,4 +1,6 @@
 class Time
+  def +: (Integer | Snails::Duration other) -> Time
+  def -: (Integer | Snails::Duration other) -> Time
   def beginning_of_minute: () -> Time
   def end_of_minute: () -> Time
   def beginning_of_hour: () -> Time
