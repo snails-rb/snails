@@ -80,6 +80,7 @@ module ActionDispatch
         elsif k == "REMOTE_ADDR"
           r.remote_ip = ActionDispatch::RemoteIp.calculate(
             env["HTTP_X_FORWARDED_FOR"].to_s,
+            env["HTTP_FORWARDED"].to_s,
             value.to_s,
             ActionDispatch::RemoteIp.trusted_proxies
           )
@@ -397,6 +398,7 @@ module ActionDispatch
       r.host = (env["HTTP_HOST"] || env["SERVER_NAME"] || "localhost").to_s
       r.remote_ip = ActionDispatch::RemoteIp.calculate(
         env["HTTP_X_FORWARDED_FOR"].to_s,
+        env["HTTP_FORWARDED"].to_s,
         (env["REMOTE_ADDR"] || "127.0.0.1").to_s,
         ActionDispatch::RemoteIp.trusted_proxies
       )

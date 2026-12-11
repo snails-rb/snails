@@ -90,6 +90,8 @@ The parser has already consumed the body into `params` and `request.request_para
 
 `request.remote_ip` is the client address, not the socket peer. When a proxy sets `X-Forwarded-For`, the dispatcher walks the list from the nearest proxy outward and stops at the first address that isn't a trusted proxy. Addresses further left may be client-supplied, so they don't win.
 
+When `X-Forwarded-For` carries no usable address, the dispatcher reads the standard `Forwarded` header (RFC 7239) instead and walks its `for=` values the same way. When `X-Forwarded-For` carries an address, the dispatcher doesn't consult `Forwarded`, so the two headers never conflict.
+
 The default trusted ranges are the loopback, private, and link-local blocks, for IPv4 and IPv6. A proxy outside those blocks needs an explicit entry in `config/environment.rb`:
 
 ```ruby
@@ -98,7 +100,7 @@ ActionDispatch::RemoteIp.trusted_proxies = ["10.0.0.0/8", "203.0.113.0/24"]
 
 The assignment replaces the whole list, defaults included. An invalid entry raises `ArgumentError` when the app boots.
 
-The walk trusts the chain from the first untrusted hop outward, so it assumes a proxy at the edge sets or appends the header. If clients can reach the app directly, strip `X-Forwarded-For` at the edge first — a direct client can spoof its address otherwise.
+The walk trusts the chain from the first untrusted hop outward, so it assumes a proxy at the edge sets or appends the header. If clients can reach the app directly, strip `X-Forwarded-For` at the edge first — a direct client can spoof its address otherwise. The `Forwarded` fallback carries the same assumption: the edge proxy sets or appends it, or strips a client-supplied one.
 
 ## Cookies
 

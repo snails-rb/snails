@@ -3,6 +3,6 @@ module ActionDispatch
     TRUSTED_PROXIES: Array[String]
     def self.trusted_proxies: () -> Array[String]
     def self.trusted_proxies=: (Array[String] proxies) -> void
-    def self.calculate: (String? forwarded_for, String? remote_addr, Array[String] trusted_proxies) -> String
+    def self.calculate: (String? forwarded_for, String? forwarded, String? remote_addr, Array[String] trusted_proxies) -> String
   end
 end

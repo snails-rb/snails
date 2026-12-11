@@ -5,16 +5,20 @@ require_relative "support/request"
 # `ActionDispatch::RemoteIp` — the client IP behind reverse proxies. The
 # walk starts at the nearest proxy's entry and stops at the first address
 # that is not a trusted proxy, so a client-supplied prefix further left
-# never wins. The dispatch case covers the same rule at the request
+# never wins. `X-Forwarded-For` is the chain that wins whenever it carries
+# a usable address; the RFC 7239 `Forwarded` chain walks only as the
+# fallback behind it, never merged with it and never raising over a
+# conflict. The dispatch cases cover the same rule at the request
 # boundary: a proxied request's `remote_ip` is the forwarded client.
 Snails.env = "test"
 
 class ActionDispatchRemoteIpTest < TestBase
   include TestRequest
 
-  def calculate(forwarded_for, remote_addr, proxies = nil)
+  def calculate(forwarded_for, remote_addr, proxies = nil, forwarded = nil)
     ActionDispatch::RemoteIp.calculate(
       forwarded_for,
+      forwarded,
       remote_addr,
       proxies.nil? ? ActionDispatch::RemoteIp.trusted_proxies : proxies
     )
@@ -64,6 +68,55 @@ class ActionDispatchRemoteIpTest < TestBase
   def test_malformed_entries_are_dropped_before_the_walk
     assert_equal "198.51.100.7", calculate("garbage, 10.0.0.0/8, 198.51.100.7", "10.0.0.9")
     assert_equal "203.0.113.9", calculate("garbage", "203.0.113.9")
+  end
+
+  # `X-Forwarded-For` carries the answer, so a `Forwarded` header next
+  # to it is not consulted at all: the documented edge proxies set the
+  # former themselves and pass the latter through untouched, so the
+  # untouched one must never outrank the set one.
+  def test_the_x_forwarded_for_chain_wins_over_forwarded
+    assert_equal "198.51.100.7", calculate("198.51.100.7", "10.0.0.9", nil, "for=203.0.113.1")
+  end
+
+  # No usable `X-Forwarded-For` address: the standard `Forwarded` chain
+  # walks exactly like it — past the trusted hop to the client that hop
+  # observed. The envelope builder reads the same fallback.
+  def test_forwarded_fallback_walks_the_standard_chain
+    forwarded = "for=198.51.100.7;proto=https, for=10.0.0.2"
+    assert_equal "198.51.100.7", calculate(nil, "10.0.0.9", nil, forwarded)
+    assert_equal "198.51.100.7", calculate("garbage", "10.0.0.9", nil, forwarded)
+    built = ActionDispatch::Request.for({"REMOTE_ADDR" => "10.0.0.9", "HTTP_FORWARDED" => forwarded})
+    assert_equal "198.51.100.7", built.remote_ip
+  end
+
+  # A client that prepends entries to `Forwarded` loses the same way:
+  # the walk stops at the first untrusted node from the right, which is
+  # the last address a trusted proxy actually observed.
+  def test_a_spoofed_forwarded_prefix_never_wins
+    forwarded = "for=1.2.3.4, for=198.51.100.7, for=10.0.0.2"
+    assert_equal "198.51.100.7", calculate(nil, "10.0.0.9", nil, forwarded)
+  end
+
+  # `unknown` and obfuscated nodes name no address, so they drop out
+  # before the walk like malformed `X-Forwarded-For` entries do; a chain
+  # of only those nodes leaves the peer standing.
+  def test_unknown_and_obfuscated_forwarded_nodes_are_dropped
+    forwarded = "for=unknown, for=_hidden, for=198.51.100.7"
+    assert_equal "198.51.100.7", calculate(nil, "10.0.0.9", nil, forwarded)
+    assert_equal "203.0.113.9", calculate(nil, "203.0.113.9", nil, "for=unknown, for=_hidden")
+  end
+
+  # A bracketed IPv6 node answers with the address inside the brackets;
+  # the quoted port after them is not part of the address.
+  def test_a_bracketed_ipv6_forwarded_node_keeps_only_the_address
+    assert_equal "2001:db8::1", calculate(nil, "::1", nil, 'for="[2001:db8::1]:4711"')
+  end
+
+  # Node values may carry a port, and pair keys are case-insensitive, so
+  # a quoted IPv4 node under an uppercase `FOR=` reads the same.
+  def test_a_forwarded_node_may_carry_a_port_and_quotes
+    assert_equal "198.51.100.7", calculate(nil, "10.0.0.9", nil, "for=198.51.100.7:1234")
+    assert_equal "198.51.100.7", calculate(nil, "10.0.0.9", nil, 'FOR="198.51.100.7";Proto=https')
   end
 
   # A peer that is not an IP address (a hostname, an empty string) is
@@ -122,6 +175,14 @@ class ActionDispatchRemoteIpTest < TestBase
       raised = true
     end
     assert_equal true, raised
+
+    raised = false
+    begin
+      ActionDispatch::RemoteIp.parse_forwarded("for=203.0.113.9")
+    rescue NoMethodError
+      raised = true
+    end
+    assert_equal true, raised
   end
 
   # At the dispatch boundary, a request behind a private proxy carries
@@ -138,6 +199,22 @@ class ActionDispatchRemoteIpTest < TestBase
     assert_equal false, wired.nil?
     assert_equal "198.51.100.7", wired.remote_ip unless wired.nil?
   end
+
+  # At the dispatch boundary, a proxy that speaks only the standard
+  # `Forwarded` header still resolves `remote_ip` to the forwarded
+  # client, through the same fallback the unit cases pin.
+  def test_dispatch_calculates_remote_ip_from_forwarded_alone
+    HarnessCurrentProbeController.reset
+    req = build_request("GET", "/current-probe")
+    req.req_headers["forwarded"] = "for=198.51.100.7, for=10.0.0.2"
+    res = Tep::Response.new
+    Snails::Main.dispatch(req, res)
+
+    assert_equal 200, res.status
+    wired = HarnessCurrentProbeController.seen_request
+    assert_equal false, wired.nil?
+    assert_equal "198.51.100.7", wired.remote_ip unless wired.nil?
+  end
 end
 
 FixtureRunner.run(ActionDispatchRemoteIpTest, [
@@ -146,11 +223,18 @@ FixtureRunner.run(ActionDispatchRemoteIpTest, [
   "test_the_walk_stops_at_the_first_untrusted_address_from_the_right",
   "test_when_every_hop_is_trusted_the_leftmost_forwarded_address_stands",
   "test_malformed_entries_are_dropped_before_the_walk",
+  "test_the_x_forwarded_for_chain_wins_over_forwarded",
+  "test_forwarded_fallback_walks_the_standard_chain",
+  "test_a_spoofed_forwarded_prefix_never_wins",
+  "test_unknown_and_obfuscated_forwarded_nodes_are_dropped",
+  "test_a_bracketed_ipv6_forwarded_node_keeps_only_the_address",
+  "test_a_forwarded_node_may_carry_a_port_and_quotes",
   "test_a_non_ip_peer_is_returned_unchanged",
   "test_an_ipv6_chain_walks_past_trusted_hops",
   "test_an_ipv4_mapped_ipv6_client_is_read",
   "test_custom_trusted_proxies_replace_the_default_walk",
   "test_the_setter_validates_entries_at_assignment",
   "test_the_parsers_stay_private",
-  "test_dispatch_calculates_remote_ip_behind_a_proxy"
+  "test_dispatch_calculates_remote_ip_behind_a_proxy",
+  "test_dispatch_calculates_remote_ip_from_forwarded_alone"
 ])

@@ -172,6 +172,7 @@ module Snails
       request_obj.query_string = req.raw_path[qm + 1, req.raw_path.length].to_s unless qm.nil?
       request_obj.remote_ip = ActionDispatch::RemoteIp.calculate(
         req.req_headers.fetch("x-forwarded-for", ""),
+        req.req_headers.fetch("forwarded", ""),
         req.remote_host,
         ActionDispatch::RemoteIp.trusted_proxies
       )
