@@ -19,10 +19,10 @@ module Snails
     def self.month: (Integer n) -> Duration
     def self.years: (Integer n) -> Duration
     def self.year: (Integer n) -> Duration
-    def ago: () -> Time
-    def until: () -> Time
-    def from_now: () -> Time
-    def since: () -> Time
+    def ago: (?Time time) -> Time
+    def until: (?Time time) -> Time
+    def from_now: (?Time time) -> Time
+    def since: (?Time time) -> Time
     def to_i: () -> Integer
     def to_f: () -> Float
     def to_s: () -> String

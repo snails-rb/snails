@@ -83,26 +83,28 @@ module Snails
       new(n * SECONDS_PER_YEAR)
     end
 
-    # the instant this span before now; `until()` is its twin.
+    # the instant this span before `time` (now when omitted); `until()` is its twin.
     #
-    # @return [Time] the current UTC instant shifted back
-    def ago
-      Time.now.utc - @seconds
+    # @param time [Time] the anchor instant
+    # @return [Time] the anchored instant shifted back
+    def ago(time = nil)
+      (time || Time.now.utc) - @seconds
     end
 
-    def until
-      Time.now.utc - @seconds
+    def until(time = nil)
+      ago(time)
     end
 
-    # the instant this span after now; `since()` is its twin.
+    # the instant this span after `time` (now when omitted); `since()` is its twin.
     #
-    # @return [Time] the current UTC instant shifted forward
-    def from_now
-      Time.now.utc + @seconds
+    # @param time [Time] the anchor instant
+    # @return [Time] the anchored instant shifted forward
+    def from_now(time = nil)
+      (time || Time.now.utc) + @seconds
     end
 
-    def since
-      Time.now.utc + @seconds
+    def since(time = nil)
+      from_now(time)
     end
 
     def to_i

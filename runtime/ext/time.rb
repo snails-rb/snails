@@ -34,34 +34,6 @@ class Time
     Snails::DateAndTime::Calculations.end_of_hour(self)
   end
 
-  # ---- duration arithmetic ----
-
-  # this instant shifted by a span. An Integer is taken as seconds, which
-  # is the built-in arithmetic this override extends.
-  #
-  # @param other [Integer, Snails::Duration] seconds or span to add
-  # @return [Time] the shifted instant
-  def +(other)
-    if other.is_a?(Snails::Duration)
-      self + other.to_i
-    else
-      super(other)
-    end
-  end
-
-  # this instant shifted back by a span. An Integer is taken as seconds,
-  # which is the built-in arithmetic this override extends.
-  #
-  # @param other [Integer, Snails::Duration] seconds or span to subtract
-  # @return [Time] the shifted instant
-  def -(other)
-    if other.is_a?(Snails::Duration)
-      self - other.to_i
-    else
-      super(other)
-    end
-  end
-
   # midnight in the receiver's zone; a UTC receiver stays UTC and a fixed-offset
   # receiver keeps that offset.
   #
