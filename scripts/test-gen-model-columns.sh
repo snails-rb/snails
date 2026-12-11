@@ -295,13 +295,15 @@ chk "DATETIME maps to Time?" $? 0
 grep -q 'def integer_columns = %w\[id\]' sqlite/gen/model_columns.rb
 chk "sqlite INTEGER columns are derived" $? 0
 
-# 5c. A project without a schema or a model is a no-op (the boot chain's
-#     seed placeholder stays intact); a model without a schema is refused.
+# 5c. A project without a schema or a model has nothing to generate, but
+#     the boot chain's seed placeholder is seeded when missing; a model
+#     without a schema is refused.
 mk_app noschema
+rm -rf noschema/gen
 bash "$G" noschema >/dev/null 2>&1
 chk "a project without a schema is a no-op" $? 0
-[[ -f noschema/gen/model_columns.rb ]]
-chk "the no-schema path does not create a generated file" $? 1
+cmp -s noschema/gen/model_columns.rb "$ROOT/scaffold/seed/gen/model_columns.rb"
+chk "the no-schema path seeds the placeholder" $? 0
 
 mk_app modelschema
 cat > modelschema/app/models/widget.rb <<'RB'
@@ -315,6 +317,19 @@ if [[ $out == *"no schema file"* ]]; then match=0; else match=1; fi
 chk "the refusal names the missing schema" "$match" 0
 if [[ $out == *"snails migrate dump"* ]]; then repair=0; else repair=1; fi
 chk "the refusal names the dump repair" "$repair" 0
+
+mk_app nogen
+cp canonical.sql nogen/db/schema.sql
+cat > nogen/app/models/widget.rb <<'RB'
+class Widget < Sqlx::Base
+  def self.table_name = "widgets"
+end
+RB
+rm -rf nogen/gen
+bash "$G" nogen >/dev/null 2>&1
+chk "a tree with no gen directory generates" $? 0
+[[ -f nogen/gen/model_columns.rb ]]
+chk "the generated file lands in the created directory" $? 0
 
 # 5d. A model that owns datetime_columns keeps its reader types; the
 #     generated rbs must not seed a conflicting Time? declaration.

@@ -101,7 +101,7 @@ mk_contract_app() {
   cp "$MAIN" "$1/main.rb"
   cp "$ROOT/runtime/snails/health_controller.rb" "$1/$SNAILS_VENDOR_DIR/snails/health_controller.rb"
   cp "$ROOT/scaffold/seed/config/codegen.rb" "$1/config/codegen.rb"
-  for name in lib controllers helpers mailers models forms jobs services; do
+  for name in lib controllers helpers mailers models model_columns forms jobs services route_helpers; do
     cp "$SEED/$name.rb" "$1/gen/$name.rb"
   done
   cat > "$1/config/routes.rb" <<'RB'

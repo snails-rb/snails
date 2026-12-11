@@ -2062,16 +2062,31 @@ cmd_new() {
   # umask, so re-assert it.
   chmod +x "$dir/bin/test" "$dir/bin/dev" "$dir/bin/build-image" "$dir/bin/build-binary" "$dir/bin/compose"
 
-  # Oneshot profile: the server template's database/routes/image files do not
-  # apply. Drop them and stamp the oneshot boot selection, the lite
-  # environment, and the lite codegen list instead — before sync, so the
-  # create-once seeds (config/boot.rb, config/codegen.rb) keep these.
+  # The boot-profile selection, the load list, and the test target are
+  # stamped here so a fresh tree is complete before the nested sync below
+  # vendors the core. Sync seeds these same files only into an existing
+  # tree that lacks them (a pin bump or a deleted file); on a fresh tree
+  # its create-once guards all hit, and sync only vendors, stamps, and
+  # verifies. The seed sources carry no template placeholders, so no
+  # substitution step follows.
   if [[ $profile == oneshot ]]; then
+    # The server template's database/routes/image files do not apply.
+    # Stamp the oneshot boot selection, the lite environment, the lite
+    # codegen list, and the oneshot smoke (which runs the built binary
+    # once) instead of the server /up smoke.
     rm -f "$dir/config/database.rb" "$dir/config/routes.rb" "$dir/Dockerfile" \
       "$dir/compose.sqlite.yml" "$dir/compose.pg.yml" "$dir/.env.sample" "$dir/deploy/Caddyfile"
     cp "$SNAILS_ROOT/scaffold/oneshot/config/boot.rb" "$dir/config/boot.rb"
     cp "$SNAILS_ROOT/scaffold/oneshot/config/environment.rb" "$dir/config/environment.rb"
     cp "$SNAILS_ROOT/scaffold/oneshot/config/codegen.rb" "$dir/config/codegen.rb"
+    cp -R "$SNAILS_ROOT/scaffold/test" "$dir/test"
+    rm -f "$dir/test/up_test.rb" "$dir/test/up_test.rb.expected"
+    cp "$SNAILS_ROOT/scaffold/oneshot/test/oneshot_smoke_test.rb" "$dir/test/oneshot_smoke_test.rb"
+    cp "$SNAILS_ROOT/scaffold/oneshot/test/oneshot_smoke_test.rb.expected" "$dir/test/oneshot_smoke_test.rb.expected"
+  else
+    cp "$SNAILS_ROOT/scaffold/seed/config/boot.rb" "$dir/config/boot.rb"
+    cp "$SNAILS_ROOT/scaffold/seed/config/codegen.rb" "$dir/config/codegen.rb"
+    cp -R "$SNAILS_ROOT/scaffold/test" "$dir/test"
   fi
 
   # The require-all generator is a CLI engine (`bin/snails gen-require-all`):
@@ -2165,20 +2180,9 @@ cmd_new() {
   # `synced` line.
   cmd_sync "$dir" >/dev/null
 
-  # Oneshot profile: the seeded /up smoke belongs to the server profile.
-  # Swap it for the oneshot smoke, which runs the built binary once. Sync
-  # also re-seeds config/database.rb when absent; the oneshot profile has
-  # no database configuration, so drop the seeded file here.
-  if [[ $profile == oneshot ]]; then
-    rm -f "$dir/config/database.rb"
-    rm -f "$dir/test/up_test.rb" "$dir/test/up_test.rb.expected"
-    cp "$SNAILS_ROOT/scaffold/oneshot/test/oneshot_smoke_test.rb" "$dir/test/oneshot_smoke_test.rb"
-    cp "$SNAILS_ROOT/scaffold/oneshot/test/oneshot_smoke_test.rb.expected" "$dir/test/oneshot_smoke_test.rb.expected"
-  fi
-
   # --scaffold: overlay the full API-mode template (posts + nested
   # comments JSON resources, test CRUD cases) — after sync, so the
-  # test target (test_helper.rb and the /up case) is seeded first and
+  # test target (test_helper.rb and the /up case) is stamped first and
   # the template only contributes its own case files there. It redefines
   # the minimal files it needs (main.rb, config/routes.rb, gen/models.rb,
   # gen/controllers.rb), so its versions win. `new` stamps the adapter's
@@ -2198,8 +2202,8 @@ cmd_new() {
 
   # Path helpers: derived from the route table, which is final here (the
   # --scaffold overlay replaced config/routes.rb). The boot chain requires
-  # the file, so generate it before the first boot (sync already
-  # seeded a placeholder).
+  # the file, so generate it before the first boot (the seed placeholder
+  # stamped above is already in place).
   if [[ $profile == all ]]; then
     require_cli_file "$SNAILS_ROOT/cli/gen-route-helpers.sh" "the route-helper generator"
     bash "$SNAILS_ROOT/cli/gen-route-helpers.sh" "$dir" >/dev/null

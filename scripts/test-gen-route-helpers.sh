@@ -90,6 +90,15 @@ chk "the scaffold route derives its name from the path" $? 0
 grep -q '    "/up"' app/gen/route_helpers.rb
 chk "static path is a literal" $? 0
 
+# 1b. A tree with no gen/ directory gets one; gen/ creation is the
+#     generator's, not sync's.
+mk_app nogen "$SCAFFOLD_NEW"
+rm -rf nogen/gen
+bash "$G" nogen >/dev/null 2>&1
+chk "a tree with no gen directory generates" $? 0
+grep -q 'def self.up_path' nogen/gen/route_helpers.rb
+chk "the route helpers land in the created directory" $? 0
+
 # 2. Content-gated write: a second run does not touch the file.
 before="$(stat -c %Y app/gen/route_helpers.rb 2>/dev/null || stat -f %m app/gen/route_helpers.rb)"
 sleep 1
@@ -597,7 +606,7 @@ chk "a path that cannot name a helper is refused" $? 2
 if [[ $out == *"cannot derive a helper name"* ]]; then match=0; else match=1; fi
 chk "the refusal points at as:" "$match" 0
 
-# 6. Refusals: an unreadable row, a missing table, a missing gen/.
+# 6. Refusals: an unreadable row, a missing table.
 cat > unknown.rb <<'RB'
 module Snails
   module RouteTable
@@ -614,10 +623,6 @@ out="$(bash "$G" unknown 2>&1)"
 chk "an unreadable row stops the generator" $? 2
 if [[ $out == *"unknown helper"* ]]; then match=0; else match=1; fi
 chk "the refusal says why" "$match" 0
-rm -rf noget; mkdir -p noget/config
-cp routes-canonical.rb noget/config/routes.rb
-bash "$G" noget >/dev/null 2>&1
-chk "a missing gen/ is a structural error" $? 2
 mkdir -p notable/config notables/gen
 printf 'module Snails\n  module RouteTable\n  end\nend\n' > notable/config/routes.rb
 bash "$G" notable >/dev/null 2>&1

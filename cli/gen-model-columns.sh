@@ -125,7 +125,8 @@ candidate_count="$(wc -l <"$model_files" | tr -d ' ')"
 
 # A project without a schema or a model has nothing to generate. Minimal
 # scaffolds are in this state; the boot chain still requires the seed
-# placeholder, so a no-op keeps that file intact.
+# placeholder, so seed it when missing and otherwise leave it intact.
+# Existence of the placeholder is this generator's contract, not sync's.
 if [[ ! -f $schema_file ]]; then
   if [[ -d $models_dir ]] && grep -R -q 'Sqlx' "$models_dir"; then
     repair_arg="$(app_root_argument "$app_root")"
@@ -133,16 +134,23 @@ if [[ ! -f $schema_file ]]; then
     [[ -n $repair_arg ]] && dump_command+=" $(shell_quote "$repair_arg")"
     die 2 "Sqlx::Base model found but no schema file: $schema_file — run: $dump_command"
   fi
+  if ((check)); then
+    [[ -f "$app_root/gen/model_columns.rb" ]] && exit 0
+    repair_arg="$(app_root_argument "$app_root")"
+    gen_command="snails gen-model-columns"
+    [[ -n $repair_arg ]] && gen_command+=" $(shell_quote "$repair_arg")"
+    die 1 "gen/model_columns.rb is missing — run: $gen_command"
+  fi
+  mkdir -p "$app_root/gen"
+  if [[ ! -f "$app_root/gen/model_columns.rb" ]]; then
+    cp "$GEN_SCRIPTS/../scaffold/seed/gen/model_columns.rb" "$app_root/gen/model_columns.rb"
+  fi
   exit 0
 fi
 
 gen_dir="$app_root/gen"
-if [[ ! -d $gen_dir ]]; then
-  sync_command="snails sync"
-  repair_arg="$(app_root_argument "$app_root")"
-  [[ -n $repair_arg ]] && sync_command+=" $(shell_quote "$repair_arg")"
-  die 2 "no gen/ directory: $gen_dir — run: $sync_command to seed it"
-fi
+# The generator owns gen/ creation; a missing directory is not an error.
+mkdir -p "$gen_dir"
 
 out_rb="$gen_dir/model_columns.rb"
 out_rbs="$gen_dir/model_columns.rbs"
