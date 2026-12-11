@@ -7,8 +7,11 @@ module Sqlx
     # Declares the model's enum mapping as one validated object in a constant:
     # the column it labels, then label => stored value.
     #
-    # The declaration generates no methods. Each member — reader, predicate,
-    # bang writer — is written by hand in the model, as in the example below.
+    # The column generator turns the declaration into the model's members —
+    # the label reader, one predicate per label, and one bang writer per
+    # label (when the table carries `updated_at`) — in the generated reader
+    # module, as spelled out below. A member the model defines itself wins
+    # over the generated one.
     #
     # @param column [Symbol, String] the integer column the labels name. The
     #   writer writes this column, so readers and writes cannot disagree about
@@ -22,8 +25,8 @@ module Sqlx
     #   an empty declaration, a non-Symbol key, a non-Integer value, or a
     #   duplicated value (two labels sharing one stored value would alias
     #   each other silently)
-    # @example standard implementation form — the reader and predicate are
-    #   hand-written one-liners (endless def); the predicate queries the
+    # @example standard implementation form — the members below are what the
+    #   generator emits from the declaration. The predicate queries the
     #   declaration directly so an unknown label raises instead of the
     #   predicate answering false forever. The bang writer writes through the
     #   declaration's `writer`, then syncs the row's stored value so the same

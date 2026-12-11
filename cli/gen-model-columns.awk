@@ -251,17 +251,69 @@ function parse_column_item(table, item,    s, name, rest, up, cut, candidates, c
 # ---------------------------------------------------------------- models ---
 
 # One line per model, tab separated, from gen-model-columns-ast.awk:
-#   <path> <declared class> <table> <datetime override> <date override> <json columns> <boolean override> <boolean columns>
+#   <path> <declared class> <table> <datetime override> <date override> <json columns> <boolean override> <boolean columns> <enums>
 # "-" marks an empty list. The declared name is the authority; the file's
 # folder is a layout choice, not part of the name. The class and the table
 # must stay unique: two files attaching to one class would emit the same
 # modules twice, and two models cannot share one schema entry.
+# Parse one model's enum specs (CONST:column=label=value|label=value, enums
+# joined by ";") and check them against the schema: the column must exist in
+# the model's table as an integer column, carry at most one enum, and the
+# generated predicate/bang names must not collide with each other or with a
+# column reader.
+function parse_enums(class_name, text, file,    specs, n, i, spec, colon, rest, eqpos, const_name, col, pairs, table, idx2, j2, npairs2, pair_arr2, label2) {
+  model_enum_count[class_name] = 0
+  if (text == "-" || text == "") return
+  n = split(text, specs, ";")
+  for (i = 1; i <= n; i++) {
+    spec = specs[i]
+    colon = index(spec, ":")
+    rest = substr(spec, colon + 1)
+    eqpos = index(rest, "=")
+    if (colon == 0 || eqpos == 0) die(file ": unreadable enum declaration: " spec)
+    const_name = substr(spec, 1, colon - 1)
+    col = substr(rest, 1, eqpos - 1)
+    pairs = substr(rest, eqpos + 1)
+    if ((class_name, col) in model_enum_by_column) {
+      die(file ": enum " const_name " and enum " enum_const[class_name, model_enum_by_column[class_name, col]] " both declare column " col " in " class_name)
+    }
+    model_enum_count[class_name]++
+    enum_const[class_name, model_enum_count[class_name]] = const_name
+    enum_column[class_name, model_enum_count[class_name]] = col
+    enum_pairs[class_name, model_enum_count[class_name]] = pairs
+    model_enum_by_column[class_name, col] = model_enum_count[class_name]
+  }
+  table = model_table[class_name]
+  for (i = 1; i <= column_count[table]; i++) {
+    generated_method[class_name, column_name[table, i]] = 1
+  }
+  for (idx2 = 1; idx2 <= model_enum_count[class_name]; idx2++) {
+    col = enum_column[class_name, idx2]
+    const_name = enum_const[class_name, idx2]
+    if (!((table, col) in column_index)) {
+      die(file ": enum " const_name " column " table "." col " is not in db/schema.sql")
+    }
+    if (!column_is_integer(table, column_index[table, col])) {
+      die(file ": enum " const_name " column " table "." col " is not an integer column")
+    }
+    npairs2 = split(enum_pairs[class_name, idx2], pair_arr2, "|")
+    for (j2 = 1; j2 <= npairs2; j2++) {
+      label2 = substr(pair_arr2[j2], 1, index(pair_arr2[j2], "=") - 1)
+      if ((class_name, label2 "?") in generated_method || (class_name, label2 "!") in generated_method) {
+        die(file ": enum " const_name " label " label2 " generates a duplicate method in " class_name)
+      }
+      generated_method[class_name, label2 "?"] = 1
+      generated_method[class_name, label2 "!"] = 1
+    }
+  }
+}
+
 function read_model_facts(facts,    line, count, field, i, class_name,
                           col_count, col) {
   while ((getline line < facts) > 0) {
     if (line == "") continue
     count = split(line, field, "\t")
-    if (count != 8) die("internal: unreadable model fact: " line)
+    if (count != 9) die("internal: unreadable model fact: " line)
     class_name = field[2]
     if (class_name in model_file) {
       die(field[1] ": model " class_name " is already declared in " model_file[class_name])
@@ -287,6 +339,7 @@ function read_model_facts(facts,    line, count, field, i, class_name,
       for (i = 1; i <= col_count; i++)
         if (col[i] != "") model_boolean_declared[class_name SUBSEP col[i]] = 1
     }
+    parse_enums(class_name, field[9], field[1])
     model_count++
     model_order[model_count] = class_name
   }
@@ -394,7 +447,7 @@ function any_model_has_date(    m, table, i) {
   return 0
 }
 
-function emit_rb(class_name,    table, i, col, count, part, module_body, attach_body) {
+function emit_rb(class_name,    table, i, col, count, part, module_body, attach_body, eidx, const_full, npairs, pair_arr, kv, label, has_ts, j) {
   table = model_table[class_name]
   count = split(class_name, part, "::")
   module_body = indent_of(count + 1)
@@ -413,6 +466,31 @@ function emit_rb(class_name,    table, i, col, count, part, module_body, attach_
   emit_wrapper(out_rb, "GeneratedModelReaders", class_name)
   for (i = 1; i <= column_count[table]; i++) {
     col = column_name[table, i]
+    # An enum column's reader converts the stored value to its label, and
+    # each label gets a predicate plus — only when the table carries
+    # `updated_at`, which the writer stamps — a bang writer that syncs the
+    # row's stored value after the write lands. The constant is referenced
+    # from the top level: inside the generated module, an unqualified or
+    # class-relative path would resolve through the generated wrapper
+    # module of the same name, not the model class.
+    if ((class_name, col) in model_enum_by_column) {
+      eidx = model_enum_by_column[class_name, col]
+      const_full = "::" class_name "::" enum_const[class_name, eidx]
+      print module_body "def " col " = " const_full ".label(read_attribute(:" col "))" > out_rb
+      has_ts = ((table, "updated_at") in column_index)
+      npairs = split(enum_pairs[class_name, eidx], pair_arr, "|")
+      for (j = 1; j <= npairs; j++) {
+        label = substr(pair_arr[j], 1, index(pair_arr[j], "=") - 1)
+        print module_body "def " label "? = " const_full ".label?(read_attribute(:" col "), :" label ")" > out_rb
+        if (has_ts) {
+          print module_body "def " label "!" > out_rb
+          print module_body "  " const_full ".writer(table: \"" table "\").write!(id, :" label ")" > out_rb
+          print module_body "  @attrs[:" col "] = " const_full ".value(:" label ")" > out_rb
+          print module_body "end" > out_rb
+        }
+      }
+      continue
+    }
     print module_body "def " col " = read_attribute(:" col ")" > out_rb
   }
   emit_wrapper_end(out_rb, class_name)
@@ -428,7 +506,7 @@ function emit_rb(class_name,    table, i, col, count, part, module_body, attach_
   print "" > out_rb
 }
 
-function emit_rbs(class_name,    table, i, col, count, part, module_body, attach_body) {
+function emit_rbs(class_name,    table, i, col, count, part, module_body, attach_body, eidx, npairs, pair_arr, label, has_ts, j) {
   table = model_table[class_name]
   count = split(class_name, part, "::")
   module_body = indent_of(count + 1)
@@ -447,6 +525,21 @@ function emit_rbs(class_name,    table, i, col, count, part, module_body, attach
   emit_wrapper(out_rbs, "GeneratedModelReaders", class_name)
   for (i = 1; i <= column_count[table]; i++) {
     col = column_name[table, i]
+    # An enum column reads as its label: String?, because `label` answers nil
+    # for a stored value no label names. Its predicates and bang writers
+    # seed alongside, matching the generated Ruby members.
+    if ((class_name, col) in model_enum_by_column) {
+      eidx = model_enum_by_column[class_name, col]
+      print module_body "attr_reader " col ": String?" > out_rbs
+      has_ts = ((table, "updated_at") in column_index)
+      npairs = split(enum_pairs[class_name, eidx], pair_arr, "|")
+      for (j = 1; j <= npairs; j++) {
+        label = substr(pair_arr[j], 1, index(pair_arr[j], "=") - 1)
+        print module_body "def " label "?: () -> bool" > out_rbs
+        if (has_ts) print module_body "def " label "!: () -> nil" > out_rbs
+      }
+      continue
+    }
     # Every column gets a default reader type. A model's own method wins over
     # the included reader at runtime, and its .rbs declaration wins over this
     # module's attr_reader, so the generator does not skip either one.

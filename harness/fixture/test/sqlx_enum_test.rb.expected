@@ -10,4 +10,6 @@ ok test_enum_writer_from_declaration
 ok test_enum_writer_answers_nil
 ok test_enum_writer_unknown_label_raises
 ok test_enum_writer_missing_row_raises
-EnumTest: 12 tests passed
+ok test_generated_enum_members_end_to_end
+ok test_generated_enum_bang_missing_row_raises
+EnumTest: 14 tests passed

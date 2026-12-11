@@ -95,24 +95,30 @@ end
 
 ## Enums
 
-An integer column with a fixed set of labels can declare a validated enum. The declaration names its column, stores the mapping once, and provides `label`, `label?`, and `writer`. It doesn't generate methods, so the model writes the small members it wants:
+An integer column with a fixed set of labels can declare a validated enum. The declaration names its column and stores the mapping once. The column generator reads the declaration and generates the members into `gen/model_columns.rb`, beside the column readers:
 
 ```ruby
 class Post < Sqlx::Base
   STATUS = enum(:status, draft: 0, published: 1, archived: 2)
 
   def self.table_name = "posts"
-
-  def status = STATUS.label(read_attribute(:status))
-  def published? = STATUS.label?(read_attribute(:status), :published)
-  def published!
-    STATUS.writer(table: "posts").write!(id, :published)
-    @attrs[:status] = STATUS.value(:published)
-  end
 end
 ```
 
-`enum` rejects a column that is neither a Symbol nor a String, an empty declaration, a non-Symbol label, a non-Integer value, and a repeated value at load. `label` returns `nil` for an unknown stored value; `value` and the predicate raise for a label the declaration no longer declares, and `value` accepts labels only. `writer(...).write!` updates the column and `updated_at` in one statement, matching the row by id, and raises `Sqlx::RecordNotFound` when no row has that id. The table must have `updated_at`. A bang writer syncs `@attrs` after the write, so the predicates on the same instance answer for the new state. When a multi-column write passes a status through `update!`, convert the label with `STATUS.value(...)` instead of writing the stored integer as a literal.
+For each enum, the generated file carries a label reader for the column, one predicate per label, and one bang writer per label:
+
+```ruby
+def status = ::Post::STATUS.label(read_attribute(:status))
+def published? = ::Post::STATUS.label?(read_attribute(:status), :published)
+def published!
+  ::Post::STATUS.writer(table: "posts").write!(id, :published)
+  @attrs[:status] = ::Post::STATUS.value(:published)
+end
+```
+
+Edit the declaration or the schema, never the generated file. A member the model defines itself wins over the generated one, as with column readers. The bang writer syncs `@attrs` after the write, so the predicates on the same instance answer for the new state. A table without `updated_at` gets no bang writers: the writer stamps `updated_at`, so the generator omits them instead of generating a write that fails at the driver.
+
+`enum` rejects a column that is neither a Symbol nor a String, an empty declaration, a non-Symbol label, a non-Integer value, and a repeated value at load. The generator also refuses a column that is not in the schema or not an integer column, a label that cannot name a method, and two enums whose labels would generate the same method. `label` returns `nil` for an unknown stored value; `value` and the predicate raise for a label the declaration no longer declares, and `value` accepts labels only. `writer(...).write!` updates the column and `updated_at` in one statement, matching the row by id, and raises `Sqlx::RecordNotFound` when no row has that id. When a multi-column write passes a status through `update!`, convert the label with `STATUS.value(...)` instead of writing the stored integer as a literal.
 
 ## The `.rbs` sidecar
 

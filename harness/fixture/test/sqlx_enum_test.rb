@@ -14,6 +14,14 @@ class EnumTest < TestBase
     TestDatabase.drop_tables!("things")
     TestDatabase.exec("CREATE TABLE things (id INTEGER PRIMARY KEY, status INTEGER NOT NULL, updated_at DATETIME)")
     TestDatabase.exec("INSERT INTO things (status) VALUES (0), (1)")
+    TestDatabase.drop_tables!("enum_widgets")
+    TestDatabase.exec("CREATE TABLE enum_widgets (id INTEGER PRIMARY KEY, status INTEGER NOT NULL, created_at DATETIME, updated_at DATETIME)")
+    TestDatabase.exec("INSERT INTO enum_widgets (id, status) VALUES (1, 0), (2, 1)")
+  end
+
+  def widget_cell(id, col)
+    rows = Sqlx::Base.rows_by_sql("SELECT #{col} FROM enum_widgets WHERE id = ?", [id])
+    rows.empty? ? nil : rows[0][col]
   end
 
   def cell(id, col)
@@ -171,6 +179,35 @@ class EnumTest < TestBase
     end
     raise "expected Sqlx::RecordNotFound from EnumWriter#write!"
   end
+
+  # Generated members end to end on a real model instance: the generator's
+  # label reader and predicate read the stored value, and the bang write
+  # lands in the table and syncs the instance, so the same object answers
+  # for the new state.
+  def test_generated_enum_members_end_to_end
+    widget = EnumWidget.new(id: 1, status: 0)
+    assert_equal "draft", widget.status
+    assert_equal true, widget.draft?
+    assert_equal false, widget.published?
+    widget.published!
+    assert_equal "published", widget.status
+    assert_equal true, widget.published?
+    assert_equal 1, widget_cell(1, "status")
+    assert_equal false, widget_cell(1, "updated_at").nil?
+  end
+
+  # A generated bang writer for a row that does not exist raises, and the
+  # failed write leaves the instance's state untouched.
+  def test_generated_enum_bang_missing_row_raises
+    widget = EnumWidget.new(id: 99, status: 0)
+    begin
+      widget.published!
+    rescue Sqlx::RecordNotFound
+      assert_equal true, widget.draft?
+      return
+    end
+    raise "expected Sqlx::RecordNotFound from a generated bang writer"
+  end
 end
 
 # The standard-form model: the declaration owns the mapping and
@@ -212,5 +249,7 @@ FixtureRunner.run(EnumTest, [
   "test_enum_writer_from_declaration",
   "test_enum_writer_answers_nil",
   "test_enum_writer_unknown_label_raises",
-  "test_enum_writer_missing_row_raises"
+  "test_enum_writer_missing_row_raises",
+  "test_generated_enum_members_end_to_end",
+  "test_generated_enum_bang_missing_row_raises"
 ])

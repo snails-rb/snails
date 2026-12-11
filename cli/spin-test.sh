@@ -143,6 +143,11 @@ fi
 # --build-only, the bundle path).
 "$CLI" gen-require-all "$SPIN_ROOT" >&2 || die "require-all generation failed (update the CLI if it predates bin/snails gen-require-all)"
 
+# Model columns: the fixture's EnumWidget model carries generated readers
+# and enum members, so the schema-derived file refreshes here too. A tree
+# with no schema or model seeds the placeholder and stays a no-op.
+"$CLI" gen-model-columns "$SPIN_ROOT" >&2 || die "model-columns generation failed (update the CLI if it predates bin/snails gen-model-columns)"
+
 # Case files: Ruby's Dir.glob(`**/*_test.rb`) semantics — hidden entries
 # are skipped, and the list is byte-sorted (the same contract as the
 # previous runner, so selection and the entry order do not drift).
