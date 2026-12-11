@@ -1,22 +1,22 @@
 # Running Programs
 
-A Snails program runs in one of three ways. The difference is who starts it and how you check that it worked — not what the code does.
+A Snails app runs as a server app or a one-shot app. The difference is what triggers the work, how you check that it worked, and what the app can reach. It is not the language you write.
 
-| Type | Started by | Ships as | Database | You check |
+| Type | Triggered by | Runs as | Database | You check |
 |---|---|---|---|---|
-| Server app | an HTTP request | a long-running binary | yes | the HTTP response |
-| Oneshot | cron, a timer, or CI | a short-lived binary | optional | the exit code |
-| Job | the app's queue | inside the server process | yes | the queue row |
+| Server app | an HTTP request | a long-running process | yes | the HTTP response |
+| One-shot app | cron, a timer, CI, or a person at a shell | a short-lived process | no | the exit code |
+| Job | the app's queue | inside the server process | only with the DB queue | the job's log or queue record |
 
-A job is not a fourth type. It is work the server already owns, and [Background Jobs](15-background-jobs.md) covers its contract.
+A job is not a separate app; it is work inside the server, and [Background Jobs](15-background-jobs.md) covers its contract.
 
-An in-app task is not on this list. It is a one-off command an operator runs against the app's own data. Scheduled work belongs to jobs. There is no entry point for the one-off case yet. Do not build a separate app for it.
+A one-off command an operator runs against the app's own data is not on this list. Work the app schedules itself belongs to jobs. Snails has no command for a one-off operator task. A separate app can't reach the app's data, so keep the command in the app.
 
 ## Server app
 
-This is the default. `snails new myapp` creates it. `bin/dev` serves `GET /up`. Use it when requests drive the work, or when a queue, a scheduler, and the HTTP surface belong in one process. [Deploying](25-deploying.md) covers shipping it.
+It's the default. `snails new myapp` creates it. It handles requests, and `bin/dev` serves `GET /up`. Use it when requests drive the work, or when a queue, a scheduler, and the HTTP surface belong in one process. [Deploying](25-deploying.md) covers shipping it.
 
-## Oneshot app
+## One-shot app
 
 Create one with a flag:
 
@@ -32,9 +32,9 @@ snails new exporter --oneshot
   bin/build-binary build the oneshot binary
 ```
 
-The project has no database, no routes, and no server. Build a separate binary when it has to run somewhere the server stack does not go. Build it when all it needs to do is run once and report back through its exit code. Work that needs the app's models and configuration — a data fix, a seed, a backfill — stays in the app that owns the data.
+The project has no database, no routes, and no server. Choose this type when the program has to run where the server stack doesn't go, or when it only needs to run once and report through its exit code. Work that needs the app's models and configuration — a data fix, a seed, a backfill — stays in the app that owns the data.
 
-Define the work as `Snails::Main.oneshot_run` in `config/environment.rb`. The method receives the process arguments and returns the exit code:
+Define `Snails::Main.oneshot_run` in `config/environment.rb`. The method receives the process arguments and returns the exit code:
 
 ```ruby
 # config/environment.rb
@@ -47,13 +47,21 @@ module Snails
 end
 ```
 
-Return an `Integer` to set the exit code. Any other value means 0. A failure prints one line to stderr and exits 1. `--help` as the only argument prints usage and exits 0. Put the real work in `app/services/`, a plain class with no framework base class. Keep `oneshot_run` to argument handling and the call.
+Return an `Integer` to set the exit code. Any other value means 0. A failure prints one line to stderr and exits 1. `--help` as the only argument prints usage and exits 0.
 
-The binary reads its settings from the environment. Your scheduler supplies them. A missing required value stops the run at entry, before any work happens. How you schedule it depends on the host. Ubuntu hosts use cron. Hosts without cron use a systemd timer. Check the unit files into the app repository. The next person who opens the project sees the same scheduling the host runs.
+Put the real work in a plain class under `app/services/` with no framework base class. Keep `oneshot_run` to argument handling and the call.
 
-### Test a oneshot
+The binary reads its settings from the environment. Your scheduler supplies them.
 
-`bin/test` builds the binary and runs your cases against it as a subprocess. A case inherits from `Snails::Harness::OneshotTest`. It runs the binary with `run_oneshot`:
+Read required settings at the top of `oneshot_run`, so a missing value stops the run before any work starts.
+
+How you schedule it depends on the host. Ubuntu nodes use cron; Arch and other hosts without cron use a systemd timer.
+
+Keep the schedule in the repo: unit files or a crontab file, so the next person sees the schedule the host runs.
+
+### Test a one-shot
+
+Run `bin/test`. It builds the binary and runs your cases against it as a subprocess. A case inherits from `Snails::Harness::OneshotTest`. It runs the binary with `run_oneshot`:
 
 ```ruby
 require_relative "support/test_helper"
@@ -68,13 +76,19 @@ if Snails::Harness.file_selected?
 end
 ```
 
-`run_oneshot` starts from the test process's environment, merges in `test/support/test.env` (`SNAILS_ENV=test` by default), and applies the per-call `env:` overrides last. If your exporter pushes to a service, the receiving end is test support code in your app. The harness runs the binary and hands you the result; it does not impersonate the service. Assertions are the shared ones — `assert_equal` on the exit status, for example. [Testing](24-testing.md) covers the full set.
+`run_oneshot` starts from the test process's environment, merges in `test/support/test.env` (`SNAILS_ENV=test` by default), and applies the per-call `env:` overrides last. If your exporter calls a service, that service is test support code in your app. The harness runs the binary and returns the result; it doesn't stand in for the service. Use the same assertions as other tests: `assert_equal` on the exit status, for example. [Testing](24-testing.md) covers the full set.
 
-### Ship a oneshot
+### Ship a one-shot
 
-`bin/build-binary` produces one native binary. Copy it to the host, write its environment file beside it (mode `600`), and point your scheduler at it. There is no image and no compose file for this type. [Deploying](25-deploying.md) covers the server image recipes.
+Run `bin/build-binary`. It produces one native binary at `build/<app>`. Copy it to the host and install the same runtime libraries and time zone data a server binary needs. [Deploying](25-deploying.md) covers the list.
 
-On a host with systemd, trigger the binary from a timer. Check both unit files into your app repository:
+Write the environment file to `/etc/<app>.env` with mode `600`, and point your scheduler at the binary. There's no image or compose file for this type.
+
+On a host with systemd, trigger the binary from a timer. Create a system user and check both unit files into your app repository:
+
+```sh
+useradd --system --no-create-home host-metrics-producer
+```
 
 ```ini
 # host-metrics-producer.service
@@ -83,6 +97,8 @@ Description=Host metrics producer (oneshot)
 
 [Service]
 Type=oneshot
+EnvironmentFile=/etc/host-metrics-producer.env
+User=host-metrics-producer
 ExecStart=/usr/local/bin/host-metrics-producer
 ```
 
@@ -106,8 +122,14 @@ systemctl daemon-reload
 systemctl enable --now host-metrics-producer.timer
 ```
 
-Cron is the same shape on Ubuntu hosts: a `* * * * *` entry pointing at the binary.
+Check the last run's exit status with `systemctl status host-metrics-producer.service` or `journalctl -u host-metrics-producer.service`.
 
-## Which type
+On a host that runs cron, the schedule is one line. Source the environment file, run the binary, and record the exit code:
 
-Ask who starts the program. A request means a server app. The app's own scheduler means a job. Anything else — cron, a timer, a person at a shell on a host without the server — means a oneshot, unless the work needs the app's data. If it does, keep the work in the app. The types differ in deployment, not in what the code may touch.
+```sh
+* * * * * set -a; . /etc/host-metrics-producer.env; set +a; /usr/local/bin/host-metrics-producer >> /var/log/host-metrics-producer.log 2>&1; echo "exit $?" >> /var/log/host-metrics-producer.log
+```
+
+## Choose the type
+
+Ask what triggers the work. An HTTP request handled before the response means a server app. Work the app runs in the background means a job, whether a request or the scheduler enqueues it. Something outside the app — cron, a timer, CI, a person at a shell — means a one-shot app, unless the work needs the app's data. The types differ in what starts them and what they can reach: a one-shot app has no database or models, so data work stays in the server app.
