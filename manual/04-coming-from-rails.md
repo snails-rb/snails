@@ -1,6 +1,6 @@
 # Coming from Rails
 
-If you know Rails, you already know most of Snails. You declare routes the same way, controllers respond with JSON instead of server-rendered views, and models are plain classes over your tables. This chapter translates the Rails habits you bring: where routes live now, what replaces Active Record, and which Rails features you won't find here.
+If you know Rails, you already know most of Snails. You declare routes the same way, controllers respond with JSON instead of server-rendered views, and models are plain classes over your tables. This chapter translates the Rails habits you bring: where routes live now, what replaces Active Record, and which Rails features you won't find here. [Rails-style Guide](32-rails-style-guide.md) covers where the code goes inside each file.
 
 ## What stays the same
 
