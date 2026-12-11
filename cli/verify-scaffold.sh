@@ -163,7 +163,8 @@ fi
 
 # 2. the core-default require-all files: the core boot chain requires them
 #    all. The oneshot profile loads only lib/services, so only those two
-#    are required there; the rest follow folder presence (see sync).
+#    are required there; the rest follow folder presence (see
+#    gen-require-all, which owns creating them at the build gate).
 for rel in "${REQUIRED_APP_FILES[@]}"; do
   if [[ $boot_profile_name == oneshot ]]; then
     case "$rel" in
@@ -171,7 +172,15 @@ for rel in "${REQUIRED_APP_FILES[@]}"; do
       *) continue ;;
     esac
   fi
-  [[ -f "$app_root/$rel" ]] || errors+=("$rel: core-default require-all file missing — run: $sync_command to seed")
+  if [[ ! -f "$app_root/$rel" ]]; then
+    case "$rel" in
+      gen/route_helpers.rb) gen_command="snails gen-route-helpers" ;;
+      gen/model_columns.rb) gen_command="snails gen-model-columns" ;;
+      *) gen_command="snails gen-require-all" ;;
+    esac
+    [[ -n $sync_arg ]] && gen_command+=" $(shell_quote "$sync_arg")"
+    errors+=("$rel: core-default require-all file missing — run: $gen_command to regenerate")
+  fi
 done
 # Folder without a codegen entry: warn (not an error) so the app decides.
 if [[ -d "$app_root/app" ]]; then

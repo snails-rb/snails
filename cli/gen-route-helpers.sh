@@ -355,12 +355,8 @@ routes_file="$app_root/config/routes.rb"
 [[ -f $routes_file ]] || die 2 "no route table: $routes_file — restore config/routes.rb (a scaffolded app declares GET /up)"
 
 gen_dir="$app_root/gen"
-if [[ ! -d $gen_dir ]]; then
-  repair_arg="$(app_root_argument "$app_root")"
-  sync_command="snails sync"
-  [[ -n $repair_arg ]] && sync_command+=" $(shell_quote "$repair_arg")"
-  die 2 "no gen/ directory: $gen_dir — run: $sync_command to seed it"
-fi
+# The generator owns gen/ creation; a missing directory is not an error.
+mkdir -p "$gen_dir"
 
 out="$gen_dir/route_helpers.rb"
 

@@ -208,6 +208,13 @@ mk_app minimal
 rm -rf minimal/app/forms
 bash "$G" minimal >/dev/null 2>&1
 chk "a tree without forms exits cleanly" $? 0
+mk_app nogen
+cp post_form.rb nogen/app/forms/post_form.rb
+rm -rf nogen/gen
+bash "$G" nogen >/dev/null 2>&1
+chk "a tree with no gen directory generates" $? 0
+[[ -f nogen/gen/form_readers.rb ]]
+chk "the form readers land in the created directory" $? 0
 
 # 5. Two forms in one file both get readers.
 mk_app pair

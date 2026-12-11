@@ -133,41 +133,24 @@ fi
 # chain requires `config/database`), so the vendored core carries both
 # backends with no such file and stays byte-identical across adapters.
 
-# App tree: the gen/* require-all files, config/application.rb,
-# config/environment.rb, and the config/database.rb configuration (all
-# required by the core boot chain) are core defaults, so missing files are
-# created from the scaffold seed (created once; contents are app-owned
-# afterwards, and sync never rewrites them). This seeding fills gaps in an
-# existing tree — a pin bump whose new boot chain requires a file the
-# tree predates, or a deleted file. `snails new` stamps its own complete
-# copy of a fresh tree before it calls sync, so a fresh run's guards all
-# hit and sync only vendors and verifies. Then verify the scaffold contract
+# App tree: config/application.rb, config/environment.rb, and the
+# config/database.rb configuration (all required by the core boot chain)
+# are core defaults, so missing files are created from the scaffold seed
+# (created once; contents are app-owned afterwards, and sync never
+# rewrites them). This seeding fills gaps in an existing tree — a pin
+# bump whose new boot chain requires a file the tree predates, or a
+# deleted file. `snails new` stamps its own complete copy of a fresh
+# tree before it calls sync, so a fresh run's guards all hit and sync
+# only vendors and verifies. The gen/* files are not seeded here: new
+# stamps them on a fresh tree and the generators create or refresh them
+# at the build gate, so a missing gen file is left for verify to name
+# and the gate to repair. Then verify the scaffold contract
 # (canonical byte match + GET /up + single definition — compare only, exit 1
 # on violation).
 # Runtime-only staging trees (no config/ and no app/, e.g. --check) have
 # no app contract and are skipped.
 if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
-  # Folder-triggered seeding matches gen-require-all: a group gets its spec
-  # file when the app folder exists (or the boot chain requires it). Groups
-  # with neither stay absent — the generator creates them on demand.
   boot_profile_name="$(boot_profile_for "$APP_ROOT" 2>/dev/null || true)"
-  for name in lib controllers helpers mailers models model_columns forms jobs services route_helpers; do
-    dst="$APP_ROOT/gen/$name.rb"
-    [[ -f $dst ]] && continue
-    seed_it=0
-    if [[ -d $APP_ROOT/app/$name ]]; then
-      seed_it=1
-    elif [[ $name == lib || $name == services ]]; then
-      seed_it=1
-    elif [[ $boot_profile_name != oneshot ]]; then
-      seed_it=1
-    fi
-    if ((seed_it)); then
-      mkdir -p "$APP_ROOT/gen"
-      cp "$SNAILS_ROOT/scaffold/seed/gen/$name.rb" "$dst"
-      created_from_scaffold "$dst"
-    fi
-  done
 
   # The app load list — seeded once like config/application.rb. It requires
   # the generated gen/*.rb lists, and the boot chain requires this file only.

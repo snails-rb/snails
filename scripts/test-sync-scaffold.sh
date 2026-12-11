@@ -294,16 +294,17 @@ sed -i 's|"/up"|"/nope"|' s-bad/config/routes.rb
 bash "$SR" s-bad >/dev/null 2>&1
 chk "sync fails without /up" $? 1
 
-# Missing require-all files are created by sync from the scaffold seed
-# (create once — contents are app-owned afterwards)
+# Missing require-all files are the generators' to create, not sync's:
+# sync vendors the core, then fails verification naming the generator
+# repair. The build gate (which runs the generators first) recreates them.
 mk_contract_app s-seed
 rm s-seed/gen/jobs.rb s-seed/gen/services.rb s-seed/gen/forms.rb
-bash "$SR" s-seed >/dev/null
-chk "sync creates missing require-all files" $? 0
-[[ -f s-seed/gen/jobs.rb && -f s-seed/gen/services.rb && -f s-seed/gen/forms.rb ]]
-chk "seed files exist after sync" $? 0
-grep -q 'Loads every ActiveJob subclass' s-seed/gen/jobs.rb
-chk "seed content installed" $? 0
+bash "$SR" s-seed >s-seed.out 2>&1
+chk "sync fails on a missing require-all file" $? 1
+[[ ! -f s-seed/gen/jobs.rb && ! -f s-seed/gen/services.rb && ! -f s-seed/gen/forms.rb ]]
+chk "sync does not seed require-all files" $? 0
+grep -q 'gen/jobs.rb: core-default require-all file missing' s-seed.out && grep -q 'snails gen-require-all' s-seed.out
+chk "the failure names the generator repair" $? 0
 
 mkdir -p s-rt
 bash "$SR" s-rt >/dev/null 2>&1

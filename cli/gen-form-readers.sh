@@ -77,12 +77,8 @@ gen_dir="$app_root/gen"
 # A minimal app has no forms directory and no generated file to keep fresh.
 [[ -d $app_dir ]] || exit 0
 [[ -d $forms_dir ]] || exit 0
-if [[ ! -d $gen_dir ]]; then
-  repair_arg="$(app_root_argument "$app_root")"
-  sync_command="snails sync"
-  [[ -n $repair_arg ]] && sync_command+=" $(shell_quote "$repair_arg")"
-  die 2 "no gen/ directory: $gen_dir — run: $sync_command"
-fi
+# The generator owns gen/ creation; a missing directory is not an error.
+mkdir -p "$gen_dir"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
