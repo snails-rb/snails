@@ -221,6 +221,10 @@ class ExtTest < TestBase
     assert_equal false, t.on_weekday?
     assert_equal true, t.on_wday?(0)
     assert_equal 0, t.in_time_zone("UTC").utc_offset
+    assert_equal Time.local(2026, 10, 21, 13, 45, 30), 3.days.since(t)
+    assert_equal Time.local(2026, 10, 21, 13, 45, 30), 3.days.from_now(t)
+    assert_equal Time.local(2026, 10, 15, 13, 45, 30), 3.days.ago(t)
+    assert_equal Time.local(2026, 10, 15, 13, 45, 30), 3.days.until(t)
   end
 
   # The stored-time codecs: a stored column text parses back (fixed
