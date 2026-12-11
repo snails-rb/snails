@@ -7,12 +7,19 @@ module Sqlx
     # Validates the whole mapping at construction, so only a sound declaration
     # exists. Called by `Sqlx::Base.enum`; models do not call it directly.
     #
+    # @param column [Symbol, String] the column the declaration labels — the
+    #   same contract `Sqlx::Base.enum` documents
     # @param pairs [Hash{Symbol => Integer}] label => stored value, in
     #   declaration order — the same contract `Sqlx::Base.enum` documents
-    # @raise [ArgumentError] an empty declaration, a non-Symbol key, a
-    #   non-Integer value, or a duplicated value
-    def initialize(pairs)
+    # @raise [ArgumentError] a column that is neither a Symbol nor a String,
+    #   an empty declaration, a non-Symbol key, a non-Integer value, or a
+    #   duplicated value
+    def initialize(column, pairs)
+      unless column.is_a?(Symbol) || column.is_a?(String)
+        raise ArgumentError, "enum: #{column.inspect} is not a column name"
+      end
       raise ArgumentError, "enum: declaration is empty" if pairs.empty?
+      @column = column.to_s
       @labels = []
       @values = []
       pairs.each do |key, value|
@@ -56,8 +63,7 @@ module Sqlx
     # questions.
     #
     # @param raw [Integer] the stored value read from the column
-    # @param label [Symbol, String] the declaration label to compare — its
-    #   stored-value spelling reads the same stored value, like `value`
+    # @param label [Symbol, String] the declared label to compare
     # @return [Boolean] true when the stored value equals the label's value,
     #   false for a different or unknown raw
     # @raise [ArgumentError] the label is not in the declaration
@@ -72,10 +78,10 @@ module Sqlx
     # name raises — the enum type's contract, not a `to_i` fallback that would
     # silently store 0. `EnumWriter#write!` converts through this method, so a
     # redeclared or renumbered enum cannot leave the writer using a stale
-    # literal.
+    # literal. Casts from a stored-value spelling stay with the integer-column
+    # condition cast, not here: `value` answers only for a declared label.
     #
-    # @param text [Symbol, String] the label, or its stored-value spelling —
-    #   both read the same stored value
+    # @param text [Symbol, String] the declared label
     # @return [Integer] the stored value for the label
     # @raise [ArgumentError] the name is not in the declaration
     # @example
@@ -85,26 +91,26 @@ module Sqlx
       name = text.is_a?(Symbol) ? text.to_s : text
       i = 0
       while i < @labels.length
-        return @values[i] if @labels[i] == name || @values[i].to_s == name
+        return @values[i] if @labels[i] == name
         i += 1
       end
       raise ArgumentError, "'#{text}' is not a valid enum value"
     end
 
-    # Returns this declaration's writer for one column. The UPDATE is fixed:
-    # `SET <column> = ?, updated_at = ? WHERE id = ?`.
+    # Returns this declaration's writer for its one column. The UPDATE is
+    # fixed: `SET <column> = ?, updated_at = ? WHERE id = ? RETURNING id`.
     #
     # @param table [String] the table name — code, not input; not validated: an
     #   unknown table surfaces as a SQL error from the driver, the rule
-    #   `where_clause` applies to its keys
-    # @param column [String] the column name — the same code-not-input rule as
-    #   `table`
-    # @return [EnumWriter] a writer bound to the column, carrying this
-    #   declaration for the label => stored-value conversion
+    #   `where_clause` applies to its keys. The column comes from the
+    #   declaration, so a writer cannot write a different column than the one
+    #   the readers label.
+    # @return [EnumWriter] a writer bound to the declaration's column,
+    #   carrying this declaration for the label => stored-value conversion
     # @example
-    #   def trialing! = STATUS.writer(table: "widgets", column: "status").write!(@id, :trialing)
-    def writer(table:, column:)
-      EnumWriter.new(table: table, column: column, declaration: self)
+    #   def trialing! = STATUS.writer(table: "widgets").write!(id, :trialing)
+    def writer(table:)
+      EnumWriter.new(table: table, column: @column, declaration: self)
     end
   end
 
@@ -126,25 +132,27 @@ module Sqlx
 
     # Stores the label's value on the bound column, sets `updated_at` to the
     # current UTC time, and matches the row by its primary key. An unknown
-    # label raises before any SQL runs. An id no row matches is a silent no-op:
-    # the bang promises the write attempt, not that the row existed. The table
-    # must carry `updated_at`; one without it raises from the driver.
+    # label raises before any SQL runs. An id no row matches raises
+    # `RecordNotFound`, like `update!`: a missing row never looks like a
+    # successful write. The table must carry `updated_at`; one without it
+    # raises from the driver.
     #
-    # Returns nil: a non-RETURNING UPDATE returns no row, and the bang promises
-    # the attempt.
+    # Returns nil: the RETURNING row only proves the row existed, and the
+    # stored value is already known to the caller.
     #
     # @param id [Integer, String] the primary key of the row to update
-    # @param label [Symbol, String] the label to store, or its stored-value
-    #   spelling — both read the same declaration value
+    # @param label [Symbol, String] the declared label to store
     # @return [nil]
     # @raise [ArgumentError] the label is not in the declaration
+    # @raise [Sqlx::RecordNotFound] no row has that `id`
     # @example
-    #   writer.write!(@id, :trialing)
+    #   writer.write!(id, :trialing)
     def write!(id, label)
-      Sqlx::Base.write(
-        "UPDATE " + @table + " SET " + @column + " = ?, updated_at = ? WHERE id = ?",
+      rows = Sqlx::Base.write(
+        'UPDATE "' + @table + '" SET "' + @column + '" = ?, "updated_at" = ? WHERE "id" = ? RETURNING "id"',
         [ @declaration.value(label), Time.now.utc, id ]
       )
+      raise Sqlx::RecordNotFound, "Couldn't find #{@table} with id=#{id.inspect}" if rows.empty?
       nil
     end
   end

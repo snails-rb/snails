@@ -1,5 +1,5 @@
 module Sqlx
   module Model
-    def enum: (Hash[Symbol, Integer] pairs) -> Enum
+    def enum: (Symbol | String column, Hash[Symbol, Integer] pairs) -> Enum
   end
 end

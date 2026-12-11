@@ -29,15 +29,17 @@ class EnumTest < TestBase
   # Declaration round trip: stored value → label and label → stored
   # value answer from the same declaration, in declaration order.
   def test_declaration_round_trip
-    decl = Sqlx::Base.enum(trialing: 0, active: 1)
+    decl = Sqlx::Base.enum(:status, trialing: 0, active: 1)
     assert_equal "trialing", decl.label(0)
     assert_equal 1, decl.value("active")
     assert_equal 0, decl.value(:trialing)
+    # A String column names the same column as the Symbol spelling.
+    assert_equal "active", Sqlx::Base.enum("status", active: 1).label(1)
   end
 
   # A stored value no label names answers nil.
   def test_label_unknown_is_nil
-    decl = Sqlx::Base.enum(active: 1)
+    decl = Sqlx::Base.enum(:status, active: 1)
     assert_equal nil, decl.label(7)
   end
 
@@ -45,19 +47,26 @@ class EnumTest < TestBase
   # the first stored value.
   def test_value_unknown_raises
     begin
-      Sqlx::Base.enum(active: 1).value("bogus")
+      Sqlx::Base.enum(:status, active: 1).value("bogus")
     rescue ArgumentError
       return
     end
     raise "expected ArgumentError from Enum#value"
   end
 
-  # The stored-value spelling ("1") and the Symbol label both read
-  # the same stored value — the spellings the forms layer sends.
-  def test_value_accepts_spellings
-    decl = Sqlx::Base.enum(active: 1)
-    assert_equal 1, decl.value("1")
+  # `value` answers only for a declared label, as a Symbol or a String.
+  # The stored-value spelling ("1") is not a label and raises like any
+  # unknown name — casting it is the integer-column condition cast's job.
+  def test_value_is_label_only
+    decl = Sqlx::Base.enum(:status, active: 1)
+    assert_equal 1, decl.value("active")
     assert_equal 1, decl.value(:active)
+    begin
+      decl.value("1")
+    rescue ArgumentError
+      return
+    end
+    raise "expected ArgumentError from Enum#value for a stored-value spelling"
   end
 
   # label? is the predicate form: a matching stored value answers true, a
@@ -65,7 +74,7 @@ class EnumTest < TestBase
   # half stays strict so a declaration rename cannot make every
   # predicate answer false forever.
   def test_label_predicate
-    decl = Sqlx::Base.enum(trialing: 0, active: 1)
+    decl = Sqlx::Base.enum(:status, trialing: 0, active: 1)
     assert_equal true, decl.label?(0, :trialing)
     assert_equal true, decl.label?(1, "active")
     assert_equal false, decl.label?(1, :trialing)
@@ -76,15 +85,15 @@ class EnumTest < TestBase
   # predicate call — the strict edge the strict label half exists for.
   def test_label_predicate_unknown_label_raises
     begin
-      Sqlx::Base.enum(active: 1).label?(1, :draft)
+      Sqlx::Base.enum(:status, active: 1).label?(1, :draft)
     rescue ArgumentError
       return
     end
     raise "expected ArgumentError from Enum#label?"
   end
 
-  # Load-time validation: the four shapes that would drift or alias
-  # silently if the declaration were two parallel constants.
+  # Load-time validation: the shapes that would drift or alias silently
+  # if the declaration were two parallel constants.
   def test_declaration_rejects_invalid_forms
     bad = [
       {},
@@ -95,7 +104,7 @@ class EnumTest < TestBase
     i = 0
     while i < bad.length
       begin
-        Sqlx::Base.enum(bad[i])
+        Sqlx::Base.enum(:status, bad[i])
       rescue ArgumentError
         i += 1
         next
@@ -122,17 +131,17 @@ class EnumTest < TestBase
   # factory, no declaration passed back in.
   def test_enum_writer_from_declaration
     assert_equal true, EnumShapeModel::STATUS.writer(
-      table: "things", column: "status"
+      table: "things"
     ).is_a?(Sqlx::EnumWriter)
     EnumShapeModel.unpause!(2)
     assert_equal "trialing", EnumShapeModel.status_label(2)
   end
 
-  # The writer answers nil: the bang promises the attempt, not the
-  # rows a RETURNING statement would carry — its UPDATE returns none.
+  # The writer answers nil: the RETURNING row only proves the row existed,
+  # and the caller already knows the value it stored.
   def test_enum_writer_answers_nil
     assert_equal nil, EnumShapeModel::STATUS.writer(
-      table: "things", column: "status"
+      table: "things"
     ).write!(1, :paused)
   end
 
@@ -141,7 +150,7 @@ class EnumTest < TestBase
   def test_enum_writer_unknown_label_raises
     begin
       EnumShapeModel::STATUS.writer(
-        table: "things", column: "status"
+        table: "things"
       ).write!(1, :bogus)
     rescue ArgumentError
       return
@@ -149,14 +158,18 @@ class EnumTest < TestBase
     raise "expected ArgumentError from EnumWriter#write!"
   end
 
-  # A row the id does not match is a silent no-op: the bang promises
-  # the write attempt, not that a row existed (parity with the
-  # per-model helpers this replaces).
-  def test_enum_writer_missing_row_silent
+  # A row the id does not match raises, like `update!`: the bang answers
+  # nil only for a write that landed, so a missing row never looks like a
+  # successful transition.
+  def test_enum_writer_missing_row_raises
     assert_equal 2, count_things
-    EnumShapeModel.pause!(99)
-    assert_equal 2, count_things
-    assert_equal 0, Sqlx::Database.changes
+    begin
+      EnumShapeModel.pause!(99)
+    rescue Sqlx::RecordNotFound
+      assert_equal 2, count_things
+      return
+    end
+    raise "expected Sqlx::RecordNotFound from EnumWriter#write!"
   end
 end
 
@@ -164,7 +177,7 @@ end
 # the writer factory, and each member is the one-liner the
 # `enum` @example spells out.
 class EnumShapeModel < Sqlx::Base
-  STATUS = enum(trialing: 0, active: 1, paused: 2)
+  STATUS = enum(:status, trialing: 0, active: 1, paused: 2)
 
   def self.from_row(row)
     row["status"]
@@ -179,11 +192,11 @@ class EnumShapeModel < Sqlx::Base
   end
 
   def self.pause!(id)
-    STATUS.writer(table: "things", column: "status").write!(id, :paused)
+    STATUS.writer(table: "things").write!(id, :paused)
   end
 
   def self.unpause!(id)
-    STATUS.writer(table: "things", column: "status").write!(id, :trialing)
+    STATUS.writer(table: "things").write!(id, :trialing)
   end
 end
 
@@ -191,7 +204,7 @@ FixtureRunner.run(EnumTest, [
   "test_declaration_round_trip",
   "test_label_unknown_is_nil",
   "test_value_unknown_raises",
-  "test_value_accepts_spellings",
+  "test_value_is_label_only",
   "test_label_predicate",
   "test_label_predicate_unknown_label_raises",
   "test_declaration_rejects_invalid_forms",
@@ -199,5 +212,5 @@ FixtureRunner.run(EnumTest, [
   "test_enum_writer_from_declaration",
   "test_enum_writer_answers_nil",
   "test_enum_writer_unknown_label_raises",
-  "test_enum_writer_missing_row_silent"
+  "test_enum_writer_missing_row_raises"
 ])

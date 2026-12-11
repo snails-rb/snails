@@ -95,21 +95,24 @@ end
 
 ## Enums
 
-An integer column with a fixed set of labels can declare a validated enum. The declaration stores the mapping once and provides `label`, `label?`, and `writer`. It doesn't generate methods, so the model writes the small members it wants:
+An integer column with a fixed set of labels can declare a validated enum. The declaration names its column, stores the mapping once, and provides `label`, `label?`, and `writer`. It doesn't generate methods, so the model writes the small members it wants:
 
 ```ruby
 class Post < Sqlx::Base
-  STATUS = enum(draft: 0, published: 1, archived: 2)
+  STATUS = enum(:status, draft: 0, published: 1, archived: 2)
 
   def self.table_name = "posts"
 
   def status = STATUS.label(read_attribute(:status))
   def published? = STATUS.label?(read_attribute(:status), :published)
-  def published! = STATUS.writer(table: "posts", column: "status").write!(id, :published)
+  def published!
+    STATUS.writer(table: "posts").write!(id, :published)
+    @attrs[:status] = STATUS.value(:published)
+  end
 end
 ```
 
-`enum` rejects an empty declaration, a non-Symbol label, a non-Integer value, and a repeated value at load. `label` returns `nil` for an unknown stored value; `value` and the predicate raise for a label the declaration no longer declares. `writer(...).write!` updates the column and `updated_at` in one statement, matching the row by id. The table must have `updated_at`.
+`enum` rejects a column that is neither a Symbol nor a String, an empty declaration, a non-Symbol label, a non-Integer value, and a repeated value at load. `label` returns `nil` for an unknown stored value; `value` and the predicate raise for a label the declaration no longer declares, and `value` accepts labels only. `writer(...).write!` updates the column and `updated_at` in one statement, matching the row by id, and raises `Sqlx::RecordNotFound` when no row has that id. The table must have `updated_at`. A bang writer syncs `@attrs` after the write, so the predicates on the same instance answer for the new state. When a multi-column write passes a status through `update!`, convert the label with `STATUS.value(...)` instead of writing the stored integer as a literal.
 
 ## The `.rbs` sidecar
 
