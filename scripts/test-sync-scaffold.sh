@@ -354,6 +354,20 @@ chk "sync keeps an existing config/boot.rb" $? 0
 grep -q '# APP BOOT' s-boot-keep/config/boot.rb
 chk "existing boot profile kept (app-owned)" $? 0
 
+# A oneshot tree that lost its load list gets the lite list its profile
+# loads, not the all-groups list.
+mk_contract_app s-oneshot-codegen
+cp "$ROOT/scaffold/oneshot/config/boot.rb" s-oneshot-codegen/config/boot.rb
+cp "$ROOT/scaffold/oneshot/config/environment.rb" s-oneshot-codegen/config/environment.rb
+rm s-oneshot-codegen/config/database.rb s-oneshot-codegen/config/routes.rb s-oneshot-codegen/config/codegen.rb
+rm s-oneshot-codegen/gen/controllers.rb s-oneshot-codegen/gen/helpers.rb s-oneshot-codegen/gen/mailers.rb s-oneshot-codegen/gen/models.rb s-oneshot-codegen/gen/model_columns.rb s-oneshot-codegen/gen/forms.rb s-oneshot-codegen/gen/jobs.rb s-oneshot-codegen/gen/route_helpers.rb
+bash "$SR" s-oneshot-codegen >/dev/null
+chk "sync seeds a missing oneshot codegen list" $? 0
+grep -qF 'require_relative "../gen/lib"' s-oneshot-codegen/config/codegen.rb && grep -qF 'require_relative "../gen/services"' s-oneshot-codegen/config/codegen.rb && ! grep -qF 'gen/models' s-oneshot-codegen/config/codegen.rb
+chk "oneshot codegen seed is the lite list" $? 0
+[[ ! -f s-oneshot-codegen/gen/models.rb ]]
+chk "oneshot sync does not seed unloaded gen groups" $? 0
+
 # DB adapter: the database configuration is the app's config/database.rb — app-owned,
 # never touched by sync, and the vendored core carries both backends
 # with no database configuration, so it is byte-identical across adapters. A tree without

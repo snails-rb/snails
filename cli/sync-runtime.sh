@@ -137,7 +137,11 @@ fi
 # config/environment.rb, and the config/database.rb configuration (all
 # required by the core boot chain) are core defaults, so missing files are
 # created from the scaffold seed (created once; contents are app-owned
-# afterwards, and sync never rewrites them). Then verify the scaffold contract
+# afterwards, and sync never rewrites them). This seeding fills gaps in an
+# existing tree — a pin bump whose new boot chain requires a file the
+# tree predates, or a deleted file. `snails new` stamps its own complete
+# copy of a fresh tree before it calls sync, so a fresh run's guards all
+# hit and sync only vendors and verifies. Then verify the scaffold contract
 # (canonical byte match + GET /up + single definition — compare only, exit 1
 # on violation).
 # Runtime-only staging trees (no config/ and no app/, e.g. --check) have
@@ -167,10 +171,16 @@ if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
 
   # The app load list — seeded once like config/application.rb. It requires
   # the generated gen/*.rb lists, and the boot chain requires this file only.
+  # A oneshot tree that lost this file gets the lite list its profile
+  # loads, not the all-groups list.
   dst="$APP_ROOT/config/codegen.rb"
   if [[ ! -f $dst ]]; then
     mkdir -p "$APP_ROOT/config"
-    cp "$SNAILS_ROOT/scaffold/seed/config/codegen.rb" "$dst"
+    if [[ $boot_profile_name == oneshot ]]; then
+      cp "$SNAILS_ROOT/scaffold/oneshot/config/codegen.rb" "$dst"
+    else
+      cp "$SNAILS_ROOT/scaffold/seed/config/codegen.rb" "$dst"
+    fi
     created_from_scaffold "$dst"
   fi
 
