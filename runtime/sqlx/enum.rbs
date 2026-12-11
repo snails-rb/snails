@@ -1,13 +1,14 @@
 module Sqlx
   class Enum
+    @column: String
     @labels: Array[String]
     @values: Array[Integer]
 
-    def initialize: (Hash[Symbol, Integer] pairs) -> void
+    def initialize: (Symbol | String column, Hash[Symbol, Integer] pairs) -> void
     def label: (Integer value) -> String?
     def label?: (Integer raw, untyped label) -> bool
     def value: (untyped text) -> Integer
-    def writer: (table: String, column: String) -> EnumWriter
+    def writer: (table: String) -> EnumWriter
   end
 
   class EnumWriter
