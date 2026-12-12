@@ -15,9 +15,13 @@
 # choice; a model anywhere else under app/ is reported, not generated.
 #
 # The schema generates a reader for every column. The model file supplies
-# only the facts the schema cannot: the declared class and table, and the
+# only the facts the schema cannot: the declared class and table, the
 # explicit type overrides (datetime_columns, date_columns, json_columns,
-# boolean_columns). The generator does not read method names. A model's own
+# boolean_columns), and the enum declarations (the column a constant labels
+# and its label mapping). An enum column's reader converts to the label, and
+# each label gets a generated predicate and — when the table carries
+# `updated_at` — a bang writer, in the same reader module. The generator
+# does not read method names. A model's own
 # instance method wins over the included reader at runtime, and the model's
 # .rbs declaration wins over the generated attr_reader, so both generated
 # forms are defaults that the model overrides by normal Ruby/RBS precedence.

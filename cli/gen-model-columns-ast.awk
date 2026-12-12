@@ -1,7 +1,7 @@
 # Reads one `spinel --dump-ast` output and prints the model facts the
 # emitter needs, one tab-separated line:
 #
-#   <path> <declared class> <table> <datetime override> <date override> <json columns> <boolean override> <boolean columns>
+#   <path> <declared class> <table> <datetime override> <date override> <json columns> <boolean override> <boolean columns> <enums>
 #
 # Empty lists print as "-". A file without a Sqlx::Base model prints nothing
 # and exits 0; anything the reader cannot represent fails with exit 2.
@@ -128,10 +128,95 @@ function defines_singleton(node,    receiver) {
   return type[receiver] == "SelfNode"
 }
 
-# Collect the class-level declarations the generator reads: the table name
-# and the explicit type-override lists. Method definitions are not reader
-# overrides — the generated reader is a default that the model's own instance
-# method wins over at runtime.
+# A generated member name must be a plain method name: a lowercase letter or
+# underscore first, then word characters, and never a Ruby keyword.
+function valid_member_word(word) {
+  return word ~ /^[a-z_][a-zA-Z0-9_]*$/ && !(word in reserved_word)
+}
+
+# Collect one enum declaration: a constant assignment in the class body whose
+# value is a literal `enum(column, label: value, ...)` call, bare or on
+# Sqlx::Base. The encoded spec joins the facts line as
+# CONST:column=label=value|label=value — every part is identifier-shaped (the
+# values are integers), so the separators cannot appear inside a part. Any
+# other shape fails here instead of generating a partial member set.
+function scan_enum(write,    call, receiver, resolved, args, n, parts, i, col, hash, elements, m, els, el, key, valnode, label, value, pairs, const_name) {
+  call = reference[write, "value"]
+  if (!(call in type) || type[call] != "CallNode") return
+  if (string[call, "name"] != "enum") return
+  receiver = reference[call, "receiver"]
+  if (!(receiver == "" || receiver < 0)) {
+    resolved = resolve_const(receiver)
+    if (resolved == "") fail("enum declaration receiver is unreadable — use enum(...) or Sqlx::Base.enum(...)")
+    if (resolved != "Sqlx::Base") return
+  }
+  args = reference[call, "arguments"]
+  if (!(args in type) || type[args] != "ArgumentsNode") {
+    fail("enum declaration must be enum(column, label: value, ...) with literal arguments")
+  }
+  n = split(array[args, "arguments"], parts, ",")
+  if (n != 2) fail("enum declaration must be enum(column, label: value, ...)")
+  if (type[parts[1]] == "SymbolNode") col = string[parts[1], "value"]
+  else if (type[parts[1]] == "StringNode") col = string[parts[1], "content"]
+  else fail("enum column must be a Symbol or String literal")
+  if (!valid_member_word(col)) fail("enum column " col " cannot name a generated reader")
+  hash = parts[2]
+  if (type[hash] != "KeywordHashNode") fail("enum pairs must be a literal hash")
+  elements = array[hash, "elements"]
+  m = split(elements, els, ",")
+  const_name = string[write, "name"]
+  if ((cur_class, const_name) in enum_const_seen) fail("conflicting enum declarations for " const_name)
+  pairs = ""
+  for (i = 1; i <= m; i++) {
+    el = els[i]
+    if (el == "") continue
+    if (type[el] != "AssocNode") fail("enum pairs must be literal label: value pairs")
+    key = reference[el, "key"]
+    if (type[key] != "SymbolNode") fail("enum labels must be Symbols")
+    label = string[key, "value"]
+    if (!valid_member_word(label)) fail("enum label " label " cannot name generated methods")
+    if ((cur_class, const_name, label) in enum_label_seen) fail("enum label " label " is declared twice in " const_name)
+    enum_label_seen[cur_class, const_name, label] = 1
+    valnode = reference[el, "value"]
+    if (type[valnode] != "IntegerNode") fail("enum values must be Integer literals")
+    value = intvalue[valnode]
+    if (value == "") fail("unreadable enum value for label " label)
+    if ((cur_class, const_name, value) in enum_value_seen) fail("enum value " value " is declared twice in " const_name)
+    enum_value_seen[cur_class, const_name, value] = 1
+    pairs = pairs (pairs == "" ? "" : "|") label "=" value
+  }
+  if (pairs == "") fail("enum declaration is empty")
+  enum_const_seen[cur_class, const_name] = 1
+  enum_call_seen[cur_class, call] = 1
+  enums = enums (enums == "" ? "" : ";") const_name ":" col "=" pairs
+}
+
+# An enum call inside the model class that scan_body did not record — nested
+# in a condition or a method, or assigned to a local — would generate no
+# members and surface only as a missing method. Refuse it instead.
+function check_nested_enums(class_id,    id, receiver, resolved, up, present) {
+  for (id in type) {
+    if (type[id] != "CallNode") continue
+    if (string[id, "name"] != "enum") continue
+    if ((cur_class, id) in enum_call_seen) continue
+    receiver = reference[id, "receiver"]
+    present = !(receiver == "" || receiver < 0)
+    resolved = present ? resolve_const(receiver) : ""
+    if (present && resolved != "" && resolved != "Sqlx::Base") continue
+    up = parent[id]
+    while (up != "") {
+      if (up == class_id) {
+        fail("enum must be declared as a constant assignment in the model class body: STATUS = enum(column, label: value, ...)")
+      }
+      up = parent[up]
+    }
+  }
+}
+
+# Collect the class-level declarations the generator reads: the table name,
+# the explicit type-override lists, and the enum declarations. Method
+# definitions are not reader overrides — the generated reader is a default
+# that the model's own instance method wins over at runtime.
 function scan_body(body, singleton,    n, parts, i, node, name, value, is_singleton) {
   if (body == "" || !(body in type)) return
   n = split(array[body, "body"], parts, ",")
@@ -167,6 +252,8 @@ function scan_body(body, singleton,    n, parts, i, node, name, value, is_single
         bool_list = value
         boolean_override = 1
       }
+    } else if (type[node] == "ConstantWriteNode" && !singleton) {
+      scan_enum(node)
     } else if (type[node] == "SingletonClassNode") {
       scan_body(reference[node, "body"], 1)
     }
@@ -197,6 +284,8 @@ function first_argument(arguments,    n, parts) {
 }
 
 BEGIN {
+  split("alias and begin BEGIN break case class def do else elsif end ensure false for if in module next nil not or redo rescue retry return self super then true undef unless until when while yield __FILE__ __LINE__ __ENCODING__", reserved_list, " ")
+  for (reserved_i in reserved_list) reserved_word[reserved_list[reserved_i]] = 1
   if (modelset != "") {
     while ((getline line < modelset) > 0) model_set[line] = 1
     close(modelset)
@@ -234,7 +323,10 @@ BEGIN {
   string[$2, $3] = value
   next
 }
-/^I / { next }
+/^I / {
+  if ($3 == "value") intvalue[$2] = $4
+  next
+}
 
 END {
   if (resolve_only) {
@@ -280,15 +372,18 @@ END {
       if (!(edge_name(id) in model_set)) continue
     } else if (resolve_const(reference[id, "superclass"]) != "Sqlx::Base") continue
     name = model_name(id)
+    cur_class = name
     table = ""; datetime_override = 0; date_override = 0; json = ""
-    boolean_override = 0; boolean_declared = 0; bool_list = ""
+    boolean_override = 0; boolean_declared = 0; bool_list = ""; enums = ""
     scan_body(reference[id, "body"], 0)
+    check_nested_enums(id)
     if (table == "" && !(name in abstract_set)) fail("model " name " must declare table_name as a class method (def self.table_name or class << self)")
+    if (table == "" && enums != "") fail("model " name " declares an enum in an abstract model — declare the enum in the concrete model")
     if (table == "") continue
     models++
     if (json == "") json = "-"
     if (bool_list == "") bool_list = "-"
-    printf "%s\t%s\t%s\t%d\t%d\t%s\t%d\t%s\n", path, name, table, datetime_override, date_override, json, boolean_override, bool_list
+    printf "%s\t%s\t%s\t%d\t%d\t%s\t%d\t%s\t%s\n", path, name, table, datetime_override, date_override, json, boolean_override, bool_list, (enums == "" ? "-" : enums)
   }
   if (models > 1) fail("more than one Sqlx::Base model in one file — one model per file")
   if (models == 0) exit 0

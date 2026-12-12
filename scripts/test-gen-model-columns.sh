@@ -791,6 +791,208 @@ chk "a computed boolean_columns declaration is refused" $? 2
 if [[ $out == *"boolean_columns must be a literal string array"* ]]; then match=0; else match=1; fi
 chk "the refusal names the literal list requirement" "$match" 0
 
+# 5t. An enum declaration generates the label reader, one predicate per
+#     label, and a bang writer per label when the table carries updated_at.
+#     The raw reader for the enum column is replaced, not kept beside it.
+mk_app enumcol
+cat > enumcol/db/schema.sql <<'SQL'
+CREATE TABLE "widgets" (
+  "id" INTEGER PRIMARY KEY,
+  "status" INTEGER NOT NULL,
+  "kind" INTEGER NOT NULL,
+  "created_at" TIMESTAMP NOT NULL,
+  "updated_at" TIMESTAMP NOT NULL
+);
+SQL
+cat > enumcol/app/models/widget.rb <<'RB'
+class Widget < Sqlx::Base
+  def self.table_name = "widgets"
+  STATUS = enum(:status, draft: 0, published: 1)
+  KIND = Sqlx::Base.enum(:kind, basic: 0, pro: 1)
+end
+RB
+bash "$G" enumcol >/dev/null 2>&1
+chk "an enum declaration generates" $? 0
+grep -q 'def status = ::Widget::STATUS.label(read_attribute(:status))' enumcol/gen/model_columns.rb
+chk "the enum reader converts the stored value to the label" $? 0
+grep -q 'def status = read_attribute(:status)' enumcol/gen/model_columns.rb 2>/dev/null
+chk "the raw reader for the enum column is not kept" $? 1
+grep -q 'def kind = ::Widget::KIND.label(read_attribute(:kind))' enumcol/gen/model_columns.rb
+chk "a qualified Sqlx::Base.enum declaration generates" $? 0
+grep -q 'def draft? = ::Widget::STATUS.label?(read_attribute(:status), :draft)' enumcol/gen/model_columns.rb
+chk "each label gets a predicate over the declaration" $? 0
+grep -q '::Widget::STATUS.writer(table: "widgets").write!(id, :draft)' enumcol/gen/model_columns.rb
+chk "each label gets a bang writer through the declaration" $? 0
+grep -q '@attrs\[:status\] = ::Widget::STATUS.value(:draft)' enumcol/gen/model_columns.rb
+chk "the bang writer syncs the stored value" $? 0
+grep -q 'attr_reader status: String?' enumcol/gen/model_columns.rbs
+chk "the enum reader seeds as String?" $? 0
+grep -q 'def draft?: () -> bool' enumcol/gen/model_columns.rbs
+chk "the predicate seeds as bool" $? 0
+grep -q 'def draft!: () -> nil' enumcol/gen/model_columns.rbs
+chk "the bang writer seeds as returning nil" $? 0
+grep -q 'def integer_columns = %w\[id status kind\]' enumcol/gen/model_columns.rb
+chk "the enum columns stay in the integer condition cast list" $? 0
+bash "$G" enumcol --check >/dev/null 2>&1
+chk "--check passes after an enum generation" $? 0
+
+# 5u. Without updated_at there is no bang writer: the writer stamps
+#     updated_at, so the generator omits the member instead of emitting a
+#     write that fails at the driver.
+mk_app enumstat
+cat > enumstat/db/schema.sql <<'SQL'
+CREATE TABLE "stats" ("id" INTEGER PRIMARY KEY, "traffic" INTEGER NOT NULL);
+SQL
+cat > enumstat/app/models/stat.rb <<'RB'
+class Stat < Sqlx::Base
+  def self.table_name = "stats"
+  TRAFFIC = enum(:traffic, uplink: 0, downlink: 1)
+end
+RB
+bash "$G" enumstat >/dev/null 2>&1
+chk "an enum without updated_at generates" $? 0
+grep -q 'def traffic = ::Stat::TRAFFIC.label(read_attribute(:traffic))' enumstat/gen/model_columns.rb
+chk "the label reader still generates" $? 0
+grep -q 'def uplink?' enumstat/gen/model_columns.rb
+chk "the predicate still generates" $? 0
+grep -q 'writer(table:' enumstat/gen/model_columns.rb 2>/dev/null
+chk "no bang writer is generated without updated_at" $? 1
+grep -q 'def uplink!' enumstat/gen/model_columns.rbs 2>/dev/null
+chk "no bang writer type is seeded without updated_at" $? 1
+
+# 5v. A namespaced model's enum constant is referenced from the top level,
+#     so the generated module's own wrapper module cannot shadow it.
+mk_app enumnested
+cp enumstat/db/schema.sql enumnested/db/schema.sql
+mkdir -p enumnested/app/models/snails
+cp enumstat/app/models/stat.rb enumnested/app/models/snails/stat.rb
+sed -i 's/class Stat < Sqlx::Base/module Snails\n  class Stat < Sqlx::Base/; s/^end$/  end\nend/' enumnested/app/models/snails/stat.rb
+bash "$G" enumnested >/dev/null 2>&1
+chk "a namespaced model enum generates" $? 0
+grep -q 'def traffic = ::Snails::Stat::TRAFFIC.label(read_attribute(:traffic))' enumnested/gen/model_columns.rb
+chk "the namespaced enum constant is referenced from the top level" $? 0
+
+# 5w. Enum declarations the generator cannot represent are refused: a
+#     column outside the schema or not an integer column, two labels
+#     generating one method, a keyword label, a computed pair list, the
+#     old column-less form, and a declaration nested below the class body.
+mk_app enumbadcol
+cp enumstat/db/schema.sql enumbadcol/db/schema.sql
+cat > enumbadcol/app/models/stat.rb <<'RB'
+class Stat < Sqlx::Base
+  def self.table_name = "stats"
+  STATE = enum(:state, on_: 0)
+end
+RB
+out="$(bash "$G" enumbadcol 2>&1)"
+chk "an enum column outside the schema is refused" $? 2
+if [[ $out == *"is not in db/schema.sql"* ]]; then match=0; else match=1; fi
+chk "the refusal names the missing column" "$match" 0
+
+mk_app enumbadtype
+cat > enumbadtype/db/schema.sql <<'SQL'
+CREATE TABLE "stats" ("id" INTEGER PRIMARY KEY, "label" TEXT NOT NULL, "updated_at" TIMESTAMP);
+SQL
+cat > enumbadtype/app/models/stat.rb <<'RB'
+class Stat < Sqlx::Base
+  def self.table_name = "stats"
+  LABEL = enum(:label, on_: 0)
+end
+RB
+out="$(bash "$G" enumbadtype 2>&1)"
+chk "an enum on a non-integer column is refused" $? 2
+if [[ $out == *"is not an integer column"* ]]; then match=0; else match=1; fi
+chk "the refusal names the integer contract" "$match" 0
+
+mk_app enumdup
+cat > enumdup/db/schema.sql <<'SQL'
+CREATE TABLE "stats" ("id" INTEGER PRIMARY KEY, "a" INTEGER NOT NULL, "b" INTEGER NOT NULL, "updated_at" TIMESTAMP);
+SQL
+cat > enumdup/app/models/stat.rb <<'RB'
+class Stat < Sqlx::Base
+  def self.table_name = "stats"
+  A = enum(:a, on_: 0)
+  B = enum(:b, on_: 0)
+end
+RB
+out="$(bash "$G" enumdup 2>&1)"
+chk "two labels generating one method are refused" $? 2
+if [[ $out == *"duplicate method"* ]]; then match=0; else match=1; fi
+chk "the refusal names the collision" "$match" 0
+
+mk_app enumkw
+cp enumstat/db/schema.sql enumkw/db/schema.sql
+cat > enumkw/app/models/stat.rb <<'RB'
+class Stat < Sqlx::Base
+  def self.table_name = "stats"
+  TRAFFIC = enum(:traffic, class: 0)
+end
+RB
+out="$(bash "$G" enumkw 2>&1)"
+chk "a keyword label is refused" $? 2
+if [[ $out == *"cannot name generated methods"* ]]; then match=0; else match=1; fi
+chk "the refusal names the label" "$match" 0
+
+mk_app enumsplat
+cp enumstat/db/schema.sql enumsplat/db/schema.sql
+cat > enumsplat/app/models/stat.rb <<'RB'
+class Stat < Sqlx::Base
+  def self.table_name = "stats"
+  TRAFFIC = enum(:traffic, **OPTS)
+end
+RB
+out="$(bash "$G" enumsplat 2>&1)"
+chk "a computed pair list is refused" $? 2
+if [[ $out == *"literal label: value pairs"* ]]; then match=0; else match=1; fi
+chk "the refusal names the literal pairs" "$match" 0
+
+mk_app enumoldform
+cp enumstat/db/schema.sql enumoldform/db/schema.sql
+cat > enumoldform/app/models/stat.rb <<'RB'
+class Stat < Sqlx::Base
+  def self.table_name = "stats"
+  TRAFFIC = enum(uplink: 0, downlink: 1)
+end
+RB
+out="$(bash "$G" enumoldform 2>&1)"
+chk "the column-less declaration form is refused" $? 2
+if [[ $out == *"enum(column, label: value"* ]]; then match=0; else match=1; fi
+chk "the refusal names the declared form" "$match" 0
+
+mk_app enumnested2
+cp enumstat/db/schema.sql enumnested2/db/schema.sql
+cat > enumnested2/app/models/stat.rb <<'RB'
+class Stat < Sqlx::Base
+  def self.table_name = "stats"
+
+  def traffic_labels
+    traffic = enum(:traffic, uplink: 0)
+    traffic.value(:uplink)
+  end
+end
+RB
+out="$(bash "$G" enumnested2 2>&1)"
+chk "an enum declared inside a method is refused" $? 2
+if [[ $out == *"constant assignment in the model class body"* ]]; then match=0; else match=1; fi
+chk "the refusal names the class body" "$match" 0
+
+mk_app enumabstract
+cp enumstat/db/schema.sql enumabstract/db/schema.sql
+cat > enumabstract/app/models/application_record.rb <<'RB'
+class ApplicationRecord < Sqlx::Base
+  TRAFFIC = enum(:traffic, uplink: 0, downlink: 1)
+end
+RB
+cat > enumabstract/app/models/stat.rb <<'RB'
+class Stat < ApplicationRecord
+  def self.table_name = "stats"
+end
+RB
+out="$(bash "$G" enumabstract 2>&1)"
+chk "an enum in an abstract base is refused" $? 2
+if [[ $out == *"abstract model"* ]]; then match=0; else match=1; fi
+chk "the refusal names the concrete model" "$match" 0
+
 # 6. A non-Sqlx class is not a model, even if it declares a table name.
 mk_app nonmodel
 cp canonical.sql nonmodel/db/schema.sql
