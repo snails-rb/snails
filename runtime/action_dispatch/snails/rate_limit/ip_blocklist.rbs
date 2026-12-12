@@ -1,0 +1,10 @@
+module ActionDispatch
+  module RateLimit
+    module IpBlocklist
+      RANGES: Array[Array[untyped]]
+
+      def self.add: (String address) -> void
+      def self.blocked?: (String ip) -> bool
+    end
+  end
+end

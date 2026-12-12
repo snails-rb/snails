@@ -51,7 +51,7 @@ module ActionDispatch
       validated = []
       proxies.each do |entry|
         text = entry.to_s
-        if parse_range(text).nil?
+        if IpAddress.parse_range(text).nil?
           raise ArgumentError, "ActionDispatch::RemoteIp.trusted_proxies entry #{text.inspect} is not an IP address or CIDR range"
         end
         validated << text
@@ -80,19 +80,19 @@ module ActionDispatch
     def self.calculate(forwarded_for, remote_addr, trusted_proxies)
       ranges = []
       trusted_proxies.each do |entry|
-        range = parse_range(entry.to_s)
+        range = IpAddress.parse_range(entry.to_s)
         ranges << range unless range.nil?
       end
 
       entries = []
       forwarded_for.to_s.split(",").each do |part|
         raw = part.strip
-        parsed = parse_address(raw)
+        parsed = IpAddress.parse_address(raw)
         entries << [raw, parsed] unless parsed.nil?
       end
 
       peer_raw = remote_addr.to_s.strip
-      peer = parse_address(peer_raw)
+      peer = IpAddress.parse_address(peer_raw)
 
       index = entries.length - 1
       while index >= 0
@@ -123,7 +123,7 @@ module ActionDispatch
         return true if prefix == 0
 
         shift = 32 - prefix
-        return (ipv4_int(groups) >> shift) == (ipv4_int(range_groups) >> shift)
+        return (IpAddress.ipv4_int(groups) >> shift) == (IpAddress.ipv4_int(range_groups) >> shift)
       end
 
       full_groups = 0
@@ -144,169 +144,14 @@ module ActionDispatch
       true
     end
 
-    def self.ipv4_int(octets)
-      (octets[0] << 24) | (octets[1] << 16) | (octets[2] << 8) | octets[3]
-    end
-
     def self.parse_range(text)
-      slash = text.index("/")
-      address_text = slash.nil? ? text : text[0, slash]
-      prefix_text = slash.nil? ? "" : text[slash + 1, text.length]
-      parsed = parse_address(address_text)
-      return nil if parsed.nil?
-
-      family = parsed[0]
-      max_prefix = family == 4 ? 32 : 128
-      if prefix_text.empty?
-        prefix = max_prefix
-      else
-        return nil unless digits?(prefix_text)
-
-        prefix = prefix_text.to_i
-        return nil if prefix > max_prefix
-      end
-      [family, parsed[1], prefix]
+      IpAddress.parse_range(text)
     end
 
     def self.parse_address(text)
-      return nil if text.empty?
-      return nil unless text.index("/").nil?
-
-      if text.index(":")
-        groups = parse_ipv6(text)
-        return nil if groups.nil?
-
-        return [6, groups]
-      end
-
-      octets = parse_ipv4(text)
-      return nil if octets.nil?
-
-      [4, octets]
+      IpAddress.parse_address(text)
     end
 
-    def self.parse_ipv4(text)
-      parts = text.split(".")
-      return nil unless parts.length == 4
-
-      octets = []
-      parts.each do |part|
-        return nil unless digits?(part)
-        return nil if part.length > 1 && part.getbyte(0) == 48
-
-        value = part.to_i
-        return nil if value > 255
-
-        octets << value
-      end
-      octets
-    end
-
-    def self.parse_ipv6(text)
-      return nil unless text.index("%").nil?
-
-      segments = text.split(":")
-      last = segments[segments.length - 1].to_s
-      if last.index(".")
-        octets = parse_ipv4(last)
-        return nil if octets.nil?
-
-        segments[segments.length - 1] = format("%04x", (octets[0] << 8) | octets[1])
-        segments << format("%04x", (octets[2] << 8) | octets[3])
-        text = segments.join(":")
-      end
-
-      # Slice on the compression marker instead of splitting on it: a
-      # trailing empty side ("fe80::") is real input here, and split drops
-      # it.
-      compression = text.index("::")
-      if compression
-        right_text = text[compression + 2, text.length]
-        return nil unless right_text.index("::").nil?
-
-        left = parse_hex_groups(text[0, compression])
-        right = parse_hex_groups(right_text)
-        return nil if left.nil? || right.nil?
-
-        zeros = 8 - left.length - right.length
-        return nil if zeros < 0
-
-        groups = []
-        left.each { |group| groups << group }
-        zero_index = 0
-        while zero_index < zeros
-          groups << 0
-          zero_index += 1
-        end
-        right.each { |group| groups << group }
-        return groups
-      end
-
-      groups = parse_hex_groups(text)
-      return nil if groups.nil?
-      return nil unless groups.length == 8
-
-      groups
-    end
-
-    def self.parse_hex_groups(text)
-      return [] if text.empty?
-
-      groups = []
-      text.split(":").each do |part|
-        value = hex_group(part)
-        return nil if value.nil?
-
-        groups << value
-      end
-      groups
-    end
-
-    def self.hex_group(part)
-      return nil if part.empty? || part.length > 4
-
-      value = 0
-      index = 0
-      while index < part.length
-        nibble = hex_nibble(part.getbyte(index))
-        return nil if nibble.nil?
-
-        value = (value << 4) | nibble
-        index += 1
-      end
-      value
-    end
-
-    def self.hex_nibble(byte)
-      if byte >= 48 && byte <= 57
-        return byte - 48
-      end
-      if byte >= 97 && byte <= 102
-        return byte - 87
-      end
-      if byte >= 65 && byte <= 70
-        return byte - 55
-      end
-      nil
-    end
-
-    def self.digits?(text)
-      return false if text.empty?
-
-      index = 0
-      while index < text.length
-        byte = text.getbyte(index)
-        return false if byte < 48 || byte > 57
-
-        index += 1
-      end
-      true
-    end
-
-    # Private on purpose: `calculate` is the entry; the parsers and the
-    # trust walk change without notice.
-    private_class_method :trusted?, :covers?, :ipv4_int, :parse_range,
-                         :parse_address, :parse_ipv4, :parse_ipv6,
-                         :parse_hex_groups, :hex_group, :hex_nibble, :digits?
+    private_class_method :trusted?, :covers?, :parse_range, :parse_address
   end
 end

@@ -197,6 +197,17 @@ module Snails
       Snails::Logger::Context.controller = controller.class.name
       Snails::Logger::Context.action = matched.action.to_s
       Snails::Logger::Context.format = controller.request_format.to_s
+      unless matched.controller == Snails::HealthController
+        limited = ActionDispatch::RateLimit.dispatch_response(request_obj)
+        unless limited.nil?
+          res.status = limited[0]
+          limited[1].each do |k, v|
+            res.headers[k] = v
+          end
+          res.body = limited[2]
+          return
+        end
+      end
       begin
         ActionController::Current.request = request_obj
         ActionController::Current.controller = controller

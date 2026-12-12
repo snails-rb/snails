@@ -1,0 +1,29 @@
+module ActionDispatch
+  module RateLimit
+    class Rule
+      attr_reader name: String
+      attr_reader limit: Integer
+      attr_reader period: Integer
+      def initialize: (String name, Integer limit, Integer period, untyped block) -> void
+      def key_for: (ActionDispatch::Request request) -> String?
+    end
+
+    class Blocklist
+      attr_reader name: String
+      def initialize: (String name, untyped block) -> void
+      def matched?: (ActionDispatch::Request request) -> bool
+    end
+
+    RULES: Array[Rule]
+    BLOCKLISTS: Array[Blocklist]
+
+    def self.throttle: (String name, limit: Integer, period: Integer) { (ActionDispatch::Request request) -> String? } -> void
+    def self.blocklist: (String name) { (ActionDispatch::Request request) -> untyped } -> void
+    def self.dispatch_response: (ActionDispatch::Request request) -> Array[untyped]?
+    def self.blocklisted_responder: () -> untyped
+    def self.blocklisted_responder=: (untyped responder) -> void
+    def self.throttled_responder: () -> untyped
+    def self.throttled_responder=: (untyped responder) -> void
+    def self.blocklist_ip: (String address) -> void
+  end
+end

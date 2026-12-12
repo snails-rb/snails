@@ -56,6 +56,10 @@ module ActionDispatch
     def initialize: (?Hash[String, untyped]? env) -> void
     def get?: () -> bool
     def head?: () -> bool
+    def post?: () -> bool
+    def put?: () -> bool
+    def patch?: () -> bool
+    def delete?: () -> bool
     def xhr?: () -> bool
     def fullpath: () -> String
     def ssl?: () -> bool

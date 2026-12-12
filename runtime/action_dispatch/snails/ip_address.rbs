@@ -1,0 +1,7 @@
+module ActionDispatch
+  module IpAddress
+    def self.parse_range: (String text) -> Array[untyped]?
+    def self.parse_address: (String text) -> Array[untyped]?
+    def self.ipv4_int: (Array[Integer] octets) -> Integer
+  end
+end

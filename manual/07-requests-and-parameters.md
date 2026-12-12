@@ -100,6 +100,10 @@ The assignment replaces the whole list, defaults included. An invalid entry rais
 
 The walk trusts the chain from the first untrusted hop outward, so it assumes a proxy at the edge sets or appends the header. If clients can reach the app directly, strip `X-Forwarded-For` at the edge first — a direct client can spoof its address otherwise.
 
+### Rate limiting
+
+`ActionDispatch::RateLimit` limits requests per client address and rejects blocked addresses. Apps declare throttle and blocklist rules at boot, evaluate them before the action runs, and render rejections themselves. [Rate Limiting](32-rate-limiting.md) covers the rules, evaluation order, blocked ranges, and window behavior.
+
 ## Cookies
 
 The request's parsed cookies are a String-keyed hash on `request.cookies`:

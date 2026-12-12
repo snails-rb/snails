@@ -190,6 +190,22 @@ module ActionDispatch
       @request_method == "HEAD"
     end
 
+    def post?
+      @request_method == "POST"
+    end
+
+    def put?
+      @request_method == "PUT"
+    end
+
+    def patch?
+      @request_method == "PATCH"
+    end
+
+    def delete?
+      @request_method == "DELETE"
+    end
+
     def xhr?
       @env.fetch("HTTP_X_REQUESTED_WITH", "").to_s == "XMLHttpRequest"
     end
