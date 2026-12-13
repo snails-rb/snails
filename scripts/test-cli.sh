@@ -1016,15 +1016,15 @@ grep -q "^  REV = \"$git_rev\"$" gitapp/$SNAILS_VENDOR_DIR/snails/version.rb
 chk "the vendored core carries the git pin revision" $? 0
 bash "$CLI" verify-pins gitapp >/dev/null 2>&1
 chk "verify-pins accepts the git pin pair" $? 0
-pin_cli_out="$(bash "$CLI" pin-cli gitapp 2>/dev/null)"
-chk "pin-cli resolves the assembled pin tree" $? 0
-[[ -x $pin_cli_out ]]
-chk "pin-cli names an executable" $? 0
-grep -q "^  REV = \"$git_rev\"$" "$(dirname "$(dirname "$pin_cli_out")")/runtime/snails/version.rb"
-chk "the pin-cli tree carries the pin revision" $? 0
+pins_cli_out="$(bash "$CLI" pins cli gitapp 2>/dev/null)"
+chk "pins cli resolves the fetched pin" $? 0
+[[ -x $pins_cli_out ]]
+chk "pins cli names an executable" $? 0
+grep -q "^  REV = \"$git_rev\"$" "$(dirname "$(dirname "$pins_cli_out")")/runtime/snails/version.rb"
+chk "the pins cli tree carries the pin revision" $? 0
 mkdir -p nopinsapp
-bash "$CLI" pin-cli nopinsapp >/dev/null 2>&1
-chk "pin-cli misses silently without a pins file" $? 1
+bash "$CLI" pins cli nopinsapp >/dev/null 2>&1
+chk "pins cli misses silently without a pins file" $? 1
 core_check "$CLI" gitapp >/dev/null 2>&1
 chk "core check accepts the declared git source" $? 0
 chk "the git source is named" "$CORE_SOURCE" "git"

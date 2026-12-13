@@ -30,7 +30,7 @@
 # Falls back to the caller's CLI before sync has fetched it.
 run_generators() { # <cli> <app_root>
   local cli="$1" app_root="$2" gen_cli=""
-  gen_cli="$("$cli" pin-cli "$app_root" 2>/dev/null || true)"
+  gen_cli="$("$cli" pins cli "$app_root" 2>/dev/null || true)"
   [[ -n $gen_cli && -x $gen_cli ]] || gen_cli="$cli"
   "$gen_cli" gen-require-all "$app_root"
   # The oneshot profile has no route table; the helper generator reads

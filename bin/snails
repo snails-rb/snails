@@ -265,7 +265,6 @@ Internal (used by build, CI, or the generated bin/ scripts)
   verify-pin         Check one pin revision
   verify-pins        Check the pin declaration (alias: pins check)
   pins-path          Print the pins file (alias: pins path)
-  pin-cli            Print the pinned revision's bin/snails path
   verify-scaffold    Check the scaffold contract
   gen-require-all    Regenerate gen/* require lists
   gen-route-helpers  Regenerate gen/route_helpers.rb
@@ -435,17 +434,19 @@ HELP
 
 help_pins() {
   cat <<'HELP'
-Usage: snails pins <check|path> [<app_root>] [--pins FILE] [--verbose]
+Usage: snails pins <check|path|cli> [<app_root>] [--pins FILE] [--verbose]
 
 Check the project pin declaration or print the pins file.
 
 Commands:
   check  Check SNALS_REV, SPINEL_REV, and that they form a validated pair
   path   Print the nearest pins.toml
+  cli    Print the pinned revision's bin/snails path
 
 Examples:
   snails pins check
   snails pins path
+  snails pins cli
 HELP
 }
 
@@ -466,9 +467,9 @@ Print the nearest pins.toml at or above <app_root>.
 HELP
 }
 
-help_pin_cli() {
+help_pins_cli() {
   cat <<'HELP'
-Usage: snails pin-cli [<app_root>]
+Usage: snails pins cli [<app_root>]
 
 Print the pinned revision's bin/snails path, so generators can run with
 the CLI the pin ships. Prints nothing when sync has not fetched the pin yet.
@@ -633,7 +634,7 @@ help_for() {
     generate|g) if [[ $sub == job_queue ]]; then help_generate_job_queue; else help_generate; fi ;;
     migrate) if [[ -n $sub ]]; then help_migrate_sub "$sub" || return 1; else help_migrate; fi ;;
     sync) help_sync ;;
-    pins) if [[ $sub == check ]]; then help_pins_check; elif [[ $sub == path ]]; then help_pins_path; else help_pins; fi ;;
+    pins) if [[ $sub == check ]]; then help_pins_check; elif [[ $sub == path ]]; then help_pins_path; elif [[ $sub == cli ]]; then help_pins_cli; else help_pins; fi ;;
     doctor) help_doctor ;;
     build-image) help_build_image ;;
     build-binary) help_build_binary ;;
@@ -646,7 +647,6 @@ help_for() {
     verify-pin) help_verify_pin ;;
     verify-pins) help_verify_pins ;;
     pins-path) help_pins_path ;;
-    pin-cli) help_pin_cli ;;
     verify-scaffold) help_verify_scaffold ;;
     gen-require-all) help_gen_require_all ;;
     gen-route-helpers) help_gen_route_helpers ;;
@@ -755,6 +755,11 @@ cmd_pins() {
       shift
       if [[ ${1:-} == -h || ${1:-} == --help ]]; then help_pins_path; exit 0; fi
       cmd_pins_path "$@"
+      ;;
+    cli)
+      shift
+      if [[ ${1:-} == -h || ${1:-} == --help ]]; then help_pins_cli; exit 0; fi
+      cmd_pins_cli "$@"
       ;;
     ""|-h|--help) help_pins; exit 0 ;;
     *)
@@ -2390,12 +2395,12 @@ cmd_pins_path() {
   pins_file_or_fail "$dir"
 }
 
-# pin_cli_path <app_root> — print the pinned revision's bin/snails: this
+# pins_cli_path <app_root> — print the pinned revision's bin/snails: this
 # distribution itself when the pin is its own rev, the checkout for a
 # checkout source, or the cached copy for a pin/git source. Prints
 # nothing and returns 1 when sync has not fetched the pin yet; callers
 # then use their own CLI. It never downloads anything.
-pin_cli_path() {
+pins_cli_path() {
   local app_root="$1" pins source rev resolved own key dir
   pins="$(pins_discover "$app_root")" || return 1
   [[ -n $pins ]] || return 1
@@ -2430,15 +2435,15 @@ pin_cli_path() {
   return 1
 }
 
-# pin-cli [<app_root>] — print the pinned revision's CLI path, nothing
+# pins cli [<app_root>] — print the pinned revision's CLI path, nothing
 # else on stdout. Exits 1 with no output when sync has not fetched the
 # pin yet; callers fall back to their own CLI.
-cmd_pin_cli() {
+cmd_pins_cli() {
   local dir="" given=0
   while (($#)); do
     case "$1" in
-      -h|--help) help_for pin-cli; exit 0 ;;
-      -*) unknown_flag pin-cli "$1" ;;
+      -h|--help) help_pins_cli; exit 0 ;;
+      -*) unknown_flag "pins cli" "$1" ;;
       *) dir="$1"; given=1; shift ;;
     esac
   done
@@ -2447,7 +2452,7 @@ cmd_pin_cli() {
   else
     dir="$(resolve_app_root '[snails]' '<app_root>')" || exit 2
   fi
-  pin_cli_path "$dir"
+  pins_cli_path "$dir"
 }
 
 cmd_verify_pins() {
@@ -2857,7 +2862,7 @@ if (($#)); then shift; fi
 # engine, so `snails <command> --help` is always a read-only query.
 if (($#)) && [[ $1 == -h || $1 == --help ]]; then
   case "$cmd" in
-    sync|new|pins|doctor|build-image|build-binary|compose|exec|install-shim|generate|g|migrate|harness|verify-pin|verify-pins|pins-path|pin-cli|verify-scaffold|gen-require-all|gen-route-helpers|gen-model-columns|gen-form-readers|help|version)
+    sync|new|pins|doctor|build-image|build-binary|compose|exec|install-shim|generate|g|migrate|harness|verify-pin|verify-pins|pins-path|verify-scaffold|gen-require-all|gen-route-helpers|gen-model-columns|gen-form-readers|help|version)
       help_for "$cmd" "" || exit 2
       exit 0
       ;;
@@ -2869,7 +2874,6 @@ case "$cmd" in
   new)               cmd_new "$@" ;;
   pins)              cmd_pins "$@" ;;
   pins-path)         cmd_pins_path "$@" ;;
-  pin-cli)           cmd_pin_cli "$@" ;;
   verify-pin)        cmd_verify_pin "$@" ;;
   verify-pins)       cmd_verify_pins "$@" ;;
   verify-scaffold)   cmd_verify_scaffold "$@" ;;
