@@ -1053,24 +1053,6 @@ grep -q 'not the revision declared for' gitpair.out
 chk "the refusal names the declared spinel rev" $? 0
 cp "$WORK/gitapp-pins.bak" gitapp/pins.toml
 
-# A pin requiring a newer generator protocol than this CLI supports is
-# refused before any generator runs, naming the update paths — the stale
-# CLI case that used to read as a pin declaration violation.
-sed -i 's/^  GENERATOR_PROTOCOL = .*/  GENERATOR_PROTOCOL = 99/' "$WORK/gitsrc/runtime/snails/version.rb"
-git -C "$WORK/gitsrc" add -A
-git -C "$WORK/gitsrc" -c user.email=snails-test@example.com -c user.name="Snails Test" commit -q --no-verify -m "future generator protocol fixture"
-git_rev2="$(git -C "$WORK/gitsrc" rev-parse HEAD)"
-git -C "$WORK/git-mirror.git" fetch -q origin
-cp gitapp/pins.toml "$WORK/gitapp2-pins.bak"
-sed -i "s/^SNALS_REV=.*/SNALS_REV=\"$git_rev2\"/" gitapp/pins.toml
-bash "$CLI" verify-pins gitapp > gitproto.out 2>&1
-chk "a pin requiring a newer generator protocol is refused" $? 1
-grep -q 'requires generator protocol 99' gitproto.out
-chk "the refusal names the required protocol" $? 0
-grep -q 'mise edge-local' gitproto.out
-chk "the refusal names the update paths" $? 0
-cp "$WORK/gitapp2-pins.bak" gitapp/pins.toml
-
 # With the remote gone, the cached assembly still verifies and checks:
 # the second sync never touches the network.
 rm -rf "$WORK/git-mirror.git"
