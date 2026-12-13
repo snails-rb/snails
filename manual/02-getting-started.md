@@ -21,7 +21,7 @@ A project whose `pins.toml` sets `SNALS_SOURCE="git"` pins one specific commit. 
 "github:snails-rb/snails" = "edge-local"
 ```
 
-When mise is installed and the project declares `snails`, the `bin/` wrappers run that copy. Otherwise they run the `snails` on `PATH`. `mise exec -- bin/dev` also works.
+Run the project's dev commands through mise so its `snails` wins: activate mise in your shell, or run `mise exec -- bin/dev`.
 
 Most days you'll call the CLI through the project's `bin/` scripts. Run `snails` with no arguments to see every command it offers.
 

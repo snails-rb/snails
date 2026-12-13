@@ -1780,34 +1780,6 @@ chk "the unknown source is named as a stale CLI" $? 0
 grep -q 'mise edge-local' vp-bogus-source.out
 chk "the refusal names the update paths" $? 0
 
-# 12b. The scaffold bin/ wrappers prefer the snails tool this project
-#      declares for mise over the one on PATH, with no mise shell setup.
-mkdir -p wrapapp/bin wrapapp/shim
-cp "$ROOT/scaffold/new/bin/dev" wrapapp/bin/dev
-cat > wrapapp/shim/mise <<'SH'
-#!/bin/bash
-if [[ $1 == which && $2 == snails ]]; then printf '%s\n' "$WRAP_SENTINEL"; exit 0; fi
-echo "unexpected mise call: $*" >&2
-exit 99
-SH
-cat > wrapapp/sentinel-cli <<'SH'
-#!/bin/bash
-printf 'sentinel-cli %s\n' "$*"
-SH
-cat > wrapapp/shim/snails <<'SH'
-#!/bin/bash
-printf 'path-cli %s\n' "$*"
-SH
-chmod +x wrapapp/shim/mise wrapapp/shim/snails wrapapp/sentinel-cli
-printf '[tools]\n"github:snails-rb/snails" = "edge-local"\n' > wrapapp/mise.local.toml
-out="$(WRAP_SENTINEL="$WORK/wrapapp/sentinel-cli" PATH="$WORK/wrapapp/shim:$PATH" bash wrapapp/bin/dev 2>&1)"
-chk "the wrapper runs with a mise declaration" $? 0
-if [[ $out == *"sentinel-cli harness dev"* ]]; then match=0; else match=1; fi
-chk "the mise-declared CLI wins over PATH" "$match" 0
-rm wrapapp/mise.local.toml
-out="$(PATH="$WORK/wrapapp/shim:$PATH" bash wrapapp/bin/dev 2>&1)"
-if [[ $out == *"path-cli harness dev"* ]]; then match=0; else match=1; fi
-chk "without a declaration the wrapper falls back to PATH" "$match" 0
 
 cat > vp/unknown-rev.toml <<CONF
 SPINEL_REV="1d26ef6"
