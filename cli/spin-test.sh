@@ -141,12 +141,17 @@ fi
 # content-gated write keeps the source mtimes used below stable. Its own
 # report goes to stderr: stdout is the runner's result (and, with
 # --build-only, the bundle path).
-"$CLI" gen-require-all "$SPIN_ROOT" >&2 || die "require-all generation failed (update the CLI if it predates bin/snails gen-require-all)"
+# Generators run from the pinned tree's CLI when the assembly is present
+# (sync above created it), matching run_generators in cli/generators.sh.
+PIN_CLI="$("$CLI" pin-cli "$SPIN_ROOT" 2>/dev/null || true)"
+[[ -n $PIN_CLI && -x $PIN_CLI ]] || PIN_CLI="$CLI"
+
+"$PIN_CLI" gen-require-all "$SPIN_ROOT" >&2 || die "require-all generation failed (update the CLI if it predates bin/snails gen-require-all)"
 
 # Model columns: the fixture's EnumWidget model carries generated readers
 # and enum members, so the schema-derived file refreshes here too. A tree
 # with no schema or model seeds the placeholder and stays a no-op.
-"$CLI" gen-model-columns "$SPIN_ROOT" >&2 || die "model-columns generation failed (update the CLI if it predates bin/snails gen-model-columns)"
+"$PIN_CLI" gen-model-columns "$SPIN_ROOT" >&2 || die "model-columns generation failed (update the CLI if it predates bin/snails gen-model-columns)"
 
 # Case files: Ruby's Dir.glob(`**/*_test.rb`) semantics — hidden entries
 # are skipped, and the list is byte-sorted (the same contract as the

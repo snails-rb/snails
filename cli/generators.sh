@@ -23,14 +23,24 @@
 # mtimes (which the harness bundle cache uses) stay the same. A generator's
 # non-zero exit stops the caller; the build must not run against a
 # half-regenerated tree.
+#
+# The generators themselves run from the pinned tree's CLI (`pin-cli`):
+# the caller assembles the pin (sync) before this step, so the generator
+# generation always matches the runtime generation it emits code for. An
+# ambient CLI older than the pin would silently omit members it does not
+# know; verify-pins refuses that pairing before this step runs, and the
+# pin-tree resolution removes the pairing entirely. When no assembly is
+# present yet (or the CLI predates pin-cli), the caller's CLI is used.
 run_generators() { # <cli> <app_root>
-  local cli="$1" app_root="$2"
-  "$cli" gen-require-all "$app_root"
+  local cli="$1" app_root="$2" gen_cli=""
+  gen_cli="$("$cli" pin-cli "$app_root" 2>/dev/null || true)"
+  [[ -n $gen_cli && -x $gen_cli ]] || gen_cli="$cli"
+  "$gen_cli" gen-require-all "$app_root"
   # The oneshot profile has no route table; the helper generator reads
   # config/routes.rb, so it runs only when the app declares routes.
   if [[ -f "$app_root/config/routes.rb" ]]; then
-    "$cli" gen-route-helpers "$app_root"
+    "$gen_cli" gen-route-helpers "$app_root"
   fi
-  "$cli" gen-model-columns "$app_root"
-  "$cli" gen-form-readers "$app_root"
+  "$gen_cli" gen-model-columns "$app_root"
+  "$gen_cli" gen-form-readers "$app_root"
 }

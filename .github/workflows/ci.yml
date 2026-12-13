@@ -42,10 +42,16 @@ jobs:
     steps:
       - name: Checkout snails
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/linux-build-deps
       - uses: ./.github/actions/spinel-toolchain
       - name: Pins format gate
         run: bash scripts/test-pins-format.sh
+      - name: Generator protocol bump gate
+        run: bash scripts/check-generator-protocol.sh ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Generator protocol gate regression
+        run: bash scripts/test-generator-protocol.sh
       - name: Sync/scaffold contract regression
         run: bash scripts/test-sync-scaffold.sh
       - name: require-all generator regression

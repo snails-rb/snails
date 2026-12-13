@@ -21,7 +21,7 @@ A project pinned to an unreleased revision (`SNALS_SOURCE="git"` with a full com
 "github:snails-rb/snails" = "edge-local"
 ```
 
-Run the project's dev commands through mise so the project CLI wins over the global one: `mise exec -- bin/dev`. `verify-pins` refuses when the CLI's generator protocol is older than the pin requires and names these update paths.
+The project's `bin/` wrappers resolve that declared tool ahead of the global `snails` on `PATH` when mise is installed, so `bin/dev` uses the edge build without an activated mise shell; `mise exec -- bin/dev` also works. `verify-pins` refuses when the CLI's generator protocol is older than the pin requires and names these update paths.
 
 Most days you'll call the CLI through the project's `bin/` scripts. Run `snails` with no arguments to see every command it offers.
 

@@ -265,6 +265,7 @@ Internal (used by build, CI, or the generated bin/ scripts)
   verify-pin         Check one pin revision
   verify-pins        Check the pin declaration (alias: pins check)
   pins-path          Print the pins file (alias: pins path)
+  pin-cli            Print the pinned tree's CLI path when assembled
   verify-scaffold    Check the scaffold contract
   gen-require-all    Regenerate gen/* require lists
   gen-route-helpers  Regenerate gen/route_helpers.rb
@@ -465,6 +466,15 @@ Print the nearest pins.toml at or above <app_root>.
 HELP
 }
 
+help_pin_cli() {
+  cat <<'HELP'
+Usage: snails pin-cli [<app_root>]
+
+Print the pinned core tree's own CLI (bin/snails) when the pin assembly is
+present, so callers can run generators from the tree the pin names.
+HELP
+}
+
 help_doctor() {
   cat <<'HELP'
 Usage: snails doctor [<app_root>] [--verbose]
@@ -636,6 +646,7 @@ help_for() {
     verify-pin) help_verify_pin ;;
     verify-pins) help_verify_pins ;;
     pins-path) help_pins_path ;;
+    pin-cli) help_pin_cli ;;
     verify-scaffold) help_verify_scaffold ;;
     gen-require-all) help_gen_require_all ;;
     gen-route-helpers) help_gen_route_helpers ;;
@@ -2445,6 +2456,67 @@ cmd_pins_path() {
   pins_file_or_fail "$dir"
 }
 
+# pin_cli_path <app_root> — the pinned core tree's own CLI (bin/snails):
+# this distribution itself when the pin is its own rev, the checkout tree
+# for a checkout source, or the assembled distribution cache for a
+# pin/git source. Prints the path on stdout; returns 1 with nothing on
+# stdout when no assembly is present yet (sync creates it), so callers
+# fall back to the invoking CLI. Resolution never downloads.
+pin_cli_path() {
+  local app_root="$1" pins source rev resolved own key dir
+  pins="$(pins_discover "$app_root")" || return 1
+  [[ -n $pins ]] || return 1
+  source="$(pins_get "$pins" SNALS_SOURCE 2>/dev/null)" || return 1
+  [[ -n $source ]] || source="pin"
+  case "$source" in
+    pin|checkout|git) ;;
+    *) return 1 ;;
+  esac
+  rev="$(pins_rev "$pins" 2>/dev/null)" || return 1
+  [[ -n $rev ]] || return 1
+  resolved="$(resolve_pin_rev "$rev" "$pins" 2>/dev/null)" || return 1
+  [[ -n $resolved ]] || return 1
+  own="$(dist_own_rev)"
+  if [[ -n $own && $resolved == "$own" && -x $SNAILS_ROOT/bin/snails ]]; then
+    printf '%s\n' "$SNAILS_ROOT/bin/snails"
+    return 0
+  fi
+  if [[ $source == "checkout" ]]; then
+    if (( ! DIST_MODE )) && [[ -x $SNAILS_ROOT/bin/snails ]]; then
+      printf '%s\n' "$SNAILS_ROOT/bin/snails"
+      return 0
+    fi
+    return 1
+  fi
+  key="$(dist_cache_key "$rev" "$resolved")"
+  dir="$(dist_cache_dir "$key")"
+  if [[ -f $dir/REV && $(<"$dir/REV") == "$resolved" && -x $dir/bin/snails ]]; then
+    printf '%s\n' "$dir/bin/snails"
+    return 0
+  fi
+  return 1
+}
+
+# pin-cli [<app_root>] — print the pinned tree's CLI path. The path is the
+# result, so stdout carries that one line and nothing else; an unassembled
+# pin exits 1 silently and the caller falls back to its own CLI.
+cmd_pin_cli() {
+  local dir="" given=0
+  while (($#)); do
+    case "$1" in
+      -h|--help) help_for pin-cli; exit 0 ;;
+      -*) unknown_flag pin-cli "$1" ;;
+      *) dir="$1"; given=1; shift ;;
+    esac
+  done
+  if ((given)); then
+    dir="$(app_root_for "$dir")"
+  else
+    dir="$(resolve_app_root '[snails]' '<app_root>')" || exit 2
+  fi
+  pin_cli_path "$dir"
+}
+
 cmd_verify_pins() {
   local app_root="." pins="" errors=() arg out verbose=0 app_root_given=0
   while (($#)); do
@@ -2873,7 +2945,7 @@ if (($#)); then shift; fi
 # engine, so `snails <command> --help` is always a read-only query.
 if (($#)) && [[ $1 == -h || $1 == --help ]]; then
   case "$cmd" in
-    sync|new|pins|doctor|build-image|build-binary|compose|exec|install-shim|generate|g|migrate|harness|verify-pin|verify-pins|pins-path|verify-scaffold|gen-require-all|gen-route-helpers|gen-model-columns|gen-form-readers|help|version)
+    sync|new|pins|doctor|build-image|build-binary|compose|exec|install-shim|generate|g|migrate|harness|verify-pin|verify-pins|pins-path|pin-cli|verify-scaffold|gen-require-all|gen-route-helpers|gen-model-columns|gen-form-readers|help|version)
       help_for "$cmd" "" || exit 2
       exit 0
       ;;
@@ -2885,6 +2957,7 @@ case "$cmd" in
   new)               cmd_new "$@" ;;
   pins)              cmd_pins "$@" ;;
   pins-path)         cmd_pins_path "$@" ;;
+  pin-cli)           cmd_pin_cli "$@" ;;
   verify-pin)        cmd_verify_pin "$@" ;;
   verify-pins)       cmd_verify_pins "$@" ;;
   verify-scaffold)   cmd_verify_scaffold "$@" ;;

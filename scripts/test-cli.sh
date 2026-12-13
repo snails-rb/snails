@@ -1016,6 +1016,15 @@ grep -q "^  REV = \"$git_rev\"$" gitapp/$SNAILS_VENDOR_DIR/snails/version.rb
 chk "the vendored core carries the git pin revision" $? 0
 bash "$CLI" verify-pins gitapp >/dev/null 2>&1
 chk "verify-pins accepts the git pin pair" $? 0
+pin_cli_out="$(bash "$CLI" pin-cli gitapp 2>/dev/null)"
+chk "pin-cli resolves the assembled pin tree" $? 0
+[[ -x $pin_cli_out ]]
+chk "pin-cli names an executable" $? 0
+grep -q "^  REV = \"$git_rev\"$" "$(dirname "$(dirname "$pin_cli_out")")/runtime/snails/version.rb"
+chk "the pin-cli tree carries the pin revision" $? 0
+mkdir -p nopinsapp
+bash "$CLI" pin-cli nopinsapp >/dev/null 2>&1
+chk "pin-cli misses silently without a pins file" $? 1
 core_check "$CLI" gitapp >/dev/null 2>&1
 chk "core check accepts the declared git source" $? 0
 chk "the git source is named" "$CORE_SOURCE" "git"
@@ -1788,6 +1797,36 @@ grep -q 'is not known to this CLI' vp-bogus-source.out
 chk "the unknown source is named as a stale CLI" $? 0
 grep -q 'mise edge-local' vp-bogus-source.out
 chk "the refusal names the update paths" $? 0
+
+# 12b. The scaffold bin/ wrappers resolve the CLI through the project's
+#      mise declaration when one exists, ahead of PATH — the declaration
+#      is honoured without an activated mise shell.
+mkdir -p wrapapp/bin wrapapp/shim
+cp "$ROOT/scaffold/new/bin/dev" wrapapp/bin/dev
+cat > wrapapp/shim/mise <<'SH'
+#!/bin/bash
+if [[ $1 == which && $2 == snails ]]; then printf '%s\n' "$WRAP_SENTINEL"; exit 0; fi
+echo "unexpected mise call: $*" >&2
+exit 99
+SH
+cat > wrapapp/sentinel-cli <<'SH'
+#!/bin/bash
+printf 'sentinel-cli %s\n' "$*"
+SH
+cat > wrapapp/shim/snails <<'SH'
+#!/bin/bash
+printf 'path-cli %s\n' "$*"
+SH
+chmod +x wrapapp/shim/mise wrapapp/shim/snails wrapapp/sentinel-cli
+printf '[tools]\n"github:snails-rb/snails" = "edge-local"\n' > wrapapp/mise.local.toml
+out="$(WRAP_SENTINEL="$WORK/wrapapp/sentinel-cli" PATH="$WORK/wrapapp/shim:$PATH" bash wrapapp/bin/dev 2>&1)"
+chk "the wrapper runs with a mise declaration" $? 0
+if [[ $out == *"sentinel-cli harness dev"* ]]; then match=0; else match=1; fi
+chk "the mise-declared CLI wins over PATH" "$match" 0
+rm wrapapp/mise.local.toml
+out="$(PATH="$WORK/wrapapp/shim:$PATH" bash wrapapp/bin/dev 2>&1)"
+if [[ $out == *"path-cli harness dev"* ]]; then match=0; else match=1; fi
+chk "without a declaration the wrapper falls back to PATH" "$match" 0
 
 cat > vp/unknown-rev.toml <<CONF
 SPINEL_REV="1d26ef6"
