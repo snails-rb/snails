@@ -54,7 +54,6 @@ source "$GEN_SCRIPTS/app-root.sh"
 # shellcheck source=vendor-dir.sh
 source "$GEN_SCRIPTS/vendor-dir.sh"
 
-
 die() {
   local code="$1"
   shift
@@ -255,7 +254,6 @@ if ((check)); then
   [[ -n $repair_arg ]] && gen_command+=" $(shell_quote "$repair_arg")"
   die 1 "gen/model_columns.rb or .rbs is stale — run: $gen_command"
 fi
-
 
 changed=0
 if ! cmp -s "$tmp/model_columns.rb" "$out_rb"; then

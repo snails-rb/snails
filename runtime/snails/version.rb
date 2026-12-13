@@ -13,7 +13,6 @@ module Snails
   # The exact core revision, full 40-hex when known.
   REV = "unknown"
 
-
   # the framework version the running core was packaged from.
   #
   # @return [String] the release tag or revision, `"unknown"` when not written

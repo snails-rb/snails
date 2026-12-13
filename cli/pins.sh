@@ -69,7 +69,7 @@ pins_source() {
   case "$source" in
     pin|checkout|git) ;;
     *)
-      echo "$prefix $file: SNALS_SOURCE(\"$source\") is not known to this CLI — this CLI predates that pin form; update the CLI (mise edge-local, SNAILS_DIR checkout, or a newer dist release), then retry" >&2
+      echo "$prefix $file: SNALS_SOURCE(\"$source\") is not understood by this CLI; update the CLI first (mise edge-local, a SNAILS_DIR checkout, or a newer dist release)" >&2
       return 1
       ;;
   esac

@@ -977,7 +977,7 @@ cp wtdirty/pins.toml "$WORK/wtdirty-pins.bak"
 sed -i 's/^SNALS_SOURCE=.*/SNALS_SOURCE="bogus"/' wtdirty/pins.toml
 core_check "$WORK/wt/bin/snails" wtdirty >"$check_log" 2>&1; check_rc=$?
 chk "an invalid source is refused" "$check_rc" 1
-grep -q 'is not known to this CLI' "$check_log"
+grep -q 'is not understood by this CLI' "$check_log"
 chk "the invalid source is named as a stale CLI" $? 0
 grep -q 'mise edge-local' "$check_log"
 chk "the invalid source refusal names the update paths" $? 0
@@ -1766,8 +1766,8 @@ chk "verify-pins fails without SPINEL_REV" $? 1
 grep -q 'SPINEL_REV is not declared' vp-nospinel.out
 chk "the missing SPINEL_REV is named" $? 0
 
-# An SNALS_SOURCE this CLI does not know reads as what it is — a CLI that
-# predates the pin form — not as a broken declaration.
+# An SNALS_SOURCE this CLI does not know reads as an old CLI, not as a
+# broken declaration.
 cat > vp/bogus-source.toml <<CONF
 SPINEL_REV="1d26ef6"
 SNALS_REV="$PIN_REV"
@@ -1775,14 +1775,13 @@ SNALS_SOURCE="bogus"
 CONF
 bash "$PINSNAILS/bin/snails" verify-pins --pins vp/bogus-source.toml > vp-bogus-source.out 2>&1
 chk "verify-pins fails on an unknown SNALS_SOURCE" $? 1
-grep -q 'is not known to this CLI' vp-bogus-source.out
+grep -q 'is not understood by this CLI' vp-bogus-source.out
 chk "the unknown source is named as a stale CLI" $? 0
 grep -q 'mise edge-local' vp-bogus-source.out
 chk "the refusal names the update paths" $? 0
 
-# 12b. The scaffold bin/ wrappers resolve the CLI through the project's
-#      mise declaration when one exists, ahead of PATH — the declaration
-#      is honoured without an activated mise shell.
+# 12b. The scaffold bin/ wrappers prefer the snails tool this project
+#      declares for mise over the one on PATH, with no mise shell setup.
 mkdir -p wrapapp/bin wrapapp/shim
 cp "$ROOT/scaffold/new/bin/dev" wrapapp/bin/dev
 cat > wrapapp/shim/mise <<'SH'

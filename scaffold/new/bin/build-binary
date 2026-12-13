@@ -6,11 +6,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# CLI resolution, in order: SNAILS_DIR (an explicit checkout), the snails
-# tool this project declares for mise, then snails on PATH. The mise step
-# honours a per-project declaration (mise.local.toml) without an activated
-# mise shell; when mise or its snails tool is missing the wrapper falls
-# through to PATH, and verify-pins refuses a stale CLI loudly.
+# Find the CLI: SNAILS_DIR (a checkout) wins, then the snails tool this
+# project declares for mise, then snails on PATH.
 if [[ -n ${SNAILS_DIR:-} ]]; then
   SNAILS_CLI="$SNAILS_DIR/bin/snails"
 elif command -v mise >/dev/null 2>&1 && { grep -qs 'snails' "$ROOT/mise.local.toml" 2>/dev/null || grep -qs 'snails' "$ROOT/mise.toml" 2>/dev/null; }; then

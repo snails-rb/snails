@@ -141,8 +141,6 @@ fi
 # content-gated write keeps the source mtimes used below stable. Its own
 # report goes to stderr: stdout is the runner's result (and, with
 # --build-only, the bundle path).
-# Generators run from the pinned tree's CLI when the assembly is present
-# (sync above created it), matching run_generators in cli/generators.sh.
 PIN_CLI="$("$CLI" pin-cli "$SPIN_ROOT" 2>/dev/null || true)"
 [[ -n $PIN_CLI && -x $PIN_CLI ]] || PIN_CLI="$CLI"
 

@@ -24,13 +24,10 @@
 # non-zero exit stops the caller; the build must not run against a
 # half-regenerated tree.
 #
-# The generators themselves run from the pinned tree's CLI (`pin-cli`):
-# the caller assembles the pin (sync) before this step, so the generator
-# generation always matches the runtime generation it emits code for. An
-# ambient CLI older than the pin would silently omit members it does not
-# know; verify-pins refuses that pairing before this step runs, and the
-# pin-tree resolution removes the pairing entirely. When no assembly is
-# present yet (or the CLI predates pin-cli), the caller's CLI is used.
+# Run the generators with the pinned tree's CLI when sync has assembled
+# it, so they emit code for the runtime the app actually uses. An older
+# CLI would silently skip members it does not know about. Falls back to
+# the caller's CLI when no assembly is present yet.
 run_generators() { # <cli> <app_root>
   local cli="$1" app_root="$2" gen_cli=""
   gen_cli="$("$cli" pin-cli "$app_root" 2>/dev/null || true)"
