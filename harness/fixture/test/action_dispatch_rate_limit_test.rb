@@ -213,6 +213,28 @@ class ActionDispatchRateLimitTest < TestBase
     assert_equal true, raised
   end
 
+  # The evaluation steps stay private: `dispatch_response` is the only
+  # public entry, so the steps can change without notice.
+  def test_the_evaluation_steps_stay_private
+    request = request_for("203.0.113.93")
+
+    raised = false
+    begin
+      ActionDispatch::RateLimit.evaluate_throttles(request)
+    rescue NoMethodError
+      raised = true
+    end
+    assert_equal true, raised
+
+    raised = false
+    begin
+      ActionDispatch::RateLimit.blocked?(request)
+    rescue NoMethodError
+      raised = true
+    end
+    assert_equal true, raised
+  end
+
   # At the dispatcher boundary the rules run before the controller:
   # the third dispatch from one address is answered 429 with
   # Retry-After and never reaches the controller.
@@ -272,6 +294,7 @@ FixtureRunner.run(ActionDispatchRateLimitTest, [
   "test_safelist_ip_rejects_invalid_declarations",
   "test_rule_declarations_reject_an_empty_name_or_a_missing_block",
   "test_the_declaration_guard_stays_private",
+  "test_the_evaluation_steps_stay_private",
   "test_dispatch_throttles_after_the_limit",
   "test_dispatch_blocks_declared_ip_with_a_custom_responder",
   "test_dispatch_exempts_the_health_route"

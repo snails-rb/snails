@@ -115,13 +115,11 @@ module ActionDispatch
       SAFELISTS << Safelist.new(name, block)
     end
 
-    # Every matching throttle increments its bucket; the first rule over
-    # its limit wins.
-    #
-    # @param request [ActionDispatch::Request] the request being evaluated
-    # @return [Integer, nil] seconds until the first violated rule's window
-    #   resets, or nil when nothing is over
-    def self.check(request)
+    # Internal step of `dispatch_response`, private on purpose: run
+    # every throttle rule, incrementing each matching bucket, and
+    # return the seconds until the first violated rule's window
+    # resets (nil when nothing is over its limit).
+    def self.evaluate_throttles(request)
       now = Time.now.utc.to_i
       retry_after = nil
       RULES.each do |rule|
@@ -148,10 +146,8 @@ module ActionDispatch
       false
     end
 
-    # Whether any blocklist rule matches this request.
-    #
-    # @param request [ActionDispatch::Request] the request being evaluated
-    # @return [Boolean] true when a blocklist rule matches
+    # Internal step of `dispatch_response`, private on purpose: true
+    # when a declared blocked range or a blocklist rule matches.
     def self.blocked?(request)
       return true if IpBlocklist.blocked?(request.remote_ip.to_s)
 
@@ -186,7 +182,7 @@ module ActionDispatch
         return responder.call(request)
       end
 
-      retry_after = check(request)
+      retry_after = evaluate_throttles(request)
       return nil if retry_after.nil?
 
       responder = throttled_responder
@@ -272,6 +268,6 @@ module ActionDispatch
     # path the scaffold probes hit, so an app that serves its health
     # check at another path declares its own safelist for that path.
     safelist("health") { |req| req.path == "/up" }
-    private_class_method :check, :blocked?, :safelisted?, :validate_declaration
+    private_class_method :evaluate_throttles, :blocked?, :safelisted?, :validate_declaration
   end
 end
