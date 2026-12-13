@@ -688,6 +688,38 @@ dist_own_rev() {
   printf '%s' "$rev"
 }
 
+# generator_protocol_of <version.rb file> — the GENERATOR_PROTOCOL a core
+# tree declares: its generation of the generated-code contract. A tree from
+# before the constant existed declares generation 0, which every CLI
+# supports by definition.
+generator_protocol_of() {
+  local value=""
+  if [[ -f $1 ]]; then
+    value="$(sed -n 's/^  GENERATOR_PROTOCOL = \([0-9][0-9]*\)$/\1/p' "$1" | head -n1)"
+  fi
+  printf '%s' "${value:-0}"
+}
+
+# cli_generator_protocol — the generation this CLI's generators emit.
+cli_generator_protocol() {
+  generator_protocol_of "$SNAILS_ROOT/runtime/snails/version.rb"
+}
+
+# cli_rev_label — this CLI's own revision, short, for error messages: the
+# stamped dist rev when packaged, else the checkout HEAD.
+cli_rev_label() {
+  local rev=""
+  rev="$(dist_own_rev)"
+  if [[ -z $rev && -e $SNAILS_ROOT/.git ]]; then
+    rev="$(git -C "$SNAILS_ROOT" rev-parse HEAD 2>/dev/null || true)"
+  fi
+  if [[ -n $rev ]]; then
+    printf '%s' "${rev:0:7}"
+  else
+    printf 'unknown'
+  fi
+}
+
 # Version metadata comes from the packaged runtime when present; a checkout
 # has no stamped values, so it names its HEAD instead.
 cli_version_text() {
@@ -1577,6 +1609,55 @@ declared_spinel_dist() {
   return 0
 }
 
+# declared_generator_protocol_git <rev> <source> — the generator protocol
+# the pinned rev declares, read the way declared_spinel_git reads its spinel
+# record: the assembled cache tree's version.rb when the source is that
+# tree, else rev:runtime/snails/version.rb in the source repo. An unreadable
+# or pre-protocol rev declares 0, which every CLI supports; the spinel pair
+# check reports reachability separately.
+declared_generator_protocol_git() {
+  local rev="$1" source="$2" value tmp
+  if [[ -f $source/REV && $(<"$source/REV") == "$rev" ]]; then
+    generator_protocol_of "$source/runtime/snails/version.rb"
+    return 0
+  fi
+  tmp="$(mktemp)"
+  TMPDIRS+=("$tmp")
+  git -C "$source" show "$rev:runtime/snails/version.rb" > "$tmp" 2>/dev/null || { printf '0'; return 0; }
+  value="$(generator_protocol_of "$tmp")"
+  printf '%s' "$value"
+}
+
+# declared_generator_protocol_dist <pin> <rev> — the generator protocol in
+# distribution mode: this distribution's own version.rb when the rev is its
+# own REV, else the pin's distribution cache tree from a previous sync. No
+# cache entry reads as 0 — the check is best-effort where the tree has not
+# been fetched yet, and sync assembles it before any build runs the
+# generators for real.
+declared_generator_protocol_dist() {
+  local pin="$1" rev="$2" own="" key dir
+  [[ -f $SNAILS_ROOT/REV ]] && own="$(<"$SNAILS_ROOT/REV")"
+  if [[ -n $own && $rev == "$own" ]]; then
+    generator_protocol_of "$SNAILS_ROOT/runtime/snails/version.rb"
+    return 0
+  fi
+  key="$(dist_cache_key "$pin" "$rev")"
+  dir="$(dist_cache_dir "$key")"
+  generator_protocol_of "$dir/runtime/snails/version.rb"
+}
+
+# declared_generator_protocol_checkout <rev> — the generator protocol at
+# <rev> in this checkout, read by git show: a pin's content is what its
+# commit carried, never what the working tree holds.
+declared_generator_protocol_checkout() {
+  local rev="$1" value tmp
+  tmp="$(mktemp)"
+  TMPDIRS+=("$tmp")
+  git -C "$SNAILS_ROOT" show "$rev:runtime/snails/version.rb" > "$tmp" 2>/dev/null || { printf '0'; return 0; }
+  value="$(generator_protocol_of "$tmp")"
+  printf '%s' "$value"
+}
+
 # verify_pin_git <rev> — git-source pin check: the rev is reachable (the
 # dist cache, this CLI's checkout, or the mirror) and carries every dist
 # path, so sync can assemble it. Prints the tree the spinel pair check
@@ -2404,7 +2485,7 @@ cmd_verify_pins() {
   spinel_rev="$(pins_get "$pins" SPINEL_REV)"
   snals_source="$(pins_get "$pins" SNALS_SOURCE)" || snals_source=""
   if [[ -n $snals_source && $snals_source != "pin" && $snals_source != "checkout" && $snals_source != "git" ]]; then
-    errors+=("SNALS_SOURCE must be \"pin\", \"checkout\", or \"git\", got: $snals_source")
+    errors+=("SNALS_SOURCE($snals_source) is not known to this CLI (rev $(cli_rev_label)) — this CLI predates that pin form; update the CLI (mise edge-local, SNAILS_DIR checkout, or a newer dist release), then retry")
   fi
 
   if [[ -z $snals_rev ]]; then
@@ -2442,6 +2523,27 @@ cmd_verify_pins() {
       fi
     else
       errors+=("SNALS_REV($snals_rev): $(printf '%s' "$out" | tail -n1)")
+    fi
+  fi
+
+  # The generator protocol gate: the pinned rev declares the generation of
+  # generated-code contract it expects, and a CLI older than that generation
+  # would generate files that silently omit members it does not know. This
+  # is the commit-pin counterpart of require_cli_meets_pin's release order
+  # rule — the direction is the same (the CLI serves a pin at or below its
+  # generation), and an unreadable pin protocol reads as generation 0.
+  if ((snals_ok)); then
+    local pin_protocol="0" cli_protocol="0"
+    if [[ $snals_source == "git" ]]; then
+      pin_protocol="$(declared_generator_protocol_git "$snals_resolved" "$git_source")"
+    elif ((DIST_MODE)); then
+      pin_protocol="$(declared_generator_protocol_dist "$snals_rev" "$snals_resolved")"
+    else
+      pin_protocol="$(declared_generator_protocol_checkout "$snals_resolved")"
+    fi
+    cli_protocol="$(cli_generator_protocol)"
+    if ((pin_protocol > cli_protocol)); then
+      errors+=("SNALS_REV($snals_rev) requires generator protocol $pin_protocol, but this CLI (rev $(cli_rev_label)) supports $cli_protocol — its generators would omit generated members they do not know; update the CLI (mise edge-local, SNAILS_DIR checkout, or a newer dist release), then retry")
     fi
   fi
 

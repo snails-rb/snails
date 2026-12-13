@@ -835,6 +835,16 @@ grep -q 'def integer_columns = %w\[id status kind\]' enumcol/gen/model_columns.r
 chk "the enum columns stay in the integer condition cast list" $? 0
 bash "$G" enumcol --check >/dev/null 2>&1
 chk "--check passes after an enum generation" $? 0
+grep -q '^# Generator protocol: 1\.$' enumcol/gen/model_columns.rb
+chk "the generated header stamps the generator protocol" $? 0
+
+# A file stamped with a newer generator protocol is never overwritten by
+# this CLI: regenerating it here would silently drop newer members.
+sed -i 's/^# Generator protocol: .*/# Generator protocol: 99./' enumcol/gen/model_columns.rb
+out="$(bash "$G" enumcol 2>&1)"
+chk "a newer-protocol generated file is refused" $? 2
+if [[ $out == *"refusing to overwrite newer generated output"* ]]; then match=0; else match=1; fi
+chk "the refusal names the overwrite guard" "$match" 0
 
 # 5u. Without updated_at there is no bang writer: the writer stamps
 #     updated_at, so the generator omits the member instead of emitting a

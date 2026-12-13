@@ -106,8 +106,10 @@ cp "$WORK/app/pins.toml" "$WORK/app-pins.bak"
 sed -i 's/^SNALS_SOURCE=.*/SNALS_SOURCE="bogus"/' "$WORK/app/pins.toml"
 bash "$CLI" verify-pins "$WORK/app" > "$WORK/source.out" 2>&1
 chk "CLI rejects an unknown SNALS_SOURCE" $? 1
-grep -q 'SNALS_SOURCE must be "pin", "checkout", or "git"' "$WORK/source.out"
-chk "the refusal names the accepted sources" $? 0
+grep -q 'is not known to this CLI' "$WORK/source.out"
+chk "the refusal names the stale CLI" $? 0
+grep -q 'mise edge-local' "$WORK/source.out"
+chk "the refusal names the update paths" $? 0
 cp "$WORK/app-pins.bak" "$WORK/app/pins.toml"
 
 # 2b. the scaffold template keeps the same shape, so the stamped file can

@@ -977,8 +977,10 @@ cp wtdirty/pins.toml "$WORK/wtdirty-pins.bak"
 sed -i 's/^SNALS_SOURCE=.*/SNALS_SOURCE="bogus"/' wtdirty/pins.toml
 core_check "$WORK/wt/bin/snails" wtdirty >"$check_log" 2>&1; check_rc=$?
 chk "an invalid source is refused" "$check_rc" 1
-grep -q 'SNALS_SOURCE must be "pin", "checkout", or "git"' "$check_log"
-chk "the invalid source names the accepted values" $? 0
+grep -q 'is not known to this CLI' "$check_log"
+chk "the invalid source is named as a stale CLI" $? 0
+grep -q 'mise edge-local' "$check_log"
+chk "the invalid source refusal names the update paths" $? 0
 cp "$WORK/wtdirty-pins.bak" wtdirty/pins.toml
 
 # 8d. The git pin source fetches SNALS_REV from git and assembles the
@@ -1041,6 +1043,24 @@ chk "a mismatched spinel pair is refused" $? 1
 grep -q 'not the revision declared for' gitpair.out
 chk "the refusal names the declared spinel rev" $? 0
 cp "$WORK/gitapp-pins.bak" gitapp/pins.toml
+
+# A pin requiring a newer generator protocol than this CLI supports is
+# refused before any generator runs, naming the update paths — the stale
+# CLI case that used to read as a pin declaration violation.
+sed -i 's/^  GENERATOR_PROTOCOL = .*/  GENERATOR_PROTOCOL = 99/' "$WORK/gitsrc/runtime/snails/version.rb"
+git -C "$WORK/gitsrc" add -A
+git -C "$WORK/gitsrc" -c user.email=snails-test@example.com -c user.name="Snails Test" commit -q --no-verify -m "future generator protocol fixture"
+git_rev2="$(git -C "$WORK/gitsrc" rev-parse HEAD)"
+git -C "$WORK/git-mirror.git" fetch -q origin
+cp gitapp/pins.toml "$WORK/gitapp2-pins.bak"
+sed -i "s/^SNALS_REV=.*/SNALS_REV=\"$git_rev2\"/" gitapp/pins.toml
+bash "$CLI" verify-pins gitapp > gitproto.out 2>&1
+chk "a pin requiring a newer generator protocol is refused" $? 1
+grep -q 'requires generator protocol 99' gitproto.out
+chk "the refusal names the required protocol" $? 0
+grep -q 'mise edge-local' gitproto.out
+chk "the refusal names the update paths" $? 0
+cp "$WORK/gitapp2-pins.bak" gitapp/pins.toml
 
 # With the remote gone, the cached assembly still verifies and checks:
 # the second sync never touches the network.
@@ -1754,6 +1774,20 @@ bash "$PINSNAILS/bin/snails" verify-pins --pins vp/no-spinel.toml > vp-nospinel.
 chk "verify-pins fails without SPINEL_REV" $? 1
 grep -q 'SPINEL_REV is not declared' vp-nospinel.out
 chk "the missing SPINEL_REV is named" $? 0
+
+# An SNALS_SOURCE this CLI does not know reads as what it is — a CLI that
+# predates the pin form — not as a broken declaration.
+cat > vp/bogus-source.toml <<CONF
+SPINEL_REV="1d26ef6"
+SNALS_REV="$PIN_REV"
+SNALS_SOURCE="bogus"
+CONF
+bash "$PINSNAILS/bin/snails" verify-pins --pins vp/bogus-source.toml > vp-bogus-source.out 2>&1
+chk "verify-pins fails on an unknown SNALS_SOURCE" $? 1
+grep -q 'is not known to this CLI' vp-bogus-source.out
+chk "the unknown source is named as a stale CLI" $? 0
+grep -q 'mise edge-local' vp-bogus-source.out
+chk "the refusal names the update paths" $? 0
 
 cat > vp/unknown-rev.toml <<CONF
 SPINEL_REV="1d26ef6"
