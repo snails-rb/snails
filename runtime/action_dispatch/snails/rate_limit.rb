@@ -69,26 +69,6 @@ module ActionDispatch
     BLOCKLISTS = []
     SAFELISTS = []
 
-    # Reject a rule declaration at boot wiring time: the name is the
-    # counter key prefix or the label an operator reads in logs, and a
-    # missing block would otherwise fail only when a request arrives.
-    #
-    # @param label [String] the declaration being checked, named in the
-    #   error message
-    # @param name [String] the declared rule name
-    # @param block [Proc, nil] the declared block
-    # @return [void]
-    # @raise [ArgumentError] the name is not a non-empty String, or the
-    #   block is missing
-    def self.check_declaration(label, name, block)
-      if !name.is_a?(String) || name.empty?
-        raise ArgumentError, "#{label} name #{name.inspect} is not a non-empty String"
-      end
-      if block.nil?
-        raise ArgumentError, "#{label} #{name.inspect} needs a block"
-      end
-    end
-
     # Declare a throttle rule. The block returns the counter key for a
     # request, or nil when the rule does not apply to it.
     #
@@ -100,7 +80,7 @@ module ActionDispatch
     # @raise [ArgumentError] the name is not a non-empty String, or the
     #   block is missing
     def self.throttle(name, limit:, period:, &block)
-      check_declaration("ActionDispatch::RateLimit.throttle", name, block)
+      validate_declaration("ActionDispatch::RateLimit.throttle", name, block)
 
       RULES << Rule.new(name, limit, period, block)
     end
@@ -114,7 +94,7 @@ module ActionDispatch
     # @raise [ArgumentError] the name is not a non-empty String, or the
     #   block is missing
     def self.blocklist(name, &block)
-      check_declaration("ActionDispatch::RateLimit.blocklist", name, block)
+      validate_declaration("ActionDispatch::RateLimit.blocklist", name, block)
 
       BLOCKLISTS << Blocklist.new(name, block)
     end
@@ -130,7 +110,7 @@ module ActionDispatch
     # @raise [ArgumentError] the name is not a non-empty String, or the
     #   block is missing
     def self.safelist(name, &block)
-      check_declaration("ActionDispatch::RateLimit.safelist", name, block)
+      validate_declaration("ActionDispatch::RateLimit.safelist", name, block)
 
       SAFELISTS << Safelist.new(name, block)
     end
@@ -157,10 +137,8 @@ module ActionDispatch
       retry_after
     end
 
-    # Whether any safelist rule matches this request.
-    #
-    # @param request [ActionDispatch::Request] the request being evaluated
-    # @return [Boolean] true when a safelist rule matches
+    # Internal step of `dispatch_response`, private on purpose: true
+    # when a declared safelisted range or a safelist rule matches.
     def self.safelisted?(request)
       return true if IpSafelist.safelisted?(request.remote_ip.to_s)
 
@@ -275,12 +253,25 @@ module ActionDispatch
       IpSafelist.add(address)
     end
 
+    # Internal guard behind the declaration methods, private on
+    # purpose: the declarations call it bare; apps never do. An empty
+    # name or a missing block fails here at boot instead of on the
+    # first request.
+    def self.validate_declaration(label, name, block)
+      if !name.is_a?(String) || name.empty?
+        raise ArgumentError, "#{label} name #{name.inspect} is not a non-empty String"
+      end
+      if block.nil?
+        raise ArgumentError, "#{label} #{name.inspect} needs a block"
+      end
+    end
+
     # The framework's liveness route is safelisted by default: a probe
     # source that a blocklist or throttle rejected would read as down
     # and restart a healthy process. The exemption follows the `/up`
     # path the scaffold probes hit, so an app that serves its health
     # check at another path declares its own safelist for that path.
     safelist("health") { |req| req.path == "/up" }
-    private_class_method :check, :blocked?, :safelisted?, :check_declaration
+    private_class_method :check, :blocked?, :safelisted?, :validate_declaration
   end
 end
