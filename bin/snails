@@ -265,7 +265,7 @@ Internal (used by build, CI, or the generated bin/ scripts)
   verify-pin         Check one pin revision
   verify-pins        Check the pin declaration (alias: pins check)
   pins-path          Print the pins file (alias: pins path)
-  pin-cli            Print the pinned tree's bin/snails path
+  pin-cli            Print the pinned revision's bin/snails path
   verify-scaffold    Check the scaffold contract
   gen-require-all    Regenerate gen/* require lists
   gen-route-helpers  Regenerate gen/route_helpers.rb
@@ -470,8 +470,8 @@ help_pin_cli() {
   cat <<'HELP'
 Usage: snails pin-cli [<app_root>]
 
-Print the pinned tree's bin/snails path, for running generators from the
-tree the pin names. Prints nothing when the pin has not been assembled yet.
+Print the pinned revision's bin/snails path, so generators can run with
+the CLI the pin ships. Prints nothing when sync has not fetched the pin yet.
 HELP
 }
 
@@ -2390,11 +2390,11 @@ cmd_pins_path() {
   pins_file_or_fail "$dir"
 }
 
-# pin_cli_path <app_root> — print the pinned tree's bin/snails: this
-# distribution itself when the pin is its own rev, the checkout tree for
-# a checkout source, or the assembled cache for a pin/git source. Prints
-# nothing and returns 1 when no assembly is present yet (sync creates
-# it); callers then use their own CLI. It never downloads anything.
+# pin_cli_path <app_root> — print the pinned revision's bin/snails: this
+# distribution itself when the pin is its own rev, the checkout for a
+# checkout source, or the cached copy for a pin/git source. Prints
+# nothing and returns 1 when sync has not fetched the pin yet; callers
+# then use their own CLI. It never downloads anything.
 pin_cli_path() {
   local app_root="$1" pins source rev resolved own key dir
   pins="$(pins_discover "$app_root")" || return 1
@@ -2430,9 +2430,9 @@ pin_cli_path() {
   return 1
 }
 
-# pin-cli [<app_root>] — print the pinned tree's CLI path, nothing else
-# on stdout. Exits 1 with no output when the pin has not been assembled
-# yet; callers fall back to their own CLI.
+# pin-cli [<app_root>] — print the pinned revision's CLI path, nothing
+# else on stdout. Exits 1 with no output when sync has not fetched the
+# pin yet; callers fall back to their own CLI.
 cmd_pin_cli() {
   local dir="" given=0
   while (($#)); do
@@ -2490,7 +2490,7 @@ cmd_verify_pins() {
   spinel_rev="$(pins_get "$pins" SPINEL_REV)"
   snals_source="$(pins_get "$pins" SNALS_SOURCE)" || snals_source=""
   if [[ -n $snals_source && $snals_source != "pin" && $snals_source != "checkout" && $snals_source != "git" ]]; then
-    errors+=("SNALS_SOURCE($snals_source) is not understood by this CLI (rev $(cli_rev_label)); update the CLI first (mise edge-local, a SNAILS_DIR checkout, or a newer dist release)")
+    errors+=("SNALS_SOURCE($snals_source) is unknown to this CLI — update it with mise edge-local or a SNAILS_DIR checkout")
   fi
 
   if [[ -z $snals_rev ]]; then

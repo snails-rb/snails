@@ -24,10 +24,10 @@
 # non-zero exit stops the caller; the build must not run against a
 # half-regenerated tree.
 #
-# Run the generators with the pinned tree's CLI when sync has assembled
-# it, so they emit code for the runtime the app actually uses. An older
-# CLI would silently skip members it does not know about. Falls back to
-# the caller's CLI when no assembly is present yet.
+# Run the generators with the pinned revision's CLI once sync has
+# fetched it, so they emit code for the runtime the app actually uses.
+# An older CLI would silently skip members it does not know about.
+# Falls back to the caller's CLI before sync has fetched it.
 run_generators() { # <cli> <app_root>
   local cli="$1" app_root="$2" gen_cli=""
   gen_cli="$("$cli" pin-cli "$app_root" 2>/dev/null || true)"

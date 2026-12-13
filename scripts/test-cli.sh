@@ -977,7 +977,7 @@ cp wtdirty/pins.toml "$WORK/wtdirty-pins.bak"
 sed -i 's/^SNALS_SOURCE=.*/SNALS_SOURCE="bogus"/' wtdirty/pins.toml
 core_check "$WORK/wt/bin/snails" wtdirty >"$check_log" 2>&1; check_rc=$?
 chk "an invalid source is refused" "$check_rc" 1
-grep -q 'is not understood by this CLI' "$check_log"
+grep -q 'is unknown to this CLI' "$check_log"
 chk "the invalid source is named as a stale CLI" $? 0
 grep -q 'mise edge-local' "$check_log"
 chk "the invalid source refusal names the update paths" $? 0
@@ -1775,7 +1775,7 @@ SNALS_SOURCE="bogus"
 CONF
 bash "$PINSNAILS/bin/snails" verify-pins --pins vp/bogus-source.toml > vp-bogus-source.out 2>&1
 chk "verify-pins fails on an unknown SNALS_SOURCE" $? 1
-grep -q 'is not understood by this CLI' vp-bogus-source.out
+grep -q 'is unknown to this CLI' vp-bogus-source.out
 chk "the unknown source is named as a stale CLI" $? 0
 grep -q 'mise edge-local' vp-bogus-source.out
 chk "the refusal names the update paths" $? 0
