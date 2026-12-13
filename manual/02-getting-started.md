@@ -14,14 +14,14 @@ The installer puts `snails` on your `PATH` and keeps the release under `~/.local
 mise use -g 'github:snails-rb/snails[asset_pattern=snails-dist-*.tar.gz,version_prefix=v]'
 ```
 
-A project pinned to an unreleased revision (`SNALS_SOURCE="git"` with a full commit in `pins.toml`) needs a CLI at least as new as the pin. A release CLI cannot assemble that pin, and an older CLI's generators would silently skip members they do not know. For those projects, install the edge build per project instead of globally — put this in `mise.local.toml` at the project root (gitignored, per developer):
+A project whose `pins.toml` sets `SNALS_SOURCE="git"` pins one specific commit. Your CLI must be at least as new as that commit: a release CLI cannot fetch it, and an older CLI's generators would silently skip members they do not know. Declare `snails` in `mise.local.toml` at the project root (gitignored, per developer) instead of installing it globally:
 
 ```toml
 [tools]
 "github:snails-rb/snails" = "edge-local"
 ```
 
-The `bin/` wrappers then prefer the mise-installed `snails` over the one on `PATH` whenever mise is available, so plain `bin/dev` uses the edge build; `mise exec -- bin/dev` works too.
+When mise is installed and the project declares `snails`, the `bin/` wrappers run that copy. Otherwise they run the `snails` on `PATH`. `mise exec -- bin/dev` also works.
 
 Most days you'll call the CLI through the project's `bin/` scripts. Run `snails` with no arguments to see every command it offers.
 
