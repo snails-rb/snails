@@ -1780,6 +1780,34 @@ chk "the unknown source is named as a stale CLI" $? 0
 grep -q 'mise edge-local' vp-bogus-source.out
 chk "the refusal names the update paths" $? 0
 
+# 12b. The scaffold bin/ wrappers run the pinned revision's CLI once sync
+#      has fetched it, and the PATH snails before that.
+mkdir -p wrapapp/bin wrapapp/shim
+cp "$ROOT/scaffold/new/bin/dev" wrapapp/bin/dev
+cat > wrapapp/sentinel-cli <<'SH'
+#!/bin/bash
+printf 'pinned-cli %s\n' "$*"
+SH
+cat > wrapapp/shim/snails <<'SH'
+#!/bin/bash
+if [[ $1 == pins && $2 == cli ]]; then printf '%s\n' "$WRAP_SENTINEL"; exit 0; fi
+printf 'path-cli %s\n' "$*"
+SH
+chmod +x wrapapp/shim/snails wrapapp/sentinel-cli
+out="$(WRAP_SENTINEL="$WORK/wrapapp/sentinel-cli" PATH="$WORK/wrapapp/shim:$PATH" bash wrapapp/bin/dev 2>&1)"
+chk "the wrapper runs when pins cli answers" $? 0
+if [[ $out == *"pinned-cli harness dev"* ]]; then match=0; else match=1; fi
+chk "the pinned CLI wins over PATH" "$match" 0
+cat > wrapapp/shim/snails <<'SH'
+#!/bin/bash
+if [[ $1 == pins && $2 == cli ]]; then exit 1; fi
+printf 'path-cli %s\n' "$*"
+SH
+chmod +x wrapapp/shim/snails
+out="$(PATH="$WORK/wrapapp/shim:$PATH" bash wrapapp/bin/dev 2>&1)"
+if [[ $out == *"path-cli harness dev"* ]]; then match=0; else match=1; fi
+chk "without a fetched pin the wrapper falls back to PATH" "$match" 0
+
 
 cat > vp/unknown-rev.toml <<CONF
 SPINEL_REV="1d26ef6"
