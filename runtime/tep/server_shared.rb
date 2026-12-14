@@ -1,9 +1,8 @@
 # The HTTP answers and the one process record every server shares. Both write
-# paths spell a status line from `reason`, the body drains map their outcome
-# through `body_error_status`/`body_error_message`, and every server process
-# leaves one `process.started` record via `log_process_started`.
-require_relative "../snails/utils"
-
+# paths spell a status line from `reason` and send a 204 head through
+# `write_no_content`, the body drains map their outcome through
+# `body_error_status`/`body_error_message`, and every server process leaves one
+# `process.started` record via `log_process_started`.
 module Tep
   # the reason phrase for a status line. Codes this server spells out answer
   # their phrase; any other code answers "OK".
@@ -29,8 +28,18 @@ module Tep
 
   # Unlike HEAD, a 204 ends after the headers without a body length.
   # Handle it before either server starts a stream or sends a file.
+  #
+  # Not app API: the two server write paths are the callers.
+  #
+  # @api internal
+  # @param client [Integer] the client fd
+  # @param req [Tep::Request] the parsed request
+  # @param res [Tep::Response] the response to send
+  # @param keep_alive [Boolean] whether the connection stays open after
+  #   this response
+  # @return [Boolean] true when a 204 head was written, false otherwise
   def self.write_no_content(client, req, res, keep_alive)
-    return false unless Snails::Utils.no_content?(res.status)
+    return false unless res.status == 204
 
     head = req.http_version + " " + res.status.to_s + " " + reason(res.status) + "\r\n"
     res.headers.each do |k, v|

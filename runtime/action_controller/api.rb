@@ -277,7 +277,7 @@ module ActionController
     #   render(json: nil)
     def render(body = nil, status: :ok, content_type: nil, location: nil, json: JSON_NOT_GIVEN)
       code = resolve_status(status)
-      if Snails::Utils.no_content?(code)
+      if code == 204
         raise ArgumentError, "204 No Content cannot have a body; use head(:no_content)"
       end
       if JSON_NOT_GIVEN.equal?(json)
