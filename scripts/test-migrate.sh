@@ -8,7 +8,8 @@
 # adapter-file selection and not-applicable reporting,
 # ambiguity and ledger-gap detection, the DB_OWNER=external refusal, `dump` (the schema dump
 # writer: generated format, idempotent rerun, its guards — no history, no
-# tables, --database, an unsupported object), the `verify` byte-compare
+# tables, --database, an unsupported object, pg_attver entries an older
+# pg_dump minor prints), the `verify` byte-compare
 # gate (hand edit, forgotten dump, missing file, each with the dump
 # repair), app-root resolution with --app omitted (walk up from inside the
 # app; a repository root that holds the app in src/ resolves into it; a start
@@ -816,6 +817,7 @@ CREATE TABLE IF NOT EXISTS widgets (
   qty INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS index_widgets_on_name ON widgets (name);
+ALTER TABLE widgets ALTER COLUMN name SET (n_distinct=0.5);
 SQL
   cat > "$PGAPP/db/migrate/0002_views.sql" <<'SQL'
 DROP VIEW IF EXISTS widget_totals;
@@ -904,6 +906,55 @@ SQL
   pgmigrate dump >/dev/null 2>&1
   out=$(pgmigrate verify 2>&1); code=$?
   chk "pg verify passes after the repair" "$code" "0"
+
+  # A pg_dump older than the server minor prints a per-column pg_attver
+  # entry whose value changes on every replay, so the dump would never
+  # settle. Shim pg_dump to emit those entries (a fresh value per run, on
+  # any client version) and prove the filter drops only that entry: the
+  # dump stays unchanged, a combined SET keeps its n_distinct, and verify
+  # still passes.
+  REAL_PG_DUMP="$(command -v pg_dump)"
+  SHIM_DIR="$WORK/pg-shim"
+  mkdir -p "$SHIM_DIR"
+  cat > "$SHIM_DIR/pg_dump" <<SHIM
+#!/bin/bash
+scratch=""
+for arg in "\$@"; do
+  case \$arg in
+    --schema=*) scratch=\${arg#--schema=} ;;
+  esac
+done
+n=\$((1000000 + RANDOM * 1000 + \$\$ % 997))
+"$REAL_PG_DUMP" "\$@" | awk -v scratch="\$scratch" -v n="\$n" '
+  {
+    if (\$0 ~ /^ALTER TABLE ONLY .* ALTER COLUMN .* SET \(pg_attver=[0-9]+\);\$/) next
+    sub(/pg_attver=[0-9]+, /, "")
+    sub(/, pg_attver=[0-9]+/, "")
+    sub(/SET \(n_distinct=0\.5\);/, "SET (pg_attver=" n ", n_distinct=0.5);")
+    print
+    if (\$0 ~ /widgets ALTER COLUMN id SET DEFAULT/) {
+      print "ALTER TABLE ONLY " scratch ".widgets ALTER COLUMN id SET (pg_attver=" n ");"
+    }
+  }'
+SHIM
+  chmod +x "$SHIM_DIR/pg_dump"
+  pgmigrate_shim() { PATH="$SHIM_DIR:$PATH" bash "$ENGINE" "$@" --app "$PGAPP" --database "$PG_TARGET"; }
+
+  # The shim must actually emit the entries, or the checks below prove
+  # nothing on a client whose pg_dump already strips them.
+  chk "the pg_dump shim emits pg_attver entries" \
+    "$(PATH="$SHIM_DIR:$PATH" pg_dump --schema=public "$PG_TARGET" 2>/dev/null | grep -c 'pg_attver')" "2"
+
+  before="$(cksum < "$PGAPP/db/schema.sql")"
+  out=$(pgmigrate_shim dump 2>&1); code=$?
+  chk "pg dump under the pg_attver shim exits 0" "$code" "0"
+  chk_has "pg dump under the shim is unchanged" "$out" "up to date"
+  chk "pg dump under the shim is byte-identical" "$(cksum < "$PGAPP/db/schema.sql")" "$before"
+  chk "no pg_attver entry reaches the schema dump" "$(grep -c 'pg_attver' "$PGAPP/db/schema.sql")" "0"
+  chk "a combined SET keeps its n_distinct" "$(grep -c 'SET (n_distinct=0.5);' "$PGAPP/db/schema.sql")" "1"
+
+  out=$(pgmigrate_shim verify 2>&1); code=$?
+  chk "pg verify passes under pg_attver entries" "$code" "0"
 
   # The generated schema dump must load into a fresh schema and match the
   # applied migrations — the correctness proof for the pg_dump render.
