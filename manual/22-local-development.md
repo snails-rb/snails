@@ -50,6 +50,6 @@ SNAILS_DIR=/path/to/snails bin/dev
 
 Without `SNAILS_DIR`, the wrapper uses the installed release. A project created from a checkout records `SNALS_SOURCE="checkout"` in `pins.toml`, so its framework comes from that working tree. A project created from a release records `"pin"` and syncs the published release. A project can also record `"git"` to fetch its pinned commit from git — no checkout, no published release. [Updating Snails](27-updating-snails.md) covers the pin.
 
-A `"git"` pin names one commit. Your CLI must be at least as new as that commit. Point `SNAILS_DIR` at a checkout, or declare `snails` in `mise.local.toml` and run dev commands through mise — activate mise in your shell, or use `mise exec -- bin/dev` (see [Getting Started](02-getting-started.md)). After sync fetches the pin, the wrappers run that commit's CLI, and the generators run with it too, so the code they generate matches the pinned runtime.
+A `"git"` pin names one commit, so your CLI must be at least as new as that commit — see [Getting Started](02-getting-started.md) for the edge build setup. After sync fetches the pin, the wrappers run that commit's CLI, and the generators run with it too, so the code they generate matches the pinned runtime.
 
 [Concurrency](23-concurrency.md) explains the server's green threads, OS workers, and database pool.
