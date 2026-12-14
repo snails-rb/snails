@@ -368,21 +368,30 @@ fi
 #    The source scan is whole-tree on purpose: an edit to an unselected
 #    test file still invalidates the selected bundle. The cache is a
 #    convenience, not a correctness boundary, so it does not guess the
-#    require closure.
+#    require closure. The stamp beside the bundle records which compiler
+#    built it (resolved path + version): switching SPINEL_REV points PATH
+#    at a different binary whose mtime can predate the bundle, so mtime
+#    alone would reuse a bundle from the wrong compiler.
+spinel_path="$(command -v "$SPINEL" 2>/dev/null || true)"
+spinel_id="$spinel_path"
+if [[ -n $spinel_path ]]; then
+  spinel_id="$spinel_path $("$spinel_path" --version 2>/dev/null | head -n1)"
+fi
 cached=0
 if [[ -f $BUNDLE && $NO_CACHE -eq 0 ]]; then
   newer_source="$(find "$SPIN_ROOT" -mindepth 1 \
     \( -name '.*' -o -name build -o -name vendor \) -prune -o \
     -type f \( -name '*.rb' -o -name '*.rbs' -o -name '*.c' -o -name '*.h' -o -name spin.toml \) \
     -newer "$BUNDLE" -print -quit)"
-  spinel_path="$(command -v "$SPINEL" 2>/dev/null || true)"
   entry_newer=0
   [[ ! -f $ENTRY || ! $ENTRY -nt $BUNDLE ]] || entry_newer=1
   spinel_newer=0
   [[ -z $spinel_path || ! $spinel_path -nt $BUNDLE ]] || spinel_newer=1
+  spinel_stale=0
+  [[ -f $BUNDLE.spinel && $(<"$BUNDLE.spinel") == "$spinel_id" ]] || spinel_stale=1
   runner_newer=0
   [[ ! $RUNNER -nt $BUNDLE ]] || runner_newer=1
-  if [[ -z $newer_source && $entry_newer -eq 0 && $spinel_newer -eq 0 && $runner_newer -eq 0 ]]; then
+  if [[ -z $newer_source && $entry_newer -eq 0 && $spinel_newer -eq 0 && $spinel_stale -eq 0 && $runner_newer -eq 0 ]]; then
     cached=1
   fi
 fi
@@ -398,6 +407,9 @@ if (( cached == 0 )); then
   fi
   ( cd "$SPIN_ROOT" && "$SPINEL" "$ENTRY" ${flags[@]+"${flags[@]}"} -O 1 --incremental -o "$BUNDLE" ) ||
     die "bundle compilation failed"
+  if [[ -n $spinel_path ]]; then
+    printf '%s\n' "$spinel_id" > "$BUNDLE.spinel"
+  fi
   if (( SELECTED_BUNDLE )); then
     prune_selected_bundles
   fi
