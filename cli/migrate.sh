@@ -676,6 +676,12 @@ pg_schema_dump() { # <out_file>
     #   set_config('search_path','',false) — clears the search path for which
     #     the qualifier strip below has no replacement; the two must be
     #     removed together.
+    #   pg_attver=<version> — a fixed server (18.7+) stamps each column with
+    #     an internal version keyed to the WAL position at creation, so a
+    #     replayed schema gets a new value every time. A pg_dump older than
+    #     the server minor prints the key verbatim; fixed pg_dump releases
+    #     strip it themselves, and a plain restore assigns a fresh version.
+    #     Only the entry goes: a combined SET keeps its other options.
     #   CREATE SCHEMA, the schema qualifier, and every `-- ` line — they name
     #     the throwaway schema (pid + random per run), which would leak into
     #     every regenerated schema dump and make it unstable; the version
@@ -684,6 +690,9 @@ pg_schema_dump() { # <out_file>
       sed -e '/^\\restrict /d' \
           -e '/^\\unrestrict /d' \
           -e '/^SELECT pg_catalog\.set_config(/d' \
+          -e '/^ALTER TABLE ONLY .* ALTER COLUMN .* SET (pg_attver=[0-9][0-9]*);$/d' \
+          -e '/ALTER COLUMN .* SET (/s/pg_attver=[0-9][0-9]*, //' \
+          -e '/ALTER COLUMN .* SET (/s/, pg_attver=[0-9][0-9]*//' \
           -e '/^CREATE SCHEMA '"$PG_SCRATCH"'\;/d' \
           -e "s/$PG_SCRATCH\.//g" \
           -e '/^--/d'
