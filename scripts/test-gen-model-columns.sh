@@ -55,8 +55,8 @@ mk_app() {
 # never reach the generated column output.
 cat > canonical.sql <<'SQL'
 -- a comment outside quotes
-DROP TABLE IF EXISTS "widgets" CASCADE;
-CREATE TABLE "widgets" (
+DROP TABLE IF EXISTS "foos" CASCADE;
+CREATE TABLE "foos" (
   "id" BIGSERIAL PRIMARY KEY,
   "label" TEXT NOT NULL,
   "amount_cents" INTEGER DEFAULT 0 NOT NULL,
@@ -64,15 +64,15 @@ CREATE TABLE "widgets" (
   "metadata" JSONB,
   "created_at" TIMESTAMP NOT NULL,
   "updated_at" TIMESTAMP NOT NULL,
-  CONSTRAINT "widgets_label_key" UNIQUE ("label")
+  CONSTRAINT "foos_label_key" UNIQUE ("label")
 );
 CREATE TABLE "other" ("id" INTEGER PRIMARY KEY, "note" TEXT);
-CREATE VIEW active_widgets AS SELECT "id", "label" FROM "widgets" WHERE "active";
+CREATE VIEW active_foos AS SELECT "id", "label" FROM "foos" WHERE "active";
 SQL
 
-cat > widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
 
   def label
     read_attribute(:label).strip
@@ -85,7 +85,7 @@ RB
 #    reaches the rbs.
 mk_app app
 cp canonical.sql app/db/schema.sql
-cp widget.rb app/app/models/widget.rb
+cp foo.rb app/app/models/foo.rb
 bash "$G" app >/dev/null 2>&1
 chk "the canonical app generates" $? 0
 grep -q 'COLUMNS = %w\[id label amount_cents active metadata created_at updated_at\]' app/gen/model_columns.rb
@@ -122,9 +122,9 @@ grep -q 'attr_reader metadata: untyped' app/gen/model_columns.rbs
 chk "jsonb is untyped" $? 0
 grep -q 'attr_reader created_at: Time?' app/gen/model_columns.rbs
 chk "a timestamp is Time?" $? 0
-grep -q 'extend GeneratedModelColumns::Widget' app/gen/model_columns.rb
+grep -q 'extend GeneratedModelColumns::Foo' app/gen/model_columns.rb
 chk "the model is attached through extend" $? 0
-grep -q 'include GeneratedModelReaders::Widget' app/gen/model_columns.rb
+grep -q 'include GeneratedModelReaders::Foo' app/gen/model_columns.rb
 chk "the model is attached through include" $? 0
 grep -q '^  def self.datetime_columns: () -> Array\[String\]$' app/gen/model_columns.rbs
 chk "the model column methods are seeded on the attach" $? 0
@@ -188,18 +188,18 @@ chk "the new column reaches the readers" $? 0
 #    outside the schema.
 mk_app badtype
 cat > badtype/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" BIGSERIAL PRIMARY KEY, "mystery" GEOMETRY);
+CREATE TABLE "foos" ("id" BIGSERIAL PRIMARY KEY, "mystery" GEOMETRY);
 SQL
-cp widget.rb badtype/app/models/widget.rb
+cp foo.rb badtype/app/models/foo.rb
 out="$(bash "$G" badtype 2>&1)"
 chk "an unknown SQL type is refused" $? 2
 if [[ $out == *"unsupported type GEOMETRY"* ]]; then match=0; else match=1; fi
 chk "the refusal names the type" "$match" 0
 
 mk_app notable
-printf 'CREATE TABLE "widgets" ("id" BIGSERIAL PRIMARY KEY);\n' > notable/db/schema.sql
-cat > notable/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
+printf 'CREATE TABLE "foos" ("id" BIGSERIAL PRIMARY KEY);\n' > notable/db/schema.sql
+cat > notable/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
 end
 RB
 out="$(bash "$G" notable 2>&1)"
@@ -210,10 +210,10 @@ chk "the refusal names the missing declaration" "$match" 0
 # An instance table_name is a domain method, not the class-level declaration
 # the model needs.
 mk_app instancetable
-printf 'CREATE TABLE "widgets" ("id" BIGSERIAL PRIMARY KEY);\n' > instancetable/db/schema.sql
-cat > instancetable/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def table_name = "widgets"
+printf 'CREATE TABLE "foos" ("id" BIGSERIAL PRIMARY KEY);\n' > instancetable/db/schema.sql
+cat > instancetable/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def table_name = "foos"
 end
 RB
 out="$(bash "$G" instancetable 2>&1)"
@@ -222,9 +222,9 @@ if [[ $out == *"must declare table_name as a class method"* ]]; then match=0; el
 chk "the refusal asks for a class method" "$match" 0
 
 mk_app missing
-printf 'CREATE TABLE "widgets" ("id" BIGSERIAL PRIMARY KEY);\n' > missing/db/schema.sql
-cat > missing/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
+printf 'CREATE TABLE "foos" ("id" BIGSERIAL PRIMARY KEY);\n' > missing/db/schema.sql
+cat > missing/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
   def self.table_name = "gadgets"
 end
 RB
@@ -246,7 +246,7 @@ chk "no model emits no model body" $? 1
 #     under app/models with a `def self.table_name` declaration still is.
 mk_app service
 cp canonical.sql service/db/schema.sql
-cp widget.rb service/app/models/widget.rb
+cp foo.rb service/app/models/foo.rb
 mkdir -p service/app/services
 cat > service/app/services/queue_row.rb <<'RB'
 class QueueRow < Sqlx::Base
@@ -259,7 +259,7 @@ if [[ $out == *"ignored 1 Sqlx::Base model(s) outside app/models"* ]]; then matc
 chk "the out-of-scope model is reported" "$match" 0
 if [[ $out == *"app/services/queue_row.rb"* ]]; then match=0; else match=1; fi
 chk "the report names the file" "$match" 0
-grep -q 'class Widget' service/gen/model_columns.rb
+grep -q 'class Foo' service/gen/model_columns.rb
 chk "a model directly under app/models generates" $? 0
 grep -q 'class QueueRow' service/gen/model_columns.rb 2>/dev/null
 chk "the out-of-scope model is not attached" $? 1
@@ -281,11 +281,11 @@ chk "the class << self model is attached" $? 0
 # 5b. DATETIME (the sqlite scaffold adapter) is a time column.
 mk_app sqlite
 cat > sqlite/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY, "seen_at" DATETIME NOT NULL);
+CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY, "seen_at" DATETIME NOT NULL);
 SQL
-cat > sqlite/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > sqlite/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
 end
 RB
 bash "$G" sqlite >/dev/null 2>&1
@@ -306,9 +306,9 @@ cmp -s noschema/gen/model_columns.rb "$ROOT/scaffold/seed/gen/model_columns.rb"
 chk "the no-schema path seeds the placeholder" $? 0
 
 mk_app modelschema
-cat > modelschema/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > modelschema/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
 end
 RB
 out="$(bash "$G" modelschema 2>&1)"
@@ -320,9 +320,9 @@ chk "the refusal names the dump repair" "$repair" 0
 
 mk_app nogen
 cp canonical.sql nogen/db/schema.sql
-cat > nogen/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > nogen/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
 end
 RB
 rm -rf nogen/gen
@@ -336,11 +336,11 @@ chk "the generated file lands in the created directory" $? 0
 mk_app rawtime
 cd rawtime
 cat > db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" BIGSERIAL PRIMARY KEY, "created_at" TIMESTAMP NOT NULL);
+CREATE TABLE "foos" ("id" BIGSERIAL PRIMARY KEY, "created_at" TIMESTAMP NOT NULL);
 SQL
-cat > app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
   def self.datetime_columns = []
 end
 RB
@@ -356,11 +356,11 @@ chk "the rbs leaves the type to the model" $? 1
 #     different name (`note=`), so it never affects reader generation.
 mk_app writer
 cat > writer/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" BIGSERIAL PRIMARY KEY, "note" TEXT);
+CREATE TABLE "foos" ("id" BIGSERIAL PRIMARY KEY, "note" TEXT);
 SQL
-cat > writer/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > writer/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
 
   def note=(value)
     @attrs[:note] = value
@@ -377,14 +377,14 @@ chk "the writer does not suppress the reader" $? 0
 #     sits in, and the generated file reopens them.
 mk_app nested
 cat > nested/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" BIGSERIAL PRIMARY KEY, "note" TEXT NOT NULL, "seen_at" TIMESTAMP);
+CREATE TABLE "foos" ("id" BIGSERIAL PRIMARY KEY, "note" TEXT NOT NULL, "seen_at" TIMESTAMP);
 SQL
 mkdir -p nested/app/models/snails/admin
 cat > nested/app/models/snails/admin/queue_row.rb <<'RB'
 module Snails
   module Admin
     class QueueRow < Sqlx::Base
-      def self.table_name = "widgets"
+      def self.table_name = "foos"
     end
   end
 end
@@ -413,12 +413,12 @@ chk "--check passes after a namespaced generation" $? 0
 # 5g. A compact `Namespace::Model` declaration resolves the same way.
 mk_app compact
 cat > compact/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY, "note" TEXT);
+CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY, "note" TEXT);
 SQL
 mkdir -p compact/app/models/snails
 cat > compact/app/models/snails/queue_row.rb <<'RB'
 class Snails::QueueRow < Sqlx::Base
-  def self.table_name = "widgets"
+  def self.table_name = "foos"
 end
 RB
 bash "$G" compact >/dev/null 2>&1
@@ -433,13 +433,13 @@ chk "the compact declaration gets the full name" $? 0
 #     folder no longer has to encode it).
 mk_app mismatch
 cat > mismatch/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY, "note" TEXT);
+CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY, "note" TEXT);
 SQL
 mkdir -p mismatch/app/models/snails
 cat > mismatch/app/models/snails/queue_row.rb <<'RB'
 module Wrong
   class QueueRow < Sqlx::Base
-    def self.table_name = "widgets"
+    def self.table_name = "foos"
   end
 end
 RB
@@ -452,12 +452,12 @@ chk "the attach uses the declared name" $? 0
 
 mk_app unnamespaced
 cat > unnamespaced/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY, "note" TEXT);
+CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY, "note" TEXT);
 SQL
 mkdir -p unnamespaced/app/models/snails
 cat > unnamespaced/app/models/snails/queue_row.rb <<'RB'
 class QueueRow < Sqlx::Base
-  def self.table_name = "widgets"
+  def self.table_name = "foos"
 end
 RB
 bash "$G" unnamespaced >/dev/null 2>&1
@@ -469,17 +469,17 @@ chk "the attach stays at the top level" $? 0
 #     twice, and a model inside a class cannot be reopened as a module.
 mk_app duplicate
 cat > duplicate/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY);
+CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY);
 CREATE TABLE "other" ("id" INTEGER PRIMARY KEY);
 SQL
 mkdir -p duplicate/app/models/a duplicate/app/models/b
-cat > duplicate/app/models/a/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > duplicate/app/models/a/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
 end
 RB
-cat > duplicate/app/models/b/widget.rb <<'RB'
-class Widget < Sqlx::Base
+cat > duplicate/app/models/b/foo.rb <<'RB'
+class Foo < Sqlx::Base
   def self.table_name = "other"
 end
 RB
@@ -490,13 +490,13 @@ chk "the refusal names the earlier file" "$match" 0
 
 mk_app classscope
 cat > classscope/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY);
+CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY);
 SQL
 mkdir -p classscope/app/models/outer
-cat > classscope/app/models/outer/widget.rb <<'RB'
+cat > classscope/app/models/outer/foo.rb <<'RB'
 class Outer
-  class Widget < Sqlx::Base
-    def self.table_name = "widgets"
+  class Foo < Sqlx::Base
+    def self.table_name = "foos"
   end
 end
 RB
@@ -508,19 +508,19 @@ chk "the refusal names the class scope" "$match" 0
 # 5i. A module that closes above the model does not leak into its name.
 mk_app closed
 cat > closed/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY, "note" TEXT);
+CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY, "note" TEXT);
 SQL
-cat > closed/app/models/widget.rb <<'RB'
+cat > closed/app/models/foo.rb <<'RB'
 module Snails
 end
 
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
 end
 RB
 bash "$G" closed >/dev/null 2>&1
 chk "a model under a closed module generates" $? 0
-grep -q '^class Widget$' closed/gen/model_columns.rb
+grep -q '^class Foo$' closed/gen/model_columns.rb
 chk "the closed module is not part of the model name" $? 0
 
 # 5j. A model that declares json columns the DDL type does not carry
@@ -529,11 +529,11 @@ chk "the closed module is not part of the model name" $? 0
 #     generator cannot read is refused instead of misparsed.
 mk_app jsondecl
 cat > jsondecl/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY, "note" TEXT, "extra" TEXT);
+CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY, "note" TEXT, "extra" TEXT);
 SQL
-cat > jsondecl/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > jsondecl/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
   def self.json_columns = %w[note]
 end
 RB
@@ -548,9 +548,9 @@ chk "the storage String type is not claimed" $? 1
 grep -q 'attr_reader extra: String?' jsondecl/gen/model_columns.rbs
 chk "an undeclared neighbor keeps its type" $? 0
 
-cat > jsondecl/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > jsondecl/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
   def self.json_columns = JSON_COLS
 end
 RB
@@ -564,12 +564,12 @@ chk "the refusal names the readable form" "$match" 0
 #     declaration spelled across lines still is.
 mk_app heredoc
 cat > heredoc/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY);
+CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY);
 CREATE TABLE "ghost" ("id" INTEGER PRIMARY KEY);
 SQL
-cat > heredoc/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > heredoc/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
 
   SQL_DOC = <<~DOC
     class Ghost < Sqlx::Base
@@ -585,12 +585,12 @@ chk "the heredoc body is not a model" $? 1
 
 mk_app doccomment
 cat > doccomment/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY);
+CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY);
 CREATE TABLE "ghost" ("id" INTEGER PRIMARY KEY);
 SQL
-cat > doccomment/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > doccomment/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
 end
 
 =begin
@@ -606,12 +606,12 @@ chk "the block comment body is not a model" $? 1
 
 mk_app spelled
 cat > spelled/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY, "note" TEXT);
+CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY, "note" TEXT);
 SQL
-cat > spelled/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
+cat > spelled/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
   def self.table_name
-    "widgets"
+    "foos"
   end
 
   def self.json_columns = %w(note)
@@ -619,7 +619,7 @@ end
 RB
 bash "$G" spelled >/dev/null 2>&1
 chk "a multi-line table_name and a %w() list generate" $? 0
-grep -q '^class Widget$' spelled/gen/model_columns.rb
+grep -q '^class Foo$' spelled/gen/model_columns.rb
 chk "the multi-line declaration reaches the attach" $? 0
 grep -q 'attr_reader note: untyped' spelled/gen/model_columns.rbs
 chk "the %w() json declaration seeds untyped" $? 0
@@ -628,10 +628,10 @@ chk "the %w() json declaration seeds untyped" $? 0
 #     created with Class.new has no class line to attach columns to, and a
 #     model file that does not parse is a structural error.
 mk_app dynamic
-printf 'CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY);\n' > dynamic/db/schema.sql
-cat > dynamic/app/models/widget.rb <<'RB'
-Widget = Class.new(Sqlx::Base)
-Widget.table_name = "widgets"
+printf 'CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY);\n' > dynamic/db/schema.sql
+cat > dynamic/app/models/foo.rb <<'RB'
+Foo = Class.new(Sqlx::Base)
+Foo.table_name = "foos"
 RB
 out="$(bash "$G" dynamic 2>&1)"
 chk "a Class.new model is refused" $? 2
@@ -639,10 +639,10 @@ if [[ $out == *"Class.new"* ]]; then match=0; else match=1; fi
 chk "the refusal names the dynamic declaration" "$match" 0
 
 mk_app broken
-printf 'CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY);\n' > broken/db/schema.sql
-cat > broken/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+printf 'CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY);\n' > broken/db/schema.sql
+cat > broken/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
 RB
 out="$(bash "$G" broken 2>&1)"
 chk "an unparseable model file is refused" $? 2
@@ -654,8 +654,8 @@ chk "the refusal names the broken parse" "$match" 0
 nopin_root="$(mktemp -d)"
 mkdir -p "$nopin_root/config" "$nopin_root/gen" "$nopin_root/db" "$nopin_root/app/models"
 printf 'require_relative "../snails-core/database/sqlite"\n' >"$nopin_root/config/database.rb"
-printf 'CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY);\n' >"$nopin_root/db/schema.sql"
-printf 'class Widget < Sqlx::Base\n  def self.table_name = "widgets"\nend\n' >"$nopin_root/app/models/widget.rb"
+printf 'CREATE TABLE "foos" ("id" INTEGER PRIMARY KEY);\n' >"$nopin_root/db/schema.sql"
+printf 'class Foo < Sqlx::Base\n  def self.table_name = "foos"\nend\n' >"$nopin_root/app/models/foo.rb"
 out="$(bash "$G" "$nopin_root" 2>&1)"
 chk "a tree without a pins file is refused" $? 2
 if [[ $out == *"no pins file"* ]]; then match=0; else match=1; fi
@@ -796,7 +796,7 @@ chk "the refusal names the literal list requirement" "$match" 0
 #     The raw reader for the enum column is replaced, not kept beside it.
 mk_app enumcol
 cat > enumcol/db/schema.sql <<'SQL'
-CREATE TABLE "widgets" (
+CREATE TABLE "foos" (
   "id" INTEGER PRIMARY KEY,
   "status" INTEGER NOT NULL,
   "kind" INTEGER NOT NULL,
@@ -804,26 +804,26 @@ CREATE TABLE "widgets" (
   "updated_at" TIMESTAMP NOT NULL
 );
 SQL
-cat > enumcol/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > enumcol/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
   STATUS = enum(:status, draft: 0, published: 1)
   KIND = Sqlx::Base.enum(:kind, basic: 0, pro: 1)
 end
 RB
 bash "$G" enumcol >/dev/null 2>&1
 chk "an enum declaration generates" $? 0
-grep -q 'def status = ::Widget::STATUS.label(read_attribute(:status))' enumcol/gen/model_columns.rb
+grep -q 'def status = ::Foo::STATUS.label(read_attribute(:status))' enumcol/gen/model_columns.rb
 chk "the enum reader converts the stored value to the label" $? 0
 grep -q 'def status = read_attribute(:status)' enumcol/gen/model_columns.rb 2>/dev/null
 chk "the raw reader for the enum column is not kept" $? 1
-grep -q 'def kind = ::Widget::KIND.label(read_attribute(:kind))' enumcol/gen/model_columns.rb
+grep -q 'def kind = ::Foo::KIND.label(read_attribute(:kind))' enumcol/gen/model_columns.rb
 chk "a qualified Sqlx::Base.enum declaration generates" $? 0
-grep -q 'def draft? = ::Widget::STATUS.label?(read_attribute(:status), :draft)' enumcol/gen/model_columns.rb
+grep -q 'def draft? = ::Foo::STATUS.label?(read_attribute(:status), :draft)' enumcol/gen/model_columns.rb
 chk "each label gets a predicate over the declaration" $? 0
-grep -q '::Widget::STATUS.writer(table: "widgets").write!(id, :draft)' enumcol/gen/model_columns.rb
+grep -q '::Foo::STATUS.writer(table: "foos").write!(id, :draft)' enumcol/gen/model_columns.rb
 chk "each label gets a bang writer through the declaration" $? 0
-grep -q '@attrs\[:status\] = ::Widget::STATUS.value(:draft)' enumcol/gen/model_columns.rb
+grep -q '@attrs\[:status\] = ::Foo::STATUS.value(:draft)' enumcol/gen/model_columns.rb
 chk "the bang writer syncs the stored value" $? 0
 grep -q 'attr_reader status: String?' enumcol/gen/model_columns.rbs
 chk "the enum reader seeds as String?" $? 0
@@ -995,14 +995,14 @@ chk "the refusal names the concrete model" "$match" 0
 # 6. A non-Sqlx class is not a model, even if it declares a table name.
 mk_app nonmodel
 cp canonical.sql nonmodel/db/schema.sql
-cat > nonmodel/app/models/widget.rb <<'RB'
-class Widget < ActionController::API
-  def self.table_name = "widgets"
+cat > nonmodel/app/models/foo.rb <<'RB'
+class Foo < ActionController::API
+  def self.table_name = "foos"
 end
 RB
 bash "$G" nonmodel >/dev/null 2>&1
 chk "a non-Sqlx class is ignored" $? 0
-grep -q 'class Widget' nonmodel/gen/model_columns.rb 2>/dev/null
+grep -q 'class Foo' nonmodel/gen/model_columns.rb 2>/dev/null
 chk "the non-Sqlx class is not attached" $? 1
 
 # 7. The generated reader is a default. Ruby resolves an instance method
@@ -1058,7 +1058,7 @@ SH
 chmod +x shim/ruby
 mk_app norb
 cp canonical.sql norb/db/schema.sql
-cp widget.rb norb/app/models/widget.rb
+cp foo.rb norb/app/models/foo.rb
 PATH="$WORK/shim:$PATH" bash "$G" norb >/dev/null 2>&1
 chk "the generator does not call ruby" $? 0
 
@@ -1076,16 +1076,16 @@ cat > indirect/app/models/mid_record.rb <<'RB'
 class MidRecord < ApplicationRecord
 end
 RB
-cat > indirect/app/models/widget.rb <<'RB'
-class Widget < MidRecord
-  def self.table_name = "widgets"
+cat > indirect/app/models/foo.rb <<'RB'
+class Foo < MidRecord
+  def self.table_name = "foos"
 end
 RB
 bash "$G" indirect >/dev/null 2>&1
 chk "an indirect model generates" $? 0
 grep -q 'COLUMNS = %w\[id label amount_cents active metadata created_at updated_at\]' indirect/gen/model_columns.rb
 chk "the indirect model gets the schema columns" $? 0
-grep -q 'include GeneratedModelReaders::Widget' indirect/gen/model_columns.rb
+grep -q 'include GeneratedModelReaders::Foo' indirect/gen/model_columns.rb
 chk "the indirect model is attached through include" $? 0
 grep -q 'GeneratedModelReaders::ApplicationRecord' indirect/gen/model_columns.rb
 chk "the abstract base is not attached" $? 1
@@ -1096,8 +1096,8 @@ cat > indirect_notable/app/models/application_record.rb <<'RB'
 class ApplicationRecord < Sqlx::Base
 end
 RB
-cat > indirect_notable/app/models/widget.rb <<'RB'
-class Widget < ApplicationRecord
+cat > indirect_notable/app/models/foo.rb <<'RB'
+class Foo < ApplicationRecord
 end
 RB
 out="$(bash "$G" indirect_notable 2>&1)"
@@ -1111,9 +1111,9 @@ cat > indirect_nonliteral/app/models/application_record.rb <<'RB'
 class ApplicationRecord < Sqlx::Base
 end
 RB
-cat > indirect_nonliteral/app/models/widget.rb <<'RB'
-class Widget < ApplicationRecord
-  TABLE = "widgets"
+cat > indirect_nonliteral/app/models/foo.rb <<'RB'
+class Foo < ApplicationRecord
+  TABLE = "foos"
   def self.table_name = TABLE
 end
 RB
@@ -1124,11 +1124,11 @@ chk "a non-literal table_name in an indirect model is refused" $? 2
 #     by its bare table name.
 mk_app qualified
 cat > qualified/db/schema.sql <<'SQL'
-CREATE TABLE public.widgets ("id" BIGSERIAL PRIMARY KEY, "note" TEXT NOT NULL);
+CREATE TABLE public.foos ("id" BIGSERIAL PRIMARY KEY, "note" TEXT NOT NULL);
 SQL
-cat > qualified/app/models/widget.rb <<'RB'
-class Widget < Sqlx::Base
-  def self.table_name = "widgets"
+cat > qualified/app/models/foo.rb <<'RB'
+class Foo < Sqlx::Base
+  def self.table_name = "foos"
 end
 RB
 bash "$G" qualified >/dev/null 2>&1
