@@ -888,7 +888,14 @@ SQL
   # clear is the exception — it means nothing after the qualifier go.
   chk "the schema dump keeps pg_dump's session settings" "$(awk '/^SET / { n++ } END { print (n > 0) ? 1 : 0 }' "$PGAPP/db/schema.sql")" "1"
   chk "the scratch search_path clear is stripped" "$(grep -c 'set_config' "$PGAPP/db/schema.sql")" "0"
-  chk "no pg_dump banner leaks" "$(awk '/^-- (Name|Dumped|PostgreSQL)/ || /^\\/ { c++ } END { print c+0 }' "$PGAPP/db/schema.sql")" "0"
+  # Section comments stay (the Rails structure.sql shape) minus the fields
+  # that name the throwaway schema; the version banner and psql meta go,
+  # and the blank lines pg_dump emits around sections stay untouched.
+  chk "the schema dump carries the table section comment" "$(grep -c '^-- Name: widgets; Type: TABLE; Owner: -$' "$PGAPP/db/schema.sql")" "1"
+  chk "no pg_dump version banner leaks" "$(grep -cE '^-- Dumped (from|by)' "$PGAPP/db/schema.sql")" "0"
+  chk "the dump footer comment stays" "$(grep -c '^-- PostgreSQL database dump complete$' "$PGAPP/db/schema.sql")" "1"
+  chk "no psql meta-command reaches the schema dump" "$(grep -c '^\\' "$PGAPP/db/schema.sql")" "0"
+  chk "pg_dump section spacing is preserved" "$(awk '/^$/{ c++; if (c >= 2) found=1 } /^./{ c=0 } END { print found+0 }' "$PGAPP/db/schema.sql")" "1"
   before="$(cksum < "$PGAPP/db/schema.sql")"
   out=$(pgmigrate dump 2>&1); code=$?
   chk "pg rerun dump is a no-op" "$code" "0"
