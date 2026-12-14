@@ -2,9 +2,12 @@ ROOT 0
 SOURCE_FILE scaffold/new/config/routes.rb
 FILE 0 scaffold/new/config/routes.rb
 N 0 ProgramNode
+S 0 file_path /tmp/opencode/snails-pinwork/scaffold/new/config/routes.rb
+S 0 load_root /tmp/opencode/snails-pinwork/.spinel/toolchain/lib
 I 0 node_line 7
 I 0 node_file 0
 I 0 node_col 0
+I 0 load_file 0
 R 0 statements 1
 N 1 StatementsNode
 I 1 node_line 7
