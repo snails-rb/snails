@@ -34,6 +34,31 @@ module Snails
       # permanent (bad token, malformed batch, too large) and is not retried.
       MAX_ATTEMPTS = 2
 
+      # create a configured sender. With a block, yields it and closes its HTTP
+      # session afterwards, including when the block raises; without a block,
+      # returns it for the caller to close. The session opens on the first
+      # `send_encoded` call, not here, so a sender that never sends opens no
+      # socket.
+      #
+      # @param endpoint [String] the base `http` or `https` URL
+      # @param token [String] the ingest token
+      # @param path [String] the signal path under the base
+      # @return [Snails::OTLP::HTTP, Object] the sender when no block is given,
+      #   otherwise the block's value
+      # @raise [ArgumentError] endpoint, token, or path is empty or malformed
+      def self.open(endpoint:, token:, path:)
+        sender = new(endpoint: endpoint, token: token, path: path)
+        if block_given?
+          begin
+            yield sender
+          ensure
+            sender.close
+          end
+        else
+          sender
+        end
+      end
+
       # configure the destination. The endpoint is the receiver's base URL
       # (scheme, host, and optional path prefix); `path` is the signal path
       # appended by this helper (`v1/logs` or `v1/traces`). The token is sent as
@@ -84,6 +109,18 @@ module Snails
       def after_fork
         close_session
         @session_lock = Mutex.new
+      end
+
+      # close the current HTTP session. The block form of `open` calls it; a
+      # caller holding a sender from the no-block form calls it too. Closing a
+      # sender with no open session, or closing it twice, is a no-op; an
+      # in-flight request finishes before the session closes.
+      #
+      # @return [void]
+      def close
+        @session_lock.synchronize do
+          close_session
+        end
       end
 
       # post one encoded OTLP batch. A 2xx succeeds; a 4xx raises immediately; a

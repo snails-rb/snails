@@ -17,9 +17,11 @@ module Snails
       @session: untyped
       @session_lock: Mutex
 
+      def self.open: (endpoint: String, token: String, path: String) ?{ (HTTP) -> untyped } -> untyped
       def initialize: (endpoint: String, token: String, path: String) -> void
       def url: () -> untyped
       def after_fork: () -> void
+      def close: () -> void
       def send_encoded: (untyped body) -> bool
     end
   end

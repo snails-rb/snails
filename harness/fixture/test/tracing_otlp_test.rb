@@ -10,6 +10,107 @@ class TracingOtlpTest < TestBase
   ROOT_SPAN_ID = "b7ad6b7169203331"
   CHILD_SPAN_ID = "00f067aa0ba902b7"
 
+  # Minimal loopback HTTP server for the OTLP sender: it answers the requested
+  # number of requests on one keep-alive connection, then records whether the
+  # client closes the connection within a bounded wait.
+  class LoopbackHttpServer
+    def initialize
+      @requests = 0
+      @closed = false
+      @error = nil
+    end
+
+    def requests
+      @requests
+    end
+
+    def closed
+      @closed
+    end
+
+    def error
+      @error
+    end
+
+    def serve(listener, count)
+      fd = Tep::Sock.sphttp_accept(listener)
+      if fd < 0
+        @error = "accept failed with fd " + fd.to_s
+        return
+      end
+      index = 0
+      while index < count
+        request = read_request(fd)
+        if request.nil?
+          @error = "connection closed before request " + (index + 1).to_s
+          break
+        end
+        @requests = @requests + 1
+        Tep::Sock.sphttp_write_str(fd, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        index = index + 1
+      end
+      @closed = wait_for_close(fd, 1000) if @error.nil?
+      Tep::Sock.sphttp_close(fd)
+    rescue Exception => e
+      @error = e.message
+    end
+
+    def read_request(fd)
+      data = +""
+      header_end = nil
+      while header_end.nil?
+        chunk = Tep::Sock.sphttp_recv_some(fd, 4096)
+        return nil if chunk.length == 0
+        data << chunk
+        header_end = data.index("\r\n\r\n")
+      end
+      head = data[0, header_end + 4]
+      length = 0
+      head.split("\r\n").each do |line|
+        if line.downcase.start_with?("content-length:")
+          length = line.split(":")[1].strip.to_i
+        end
+      end
+      needed = header_end + 4 + length
+      while data.bytesize < needed
+        chunk = Tep::Sock.sphttp_recv_some(fd, 4096)
+        return nil if chunk.length == 0
+        data << chunk
+      end
+      data
+    end
+
+    def wait_for_close(fd, timeout_ms)
+      Tep::Sock.sphttp_poll_reset
+      slot = Tep::Sock.sphttp_poll_add(fd, 1)
+      Tep::Sock.sphttp_poll_run(timeout_ms)
+      return false if Tep::Sock.sphttp_poll_ready(slot) <= 0
+      chunk = Tep::Sock.sphttp_recv_some(fd, 1)
+      chunk.length == 0
+    end
+  end
+
+  def with_loopback_server(requests)
+    port = 20000 + (Tep::Sock.sphttp_getpid % 20000)
+    listener = -1
+    attempts = 0
+    while listener < 0 && attempts < 10
+      listener = Tep::Sock.sphttp_listen(port, 0)
+      port += 1 if listener < 0
+      attempts += 1
+    end
+    raise("no free port for the loopback server") if listener < 0
+
+    server = LoopbackHttpServer.new
+    thread = Thread.new { server.serve(listener, requests) }
+    begin
+      yield "http://127.0.0.1:" + port.to_s, server
+    ensure
+      Tep::Sock.sphttp_close(listener)
+      thread.join
+    end
+  end
+
   def assert_argument_error(work)
     begin
       work.call
@@ -143,11 +244,88 @@ class TracingOtlpTest < TestBase
     )
     assert_equal "https://collector.example.com/otlp/v1/logs", transport.url.to_s
   end
+
+  # A one-shot open block closes the HTTP session when it exits and returns the
+  # block's value.
+  def test_open_with_block_closes_the_session_on_success
+    state = nil
+    value = nil
+    with_loopback_server(1) do |url, server|
+      state = server
+      value = Snails::OTLP::HTTP.open(endpoint: url, token: "token", path: "v1/metrics") do |sender|
+        assert_equal true, sender.send_encoded({ "resourceMetrics" => [] })
+        :finished
+      end
+    end
+    assert_equal :finished, value
+    assert_equal 1, state.requests
+    assert_nil state.error
+    assert_true state.closed
+  end
+
+  # A block that raises still closes the HTTP session and lets the original
+  # error escape.
+  def test_open_with_block_closes_the_session_on_raise
+    state = nil
+    raised = nil
+    with_loopback_server(1) do |url, server|
+      state = server
+      begin
+        Snails::OTLP::HTTP.open(endpoint: url, token: "token", path: "v1/metrics") do |sender|
+          assert_equal true, sender.send_encoded({ "resourceMetrics" => [] })
+          raise RuntimeError, "push failed"
+        end
+      rescue RuntimeError => failure
+        raised = failure
+      end
+    end
+    assert_equal "push failed", raised.message
+    assert_equal 1, state.requests
+    assert_nil state.error
+    assert_true state.closed
+  end
+
+  # A long-lived sender keeps one HTTP session across two batches; close ends
+  # the session and closing twice is a no-op.
+  def test_long_lived_sender_reuses_one_session_until_close
+    state = nil
+    first = nil
+    second = nil
+    with_loopback_server(2) do |url, server|
+      state = server
+      sender = Snails::OTLP::HTTP.new(endpoint: url, token: "token", path: "v1/metrics")
+      first = sender.send_encoded({ "resourceMetrics" => [] })
+      second = sender.send_encoded({ "resourceMetrics" => [] })
+      sender.close
+      sender.close
+    end
+    assert_equal true, first
+    assert_equal true, second
+    assert_equal 2, state.requests
+    assert_nil state.error
+    assert_true state.closed
+  end
+
+  # Without a block, open returns a configured sender that the caller closes.
+  def test_open_without_block_returns_a_sender
+    sender = Snails::OTLP::HTTP.open(
+      endpoint: "https://collector.example.com/otlp",
+      token: "token",
+      path: "v1/metrics"
+    )
+    assert_equal "https://collector.example.com/otlp/v1/metrics", sender.url.to_s
+    sender.close
+    sender.close
+  end
 end
 
 FixtureRunner.run(TracingOtlpTest, [
   "test_encoder_matches_the_golden_fixture",
   "test_encoder_writes_span_links",
   "test_tracer_transport_validates_and_uses_the_traces_path",
-  "test_logs_transport_uses_the_shared_helper_and_logs_path"
+  "test_logs_transport_uses_the_shared_helper_and_logs_path",
+  "test_open_with_block_closes_the_session_on_success",
+  "test_open_with_block_closes_the_session_on_raise",
+  "test_long_lived_sender_reuses_one_session_until_close",
+  "test_open_without_block_returns_a_sender"
 ])
