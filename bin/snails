@@ -118,7 +118,7 @@
 #       equals that output;
 #       `check` exits 1 when the database is uninitialized or a migration
 #       is pending (the read-only dev-server boot check). For
-#       pg, dump and verify replay into a throwaway schema on the target
+#       pg, dump and verify replay into a throwaway database on the target's server
 #       and drop it on exit.
 #       (cli/migrate.sh — bash, executor = the adapter's own CLI).
 #
@@ -342,8 +342,8 @@ Options:
   --app DIR          App root (default: nearest pins.toml above $PWD)
   --database TARGET  Database target (default: adapter env, then storage/development.sqlite3)
                      sqlite dump takes no target (it reads migration files
-                     only); pg dump/verify replay into a throwaway schema on
-                     this target
+                     only); pg dump/verify replay into a throwaway database on
+                     this target's server
   --verbose          Print pending labels and the full repair command
 
 Examples:
@@ -383,8 +383,8 @@ HELP
 Usage: snails migrate verify [--app DIR] [--database TARGET] [--verbose]
 
 Check that the committed schema dump equals what `migrate dump` regenerates
-from the migration files. pg replays into a throwaway schema on the
-target and drops it. --verbose adds the unified diff.
+from the migration files. pg replays into a throwaway database on the
+target's server and drops it. --verbose adds the unified diff.
 HELP
       ;;
     dump)
@@ -393,8 +393,8 @@ Usage: snails migrate dump [--app DIR] [--database TARGET] [--verbose]
 
 Regenerate db/schema.sql (tables, indexes, views) from db/migrate/*.sql.
 The schema dump is generated output — edit the migration files, not
-db/schema.sql. pg replays into a throwaway schema on the target
-(--database or PG_URL) and drops it. --verbose lists what changed.
+db/schema.sql. pg replays into a throwaway database on the target's
+server (--database or PG_URL) and drops it. --verbose lists what changed.
 HELP
       ;;
     check)

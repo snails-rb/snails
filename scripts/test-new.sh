@@ -730,7 +730,7 @@ canary_pg() {
   "$ROOT/bin/snails" new "$PG_APP" --scaffold --database=postgresql >/dev/null
   # Same form as the sqlite scaffold: baseline as a UTC migration, no
   # schema dump — and on pg `migrate dump` needs a server to replay into
-  # (a throwaway schema), so a scratch container carries that one command
+  # (a throwaway database), so a scratch container carries that one command
   # and is dropped before the dev scenarios start their own.
   local pg_baseline
   pg_baseline="$(printf '%s\n' "$PG_APP"/db/migrate/[0-9]*_baseline.sql)"

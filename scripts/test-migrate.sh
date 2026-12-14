@@ -848,8 +848,8 @@ SQL
   chk_has "pg re-apply is a no-op" "$out" "nothing to apply"
 
   # external ownership: apply refuses on the declaration alone, and so do
-  # the commands that would WRITE a throwaway schema to the target. sqlite
-  # dump/verify never touch the target and stay available.
+  # the commands that would WRITE a temporary database on the target's
+  # server. sqlite dump/verify never touch the target and stay available.
   cp "$PGAPP/pins.toml" "$WORK/pgpins.bak"
   printf '\nDB_OWNER="external"\n' >> "$PGAPP/pins.toml"
   psql "$PG_TARGET" -q -c "DELETE FROM schema_migrations WHERE version='0002';" >/dev/null 2>&1
@@ -879,19 +879,19 @@ SQL
   out=$(pgmigrate dump 2>&1); code=$?
   chk "pg dump exits 0" "$code" "0"
   chk_has "pg dump reports the regeneration" "$out" "schema dump regenerated"
-  chk "pg schema dump carries the table" "$(grep -c 'CREATE TABLE widgets' "$PGAPP/db/schema.sql")" "1"
-  chk "pg schema dump carries the view" "$(grep -c 'CREATE VIEW widget_totals' "$PGAPP/db/schema.sql")" "1"
-  chk "no throwaway schema qualifier leaks" "$(grep -c 'snails_dump_' "$PGAPP/db/schema.sql")" "0"
+  chk "pg schema dump carries the table" "$(grep -c 'CREATE TABLE public.widgets' "$PGAPP/db/schema.sql")" "1"
+  chk "pg schema dump carries the view" "$(grep -c 'CREATE VIEW public.widget_totals' "$PGAPP/db/schema.sql")" "1"
+  chk "no temporary database name leaks" "$(grep -c 'snails_dump_' "$PGAPP/db/schema.sql")" "0"
   # The SET block stays: the schema dump carries the client
   # that made it, and a server that does not know those settings failing
-  # to load it is the intended version signal. The scratch search_path
-  # clear is the exception — it means nothing after the qualifier go.
+  # to load it is the intended version signal. The search_path clear
+  # stays with it, as in a Rails structure.sql.
   chk "the schema dump keeps pg_dump's session settings" "$(awk '/^SET / { n++ } END { print (n > 0) ? 1 : 0 }' "$PGAPP/db/schema.sql")" "1"
-  chk "the scratch search_path clear is stripped" "$(grep -c 'set_config' "$PGAPP/db/schema.sql")" "0"
-  # Section comments stay (the Rails structure.sql shape) minus the fields
-  # that name the throwaway schema; the version banner and psql meta go,
-  # and the blank lines pg_dump emits around sections stay untouched.
-  chk "the schema dump carries the table section comment" "$(grep -c '^-- Name: widgets; Type: TABLE; Owner: -$' "$PGAPP/db/schema.sql")" "1"
+  chk "the dump keeps pg_dump's search_path clear" "$(grep -c 'set_config' "$PGAPP/db/schema.sql")" "1"
+  # Section comments stay (the Rails structure.sql shape) exactly as
+  # pg_dump emits them, Schema field included; the version banner and
+  # psql meta go, and the blank lines around sections stay untouched.
+  chk "the schema dump carries the table section comment" "$(grep -c '^-- Name: widgets; Type: TABLE; Schema: public; Owner: -$' "$PGAPP/db/schema.sql")" "1"
   chk "no pg_dump version banner leaks" "$(grep -cE '^-- Dumped (from|by)' "$PGAPP/db/schema.sql")" "0"
   chk "the dump footer comment stays" "$(grep -c '^-- PostgreSQL database dump complete$' "$PGAPP/db/schema.sql")" "1"
   chk "no psql meta-command reaches the schema dump" "$(grep -c '^\\' "$PGAPP/db/schema.sql")" "0"
@@ -925,14 +925,8 @@ SQL
   mkdir -p "$SHIM_DIR"
   cat > "$SHIM_DIR/pg_dump" <<SHIM
 #!/bin/bash
-scratch=""
-for arg in "\$@"; do
-  case \$arg in
-    --schema=*) scratch=\${arg#--schema=} ;;
-  esac
-done
 n=\$((1000000 + RANDOM * 1000 + \$\$ % 997))
-"$REAL_PG_DUMP" "\$@" | awk -v scratch="\$scratch" -v n="\$n" '
+"$REAL_PG_DUMP" "\$@" | awk -v n="\$n" '
   {
     if (\$0 ~ /^ALTER TABLE ONLY .* ALTER COLUMN .* SET \(pg_attver=[0-9]+\);\$/) next
     sub(/pg_attver=[0-9]+, /, "")
@@ -940,7 +934,7 @@ n=\$((1000000 + RANDOM * 1000 + \$\$ % 997))
     sub(/SET \(n_distinct=0\.5\);/, "SET (pg_attver=" n ", n_distinct=0.5);")
     print
     if (\$0 ~ /widgets ALTER COLUMN id SET DEFAULT/) {
-      print "ALTER TABLE ONLY " scratch ".widgets ALTER COLUMN id SET (pg_attver=" n ");"
+      print "ALTER TABLE ONLY public.widgets ALTER COLUMN id SET (pg_attver=" n ");"
     }
   }'
 SHIM
@@ -963,18 +957,67 @@ SHIM
   out=$(pgmigrate_shim verify 2>&1); code=$?
   chk "pg verify passes under pg_attver entries" "$code" "0"
 
-  # The generated schema dump must load into a fresh schema and match the
-  # applied migrations — the correctness proof for the pg_dump render.
-  psql "$PG_TARGET" -q -c "CREATE SCHEMA IF NOT EXISTS snapcheck;"
-  { printf 'SET search_path TO snapcheck;\n'; cat "$PGAPP/db/schema.sql"; } |
-    psql "$PG_TARGET" -v ON_ERROR_STOP=1 -q -f -; code=$?
+  # The generated schema dump must load into a fresh database and match
+  # the applied migrations — the correctness proof for the pg_dump render.
+  SNAP_DB="snails_snapcheck_$$"
+  SNAP_TARGET="$(printf '%s' "$PG_TARGET" | sed "s#/[^/]*\$#/$SNAP_DB#")"
+  psql "$PG_ADMIN" -q -c "DROP DATABASE IF EXISTS $SNAP_DB WITH (FORCE)" >/dev/null 2>&1
+  psql "$PG_ADMIN" -q -c "CREATE DATABASE $SNAP_DB" >/dev/null 2>&1
+  psql "$SNAP_TARGET" -v ON_ERROR_STOP=1 -q -f "$PGAPP/db/schema.sql"; code=$?
   chk "the generated pg schema dump loads" "$code" "0"
-  cols() { psql "$PG_TARGET" -tAc "SELECT table_name||'|'||column_name||'|'||data_type||'|'||is_nullable FROM information_schema.columns WHERE table_schema = '$1' AND table_name <> 'schema_migrations' ORDER BY table_name, column_name"; }
-  diff <(cols snapcheck) <(cols public) >/dev/null
+  cols() { psql "$1" -tAc "SELECT table_name||'|'||column_name||'|'||data_type||'|'||is_nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name <> 'schema_migrations' ORDER BY table_name, column_name"; }
+  diff <(cols "$SNAP_TARGET") <(cols "$PG_TARGET") >/dev/null
   chk "the loaded schema dump matches the applied columns" "$?" "0"
-  views() { psql "$PG_TARGET" -tAc "SELECT table_name||'|'||regexp_replace(view_definition, '(snapcheck|public)\.', '', 'g') FROM information_schema.views WHERE table_schema = '$1' ORDER BY table_name"; }
-  diff <(views snapcheck) <(views public) >/dev/null
+  views() { psql "$1" -tAc "SELECT table_name||'|'||replace(view_definition, 'public.', '') FROM information_schema.views WHERE table_schema = 'public' ORDER BY table_name"; }
+  diff <(views "$SNAP_TARGET") <(views "$PG_TARGET") >/dev/null
   chk "the loaded schema dump matches the applied views" "$?" "0"
+  psql "$PG_ADMIN" -q -c "DROP DATABASE IF EXISTS $SNAP_DB WITH (FORCE)" >/dev/null 2>&1
+
+  # An extension a migration declares lands in the dump whole (the
+  # throwaway database is dumped whole), so the dump loads into a
+  # database that has nothing installed. Without the declaration the
+  # replay fails loud instead of writing a dump that cannot load.
+  EXTAPP="$WORK/pgextapp"
+  mkdir -p "$EXTAPP/db/migrate" "$EXTAPP/config"
+  cat > "$EXTAPP/config/database.rb" <<'RB'
+require_relative "../snails-core/database/postgresql"
+RB
+  printf 'APP_NAME="migrate-fixture-pgext"\n' > "$EXTAPP/pins.toml"
+  cat > "$EXTAPP/db/migrate/0001_ext.pg.sql" <<'SQL'
+CREATE EXTENSION IF NOT EXISTS hstore;
+CREATE TABLE ext_widgets (id BIGSERIAL PRIMARY KEY, attrs hstore);
+SQL
+  # The extension apps get their own target database: PG_TARGET's ledger
+  # carries the PGAPP versions, which verify would read as orphans here.
+  EXTAPP_DB="snails_extapp_$$"
+  EXTAPP_TARGET="$(printf '%s' "$PG_TARGET" | sed "s#/[^/]*\$#/$EXTAPP_DB#")"
+  psql "$PG_ADMIN" -q -c "DROP DATABASE IF EXISTS $EXTAPP_DB WITH (FORCE)" >/dev/null 2>&1
+  psql "$PG_ADMIN" -q -c "CREATE DATABASE $EXTAPP_DB" >/dev/null 2>&1
+  out=$(bash "$ENGINE" dump --app "$EXTAPP" --database "$EXTAPP_TARGET" 2>&1); code=$?
+  chk "pg dump of an extension app exits 0" "$code" "0"
+  chk "the dump carries the declared extension" "$(grep -c 'CREATE EXTENSION IF NOT EXISTS hstore' "$EXTAPP/db/schema.sql")" "1"
+  out=$(bash "$ENGINE" verify --app "$EXTAPP" --database "$EXTAPP_TARGET" 2>&1); code=$?
+  chk "pg verify passes for the extension app" "$code" "0"
+  EXTLOAD_DB="snails_extload_$$"
+  EXTLOAD_TARGET="$(printf '%s' "$PG_TARGET" | sed "s#/[^/]*\$#/$EXTLOAD_DB#")"
+  psql "$PG_ADMIN" -q -c "DROP DATABASE IF EXISTS $EXTLOAD_DB WITH (FORCE)" >/dev/null 2>&1
+  psql "$PG_ADMIN" -q -c "CREATE DATABASE $EXTLOAD_DB" >/dev/null 2>&1
+  psql "$EXTLOAD_TARGET" -v ON_ERROR_STOP=1 -q -f "$EXTAPP/db/schema.sql"; code=$?
+  chk "the extension dump loads into a fresh database" "$code" "0"
+  chk "the loaded table carries the extension type" "$(psql "$EXTLOAD_TARGET" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name = 'ext_widgets' AND udt_name = 'hstore';")" "1"
+  psql "$PG_ADMIN" -q -c "DROP DATABASE IF EXISTS $EXTLOAD_DB WITH (FORCE)" >/dev/null 2>&1
+
+  EXTAPP2="$WORK/pgextapp2"
+  mkdir -p "$EXTAPP2/db/migrate" "$EXTAPP2/config"
+  printf 'require_relative "../snails-core/database/postgresql"\n' > "$EXTAPP2/config/database.rb"
+  printf 'APP_NAME="migrate-fixture-pgext2"\n' > "$EXTAPP2/pins.toml"
+  cat > "$EXTAPP2/db/migrate/0001_ext.pg.sql" <<'SQL'
+CREATE TABLE ext_widgets (id BIGSERIAL PRIMARY KEY, attrs hstore);
+SQL
+  out=$(bash "$ENGINE" dump --app "$EXTAPP2" --database "$EXTAPP_TARGET" 2>&1); code=$?
+  chk "pg dump without the extension declaration fails" "$code" "1"
+  chk_has "the undeclared dump failure names the file" "$out" "apply failed: 0001_ext"
+  psql "$PG_ADMIN" -q -c "DROP DATABASE IF EXISTS $EXTAPP_DB WITH (FORCE)" >/dev/null 2>&1
 
 else
   echo "skip: no postgres reachable at $PG_ADMIN (pg cases not counted)"

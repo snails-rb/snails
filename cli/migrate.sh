@@ -46,7 +46,7 @@
 #   - `dump` and `verify` derive the schema dump from the migration files
 #     alone, never from a database's current state: sqlite reads no
 #     target (`dump` takes no --database), while pg replays into a
-#     throwaway schema on the target and drops it on exit.
+#     throwaway database on the target's server and drops it on exit.
 #
 # usage: snails migrate <status|apply|load|verify|check|dump> [--app DIR]
 #                   [--database TARGET] [--verbose]
@@ -92,7 +92,7 @@ usage: snails migrate <status|apply|load|verify|check|dump> [--app DIR] [--datab
 Target resolution: --database, then the adapter env (DATABASE_PATH for
 sqlite, PG_URL for pg), then <app>/storage/development.sqlite3.
 dump reads no database on sqlite and takes no --database there; pg dump
-and verify replay into a throwaway schema on the target
+and verify replay into a throwaway database on the target's server
 (--database or PG_URL) and drop it on exit.
 App root: --app; else the nearest directory at or above $PWD carrying
 config/database.rb (walk up, nearest wins). The pins file sits at that
@@ -622,41 +622,77 @@ ensure_if_not_exists() { # <statement> → stdout
 }
 
 # The EXIT trap for dump/verify: the temp tree, plus pg's throwaway
-# schema if one was created (success, die, or crash path).
+# database if one was created (success, die, or crash path).
 cleanup_schema_dump() { # <tmp>
   rm -rf "$1"
-  if [[ -n ${PG_SCRATCH:-} && -n ${TARGET:-} ]]; then
-    psql "$TARGET" -q -c "DROP SCHEMA IF EXISTS $PG_SCRATCH CASCADE" >/dev/null 2>&1 || true
+  if [[ -n ${PG_TMP_DB:-} && -n ${TARGET:-} ]]; then
+    psql "$TARGET" -q -c "DROP DATABASE IF EXISTS $PG_TMP_DB WITH (FORCE)" >/dev/null 2>&1 || true
   fi
   return 0
 }
 
-# pg: replay into a throwaway schema on the target. The target is only
-# scratch space; the schema dump still comes from the migration files, never
-# from the target's state.
+# Connection string for another database on TARGET's server: swap the
+# database name in a URL or keyword conninfo, replace a bare database
+# name, or append dbname to a keyword conninfo that has none. Anything
+# else fails instead of guessing — a dump must never replay into the
+# wrong database.
+pg_db_target() { # <dbname> -> stdout
+  local db="$1" conn="$TARGET"
+  if [[ $conn == postgres://* || $conn == postgresql://* ]]; then
+    local scheme="${conn%%://*}" rest="${conn#*://}" authority query=""
+    if [[ $rest == */* ]]; then
+      authority="${rest%%/*}"
+      if [[ $rest == *\?* ]]; then query="?${rest#*\?}"; fi
+    else
+      authority="$rest"
+    fi
+    printf '%s://%s/%s%s\n' "$scheme" "$authority" "$db" "$query"
+    return 0
+  fi
+  if [[ $conn == *dbname=* ]]; then
+    printf '%s\n' "$(printf '%s' "$conn" | sed "s/dbname=[^ ]*/dbname=$db/")"
+    return 0
+  fi
+  if [[ $conn == *"="* ]]; then
+    printf '%s dbname=%s\n' "$conn" "$db"
+    return 0
+  fi
+  if [[ $conn != *[[:space:]/]* ]]; then
+    printf '%s\n' "$db"
+    return 0
+  fi
+  return 1
+}
+
+# pg: replay into a throwaway database on the target's server. The target
+# is only a server to borrow; the schema dump still comes from the
+# migration files, never from a database's current state. A whole
+# database (not a schema in the target) is what lets pg_dump render the
+# result whole — CREATE EXTENSION lines included — and keeps replay
+# side effects (an extension a migration installs) inside the database
+# the trap drops.
 replay_into_pg() {
-  PG_SCRATCH="snails_dump_$$_$RANDOM"
-  psql "$TARGET" -q -c "DROP SCHEMA IF EXISTS $PG_SCRATCH CASCADE" >/dev/null 2>&1 || true
-  psql "$TARGET" -v ON_ERROR_STOP=1 -q -c "CREATE SCHEMA $PG_SCRATCH" ||
-    die 1 "could not create a scratch schema on the target for the schema dump — see the database error above"
+  PG_TMP_DB="snails_dump_$$_$RANDOM"
+  PG_TMP_TARGET="$(pg_db_target "$PG_TMP_DB")" ||
+    die 2 "cannot derive a temporary database connection from the dump target — pass --database as a postgres:// URL or a database name"
+  psql "$TARGET" -q -c "DROP DATABASE IF EXISTS $PG_TMP_DB WITH (FORCE)" >/dev/null 2>&1 || true
+  psql "$TARGET" -v ON_ERROR_STOP=1 -q -c "CREATE DATABASE $PG_TMP_DB" ||
+    die 1 "could not create a temporary database for the schema dump — the dump target role needs the CREATEDB privilege; see the database error above"
   local i=0
   while ((i < ${#VERSIONS[@]})); do
-    { printf 'SET search_path TO %s;\nSET client_min_messages TO warning;\n' "$PG_SCRATCH"; cat "${PATHS[$i]}"; } |
-      psql "$TARGET" -v ON_ERROR_STOP=1 -X -q -f - ||
+    { printf 'SET client_min_messages TO warning;\n'; cat "${PATHS[$i]}"; } |
+      psql "$PG_TMP_TARGET" -v ON_ERROR_STOP=1 -X -q -f - ||
       die 1 "apply failed: ${LABELS[$i]}"
     i=$((i + 1))
   done
-  SCHEMA_DUMP_STATEMENTS="$(psql "$TARGET" -tA -c \
-    "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '$PG_SCRATCH' AND c.relkind IN ('r','v','i','S')")"
+  SCHEMA_DUMP_STATEMENTS="$(psql "$PG_TMP_TARGET" -tA -c \
+    "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r','v','i','S')")"
 }
 
-# Render the throwaway schema through pg_dump — the standard renderer, so
-# serials, sequences, constraints, and comments come out right. Strip what
-# must not reach a fresh database: session settings, pg_dump's own banner
-# comments, psql meta-commands (pg17+ \restrict), and the throwaway schema
-# qualifier (the schema dump must load into whatever search_path the loader
-# runs with). setval lines are dropped too: a rowless schema dump's sequences
-# start at their default.
+# Render the throwaway database through pg_dump — the standard renderer,
+# so serials, sequences, constraints, extensions, and comments come out
+# right. Strip what must not reach a fresh database: pg_dump's own banner
+# comments and psql meta-commands (pg17+ \restrict).
 pg_schema_dump() { # <out_file>
   command -v pg_dump >/dev/null 2>&1 ||
     die 2 "pg_dump is not on PATH — install the PostgreSQL client (it ships with psql)"
@@ -669,73 +705,48 @@ pg_schema_dump() { # <out_file>
     # The version pairing is a requirement the environment must satisfy:
     # dump needs pg_dump >= the server, and a load needs a server >= the
     # pg_dump that wrote the file, so the working pair is the same major
-    # version. Only constructs that the throwaway-schema pipeline invalidates
-    # are removed:
+    # version. Only constructs that must not reach a loading database are
+    # removed:
     #   psql meta (\restrict/\unrestrict) — stripped here too; a
     #     psql older than the pg_dump that wrote the file errors on them.
-    #   set_config('search_path','',false) — clears the search path for which
-    #     the qualifier strip below has no replacement; the two must be
-    #     removed together.
     #   pg_attver=<version> — a fixed server (18.7+) stamps each column with
     #     an internal version keyed to the WAL position at creation, so a
     #     replayed schema gets a new value every time. A pg_dump older than
     #     the server minor prints the key verbatim; fixed pg_dump releases
     #     strip it themselves, and a plain restore assigns a fresh version.
     #     Only the entry goes: a combined SET keeps its other options.
-    #   CREATE SCHEMA and its section comment — both name only the
-    #     throwaway schema, which exists nowhere outside this pipeline.
-    #   The `Schema: <throwaway>;` field of the remaining section comments
-    #     — the comment lines themselves stay, as Rails keeps them in
+    #   The per-object section comments stay, as Rails keeps them in
     #     structure.sql: they mark each object in a long dump, and the
     #     blank lines pg_dump emits around them stay untouched. The
     #     leading banner comments and everything after \unrestrict go,
     #     following Rails' remove_sql_header_comments.
-    pg_dump --schema-only --no-owner --no-privileges --schema="$PG_SCRATCH" "$TARGET" |
-      awk -v scratch="$PG_SCRATCH" '
-        BEGIN { removing = 1; buf = "" }
-        function flush() {
-          if (buf == "") return
-          if (!removing && index(buf, "-- Name: " scratch ";") == 0) print buf
-          buf = ""
-        }
+    pg_dump --schema-only --no-owner --no-privileges "$PG_TMP_TARGET" |
+      awk '
+        BEGIN { removing = 1 }
         /^\\restrict / { next }
-        /^\\unrestrict / { flush(); removing = 1; next }
-        /^--/ {
-          line = $0
-          sub(" Schema: " scratch ";", "", line)
-          buf = (buf == "" ? line : (buf "\n" line))
-          next
-        }
-        /^$/ {
-          if (removing) { flush(); next }
-          flush(); print; next
-        }
+        /^\\unrestrict / { removing = 1; next }
+        removing && (/^--/ || /^$/) { next }
         {
-          flush()
           removing = 0
           line = $0
-          if (line ~ /^SELECT pg_catalog\.set_config\(/) next
-          if (line == "CREATE SCHEMA " scratch ";") next
           if (line ~ /^ALTER TABLE ONLY .* ALTER COLUMN .* SET \(pg_attver=[0-9]+\);$/) next
           sub(/pg_attver=[0-9]+, /, "", line)
           sub(/, pg_attver=[0-9]+/, "", line)
-          gsub(scratch "\\.", "", line)
           print line
         }
-        END { flush() }
       '
   } >"$1"
 }
 
 # build_schema_dump <out_dir> — write <out_dir>/schema.sql from the migration
 # files and set SCHEMA_DUMP_STATEMENTS. sqlite replays into a temp file; pg
-# replays into a throwaway schema on the target (dropped by the trap).
+# replays into a throwaway database on the target's server (dropped by the trap).
 build_schema_dump() {
   local out="$1"
   mkdir -p "$out"
   if [[ $DB_ADAPTER == pg ]]; then
     [[ $OWNER == external ]] &&
-      die 2 "DB_OWNER=\"external\": $PINS declares this database is owned by another app — dump would write a temporary schema there"
+      die 2 "DB_OWNER=\"external\": $PINS declares this database is owned by another app — dump would write a temporary database there"
     replay_into_pg
     ((SCHEMA_DUMP_STATEMENTS > 0)) ||
       die 2 "the migrations create no objects — refusing to write an empty schema dump; add tables, indexes, or views to the migration files"
