@@ -682,20 +682,48 @@ pg_schema_dump() { # <out_file>
     #     the server minor prints the key verbatim; fixed pg_dump releases
     #     strip it themselves, and a plain restore assigns a fresh version.
     #     Only the entry goes: a combined SET keeps its other options.
-    #   CREATE SCHEMA, the schema qualifier, and every `-- ` line — they name
-    #     the throwaway schema (pid + random per run), which would leak into
-    #     every regenerated schema dump and make it unstable; the version
-    #     banner goes out with the comments.
+    #   CREATE SCHEMA and its section comment — both name only the
+    #     throwaway schema, which exists nowhere outside this pipeline.
+    #   The `Schema: <throwaway>;` field of the remaining section comments
+    #     — the comment lines themselves stay, as Rails keeps them in
+    #     structure.sql: they mark each object in a long dump, and the
+    #     blank lines pg_dump emits around them stay untouched. The
+    #     leading banner comments and everything after \unrestrict go,
+    #     following Rails' remove_sql_header_comments.
     pg_dump --schema-only --no-owner --no-privileges --schema="$PG_SCRATCH" "$TARGET" |
-      sed -e '/^\\restrict /d' \
-          -e '/^\\unrestrict /d' \
-          -e '/^SELECT pg_catalog\.set_config(/d' \
-          -e '/^ALTER TABLE ONLY .* ALTER COLUMN .* SET (pg_attver=[0-9][0-9]*);$/d' \
-          -e '/ALTER COLUMN .* SET (/s/pg_attver=[0-9][0-9]*, //' \
-          -e '/ALTER COLUMN .* SET (/s/, pg_attver=[0-9][0-9]*//' \
-          -e '/^CREATE SCHEMA '"$PG_SCRATCH"'\;/d' \
-          -e "s/$PG_SCRATCH\.//g" \
-          -e '/^--/d'
+      awk -v scratch="$PG_SCRATCH" '
+        BEGIN { removing = 1; buf = "" }
+        function flush() {
+          if (buf == "") return
+          if (!removing && index(buf, "-- Name: " scratch ";") == 0) print buf
+          buf = ""
+        }
+        /^\\restrict / { next }
+        /^\\unrestrict / { flush(); removing = 1; next }
+        /^--/ {
+          line = $0
+          sub(" Schema: " scratch ";", "", line)
+          buf = (buf == "" ? line : (buf "\n" line))
+          next
+        }
+        /^$/ {
+          if (removing) { flush(); next }
+          flush(); print; next
+        }
+        {
+          flush()
+          removing = 0
+          line = $0
+          if (line ~ /^SELECT pg_catalog\.set_config\(/) next
+          if (line == "CREATE SCHEMA " scratch ";") next
+          if (line ~ /^ALTER TABLE ONLY .* ALTER COLUMN .* SET \(pg_attver=[0-9]+\);$/) next
+          sub(/pg_attver=[0-9]+, /, "", line)
+          sub(/, pg_attver=[0-9]+/, "", line)
+          gsub(scratch "\\.", "", line)
+          print line
+        }
+        END { flush() }
+      '
   } >"$1"
 }
 
