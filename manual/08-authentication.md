@@ -74,6 +74,8 @@ end
 
 The scheme matches case-insensitively, so `bearer` also works. A different scheme skips the block and sends a 401 with `WWW-Authenticate: Bearer realm="Snails API"`.
 
+`authenticate_with_http_token` takes the same `scheme:` keyword. It yields only for that scheme and answers `nil` otherwise, with no challenge. A scheme that is not a single token, such as `""` or `"Bear er"`, raises `ArgumentError` in all three helpers.
+
 The two helpers are separate operations — a block that renders a body still needs a truthy return value. Use the non-challenge form and send the 401 yourself when the block owns the response.
 
 ## Basic authentication
