@@ -81,6 +81,6 @@ A project can declare `DB_OWNER="external"` in `pins.toml`. With it, `load`, `ap
 
 By default, the app owns its schema. `db/migrate/` and `db/schema.sql` are then the only writers, and the migration commands are the only path.
 
-PostgreSQL migrations are real DDL runs, not a local file copy. `migrate dump` and `verify` replay the migrations into a throwaway schema on the target named by `PG_URL` or `--database`, so a dump never writes to the deployed database.
+PostgreSQL migrations are real DDL runs, not a local file copy. `migrate dump` and `verify` replay the migrations into a throwaway database on the server named by `PG_URL` or `--database`, so a dump never writes to the deployed database.
 
 [Deploying](25-deploying.md) covers the release-time migration step and the `DB_OWNER="external"` contract in context.

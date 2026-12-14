@@ -97,17 +97,26 @@ function parse_statement(statement,    s, rest, table, quoted_rest) {
   rest = substr(s, RSTART + RLENGTH)
   sub(/^[ \t]*[Ii][Ff][ \t]+[Nn][Oo][Tt][ \t]+[Ee][Xx][Ii][Ss][Tt][Ss][ \t]+/, "", rest)
 
-  if (substr(rest, 1, 1) == "\"") {
-    quoted_rest = substr(rest, 2)
-    table = substr(quoted_rest, 1, index(quoted_rest, "\"") - 1)
-    if (table == "") die("db/schema.sql: empty table name")
-    rest = substr(quoted_rest, length(table) + 2)
-  } else {
-    if (!match(rest, /^[A-Za-z_][A-Za-z0-9_]*/)) {
-      die("db/schema.sql: unreadable table name near: " substr(rest, 1, 60))
+  # A schema-qualified name reads by its bare table name: the qualifier
+  # names the one schema a schema dump belongs to, never the model.
+  while (1) {
+    sub(/^[ \t\r\n]+/, "", rest)
+    if (substr(rest, 1, 1) == "\"") {
+      quoted_rest = substr(rest, 2)
+      if (index(quoted_rest, "\"") == 0) die("db/schema.sql: unreadable table name near: " substr(rest, 1, 60))
+      table = substr(quoted_rest, 1, index(quoted_rest, "\"") - 1)
+      if (table == "") die("db/schema.sql: empty table name")
+      rest = substr(quoted_rest, length(table) + 2)
+    } else {
+      if (!match(rest, /^[A-Za-z_][A-Za-z0-9_]*/)) {
+        die("db/schema.sql: unreadable table name near: " substr(rest, 1, 60))
+      }
+      table = substr(rest, RSTART, RLENGTH)
+      rest = substr(rest, RLENGTH + 1)
     }
-    table = substr(rest, RSTART, RLENGTH)
-    rest = substr(rest, RLENGTH + 1)
+    sub(/^[ \t\r\n]+/, "", rest)
+    if (substr(rest, 1, 1) != ".") break
+    rest = substr(rest, 2)
   }
   sub(/^[ \t\r\n]+/, "", rest)
   if (substr(rest, 1, 1) != "(") {

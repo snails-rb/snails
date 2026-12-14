@@ -10,7 +10,7 @@
 #           regenerates the schema dump (db/schema.sql) with `migrate dump`
 #           — one writer, so the generated migration and the committed
 #           schema dump agree by construction (pg needs PG_URL: dump
-#           replays the migrations into a throwaway schema on it). Then
+#           replays the migrations into a throwaway database on its server). Then
 #           prints the config/environment.rb lines to add (the queue
 #           adapter selection, plus the retention registration commented
 #           out — retention is opt-in). The DDL template lives in
@@ -107,7 +107,7 @@ migration_rel="db/migrate/${version}_${migration_name}"
 cp "$template" "$app_root/$migration_rel"
 
 # One writer for both adapters: dump replays the migration files —
-# sqlite into a temp file, pg into a throwaway schema on PG_URL.
+# sqlite into a temp file, pg into a throwaway database via PG_URL.
 if [[ $adapter == pg && -z ${PG_URL:-} ]]; then
   die 2 "no pg target: set PG_URL — generate rebuilds the schema dump by replaying the migrations"
 fi

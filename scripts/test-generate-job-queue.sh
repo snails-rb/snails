@@ -8,7 +8,7 @@
 # registration, a rerun is a one-line no-op, tables already in the
 # schema dump write nothing, the pg app gets the `.pg` variant and the same
 # dump/verify flow on a reachable server (dump replays into a
-# throwaway schema on PG_URL), `migrate verify` proves the generated
+# throwaway database via PG_URL), `migrate verify` proves the generated
 # history reproduces the generated schema dump on both adapters, the
 # surface refuses an unknown generator/flag, an unresolvable app root,
 # and an ambiguous database configuration — and the engine runs without
@@ -99,7 +99,7 @@ chk_has "existing schema dump is a one-line result" "$out" "job_queue tables alr
 chk "existing schema dump writes no migration" "$(ls "$SCHEMA_ONLY/db/migrate" 2>/dev/null | wc -l | tr -d ' ')" "0"
 
 # --- pg app: the adapter's own DDL variant — and generate needs a
-# reachable server: dump replays the migrations into a throwaway schema
+# reachable server: dump replays the migrations into a throwaway database
 # on it (PG_URL), then renders the schema dump with pg_dump.
 if pg_scratch_available; then
   if ! pg_scratch_create "snails_generate_queue_test"; then
@@ -120,8 +120,8 @@ if pg_scratch_available; then
   chk "pg migration bytes are the shipped template" "$(cmp -s "$pg_migration" "$TEMPLATE_PG" && echo same || echo differ)" "same"
   # pg_dump's rendering: the BIGSERIAL shorthand becomes an explicit
   # sequence plus the column default wired to it.
-  chk "pg schema dump carries the sequence" "$(grep -c 'CREATE SEQUENCE snails_queue_jobs_id_seq' "$PGAPP/db/schema.sql")" "1"
-  chk "pg schema dump wires the default to it" "$(grep -c "nextval('snails_queue_jobs_id_seq'" "$PGAPP/db/schema.sql")" "1"
+  chk "pg schema dump carries the sequence" "$(grep -c 'CREATE SEQUENCE public.snails_queue_jobs_id_seq' "$PGAPP/db/schema.sql")" "1"
+  chk "pg schema dump wires the default to it" "$(grep -c "nextval('public.snails_queue_jobs_id_seq'" "$PGAPP/db/schema.sql")" "1"
   chk "pg schema dump carries no sqlite DDL" "$(grep -c 'AUTOINCREMENT' "$PGAPP/db/schema.sql")" "0"
   chk "pg schema dump carries metadata" "$(grep -ci 'metadata text' "$PGAPP/db/schema.sql")" "1"
   # The generated history must reproduce the generated schema dump — on pg
