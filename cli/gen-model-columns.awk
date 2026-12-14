@@ -97,9 +97,8 @@ function parse_statement(statement,    s, rest, table, quoted_rest) {
   rest = substr(s, RSTART + RLENGTH)
   sub(/^[ \t]*[Ii][Ff][ \t]+[Nn][Oo][Tt][ \t]+[Ee][Xx][Ii][Ss][Tt][Ss][ \t]+/, "", rest)
 
-  # A schema-qualified name (public.widgets, as a whole-database pg_dump
-  # emits) reads by its bare table name: the qualifier names the one
-  # schema a schema dump belongs to, never the model.
+  # A schema-qualified name reads by its bare table name: the qualifier
+  # names the one schema a schema dump belongs to, never the model.
   while (1) {
     sub(/^[ \t\r\n]+/, "", rest)
     if (substr(rest, 1, 1) == "\"") {
