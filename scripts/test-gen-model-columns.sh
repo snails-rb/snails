@@ -1120,5 +1120,21 @@ RB
 bash "$G" indirect_nonliteral >/dev/null 2>&1
 chk "a non-literal table_name in an indirect model is refused" $? 2
 
+# 10. A schema-qualified CREATE TABLE (a whole-database pg_dump) reads
+#     by its bare table name.
+mk_app qualified
+cat > qualified/db/schema.sql <<'SQL'
+CREATE TABLE public.widgets ("id" BIGSERIAL PRIMARY KEY, "note" TEXT NOT NULL);
+SQL
+cat > qualified/app/models/widget.rb <<'RB'
+class Widget < Sqlx::Base
+  def self.table_name = "widgets"
+end
+RB
+bash "$G" qualified >/dev/null 2>&1
+chk "a schema-qualified CREATE TABLE generates" $? 0
+grep -q 'def integer_columns = %w\[id\]' qualified/gen/model_columns.rb
+chk "the qualified table attaches by its bare name" $? 0
+
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [[ $fail == 0 ]]
