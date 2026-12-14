@@ -18,29 +18,32 @@ module ActionController
     end
 
     # yield the presented token and its options to the block. A falsy answer, or
-    # no token at all, sends a 401 with the Token challenge and marks the
+    # no matching token, sends a 401 with the selected challenge and marks the
     # response performed, which halts the filter chain.
     #
     # @param realm [String] realm the 401 challenge states
     # @param message [String, nil] the 401 body; nil sends the default text
+    # @param scheme [String, nil] accept only this scheme (case-insensitive)
+    #   and use it in the challenge; nil accepts Token and Bearer and challenges with Token
     # @return [Object, nil] the block's answer; nil when no token arrived
-    def authenticate_or_request_with_http_token(realm = "Application", message = nil)
+    def authenticate_or_request_with_http_token(realm = "Application", message = nil, scheme: nil)
       header = HttpAuthentication.authorization(self)
-      token = token_from(header)
-      result = token.empty? ? nil : yield(token, token_options(header))
-      request_http_token_authentication(realm, message) unless result
+      token = token_from(header, scheme)
+      result = token.empty? ? nil : yield(token, token_options(header, scheme))
+      request_http_token_authentication(realm, message, scheme: scheme) unless result
       result
     end
 
-    # answer the request with a 401 whose `WWW-Authenticate` carries the Token
+    # answer the request with a 401 whose `WWW-Authenticate` carries the selected
     # challenge. The render marks the response performed, so the filter chain
     # stops here.
     #
     # @param realm [String] the realm the challenge states
     # @param message [String, nil] the 401 body; nil sends the default text
+    # @param scheme [String, nil] the challenge scheme; nil sends Token
     # @return [void]
-    def request_http_token_authentication(realm = "Application", message = nil)
-      headers["WWW-Authenticate"] = "Token realm=\"#{realm.delete("\"")}\""
+    def request_http_token_authentication(realm = "Application", message = nil, scheme: nil)
+      headers["WWW-Authenticate"] = "#{scheme || "Token"} realm=\"#{realm.delete("\"")}\""
       render(message.nil? ? "HTTP Token: Access denied.\n" : message,
         status: :unauthorized, content_type: "text/plain; charset=utf-8")
     end
@@ -95,17 +98,19 @@ module ActionController
 
     # The `key=value` pairs after the scheme, the first one keyed
     # `token` whether or not the client wrote `token=`; empty when the
-    # scheme is neither Token nor Bearer. The scheme match is
+    # scheme does not match (Token or Bearer by default). The match is
     # case-insensitive (RFC 7235).
-    def token_pairs(header)
+    def token_pairs(header, scheme = nil)
       pairs = []
-      rest = nil
-      if header[0, 6].to_s.downcase == "token "
-        rest = header[6, header.length].to_s
-      elsif header[0, 7].to_s.downcase == "bearer "
-        rest = header[7, header.length].to_s
+      space = header.index(" ")
+      return pairs if space.nil? || space == 0
+      incoming = header[0, space].to_s.downcase
+      if scheme.nil?
+        return pairs unless incoming == "token" || incoming == "bearer"
+      else
+        return pairs unless incoming == scheme.downcase
       end
-      return pairs if rest.nil?
+      rest = header[space + 1, header.length].to_s
       rest.tr(";\t", ",,").split(",").each do |raw|
         param = raw.strip
         next if param.empty?
@@ -119,16 +124,16 @@ module ActionController
     end
 
     # The token itself: the first pair's value.
-    def token_from(header)
-      pairs = token_pairs(header)
+    def token_from(header, scheme = nil)
+      pairs = token_pairs(header, scheme)
       return "" if pairs.empty?
       pairs[0][1].to_s
     end
 
     # Every pair after the token, as the block's `options`.
-    def token_options(header)
+    def token_options(header, scheme = nil)
       options = {}
-      token_pairs(header).each_with_index do |pair, i|
+      token_pairs(header, scheme).each_with_index do |pair, i|
         options[pair[0].to_s] = pair[1].to_s if i > 0
       end
       options

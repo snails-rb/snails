@@ -62,7 +62,17 @@ Content-Type: text/plain; charset=utf-8
 HTTP Token: Access denied.
 ```
 
-`realm` names the protection space in the challenge. The default is `"Application"`. Pass `message:` to replace the default body. The render marks the response performed, so neither the rest of the action nor any later `before_action` runs.
+`realm` names the protection space in the challenge. The default is `"Application"`. Pass a second positional argument to replace the default body. The render marks the response performed, so neither the rest of the action nor any later `before_action` runs.
+
+By default, `authenticate_or_request_with_http_token` accepts both Token and Bearer credentials and sends a Token challenge. To accept only Bearer credentials and send a Bearer challenge, specify the scheme:
+
+```ruby
+authenticate_or_request_with_http_token("Snails API", scheme: "Bearer") do |token, options|
+  Account.find_by({ api_token: token })
+end
+```
+
+The scheme matches case-insensitively, so `bearer` also works. A different scheme skips the block and sends a 401 with `WWW-Authenticate: Bearer realm="Snails API"`.
 
 The two helpers are separate operations — a block that renders a body still needs a truthy return value. Use the non-challenge form and send the 401 yourself when the block owns the response.
 
@@ -85,7 +95,7 @@ The challenge header is `Basic realm="Admin"` and the default body is `HTTP Basi
 The challenge renderers are public, so a custom flow can send them directly:
 
 ```ruby
-request_http_token_authentication("Snails API", "Token expired.\n")
+request_http_token_authentication("Snails API", "Token expired.\n", scheme: "Bearer")
 request_http_basic_authentication("Admin")
 ```
 

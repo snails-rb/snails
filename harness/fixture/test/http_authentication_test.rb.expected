@@ -1,5 +1,8 @@
 ok test_token_authentication
 ok test_token_scheme_is_case_insensitive
+ok test_token_challenge_defaults
+ok test_token_challenge_restricts_the_scheme
+ok test_token_challenge_with_custom_message
 ok test_basic_authentication
 ok test_parser_helpers_are_private
-HttpAuthenticationTest: 4 tests passed
+HttpAuthenticationTest: 7 tests passed
