@@ -4,7 +4,7 @@
 # when a PostgreSQL server is reachable at PG_URL or the local default.
 #
 # Cases: pending/applied status, idempotent apply + ledger, `load` (fresh
-# create/apply/dump, schema-only reload, existing-data preservation),
+# create/apply/dump/seed, schema-only reload, existing-data preservation),
 # adapter-file selection and not-applicable reporting,
 # ambiguity and ledger-gap detection, the DB_OWNER=external refusal, `dump` (the schema dump
 # writer: generated format, idempotent rerun, its guards — no history, no
@@ -509,6 +509,10 @@ RB
 cat > "$LOAD/db/migrate/0001_baseline.sql" <<'SQL'
 CREATE TABLE IF NOT EXISTS load_items (id INTEGER PRIMARY KEY, name TEXT);
 SQL
+# A fresh load also loads db/seeds.sql (the seed convention); later loads skip it.
+cat > "$LOAD/db/seeds.sql" <<'SQL'
+INSERT INTO load_items (id, name) VALUES (1, 'seeded');
+SQL
 LOAD_DB="$LOAD/storage/load.sqlite3"
 bash "$ENGINE" dump --app "$LOAD" >/dev/null
 schema_dump_before="$(cksum < "$LOAD/db/schema.sql")"
@@ -524,14 +528,16 @@ chk_has "load reports the ready database" "$out" "database ready"
 chk "load created the database" "$([[ -f $LOAD_DB ]] && echo yes || echo no)" "yes"
 chk "load created the table from the migration" "$(sqlite3 "$LOAD_DB" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='load_items';")" "1"
 chk "load recorded the ledger" "$(sqlite3 "$LOAD_DB" "SELECT count(*) FROM schema_migrations;")" "1"
+chk "a fresh load loads db/seeds.sql" "$(sqlite3 "$LOAD_DB" "SELECT name FROM load_items WHERE id=1;")" "seeded"
 bash "$ENGINE" verify --app "$LOAD" --database "$LOAD_DB" >/dev/null 2>&1
 chk "load keeps the schema dump in step" "$?" "0"
 
 sqlite3 "$LOAD_DB" "INSERT INTO load_items (name) VALUES ('kept');"
 out=$(bash "$ENGINE" load --app "$LOAD" --database "$LOAD_DB" 2>&1); code=$?
 chk "a second load exits 0" "$code" "0"
-chk "a second load keeps the data" "$(sqlite3 "$LOAD_DB" "SELECT name FROM load_items;")" "kept"
+chk "a second load keeps the data" "$(sqlite3 "$LOAD_DB" "SELECT name FROM load_items WHERE name='kept';")" "kept"
 chk "the second load keeps the schema dump byte-identical" "$(cksum < "$LOAD/db/schema.sql")" "$schema_dump_before"
+chk "a second load does not reload the seed" "$(sqlite3 "$LOAD_DB" "SELECT count(*) FROM load_items WHERE id=1;")" "1"
 
 printf 'CREATE TABLE IF NOT EXISTS load_extra (id INTEGER PRIMARY KEY);\n' > "$LOAD/db/migrate/0002_extra.sql"
 out=$(bash "$ENGINE" check --app "$LOAD" --database "$LOAD_DB" 2>&1); code=$?
@@ -541,7 +547,17 @@ out=$(bash "$ENGINE" load --app "$LOAD" --database "$LOAD_DB" 2>&1); code=$?
 chk "load applies the new migration" "$code" "0"
 chk "the new table exists" "$(sqlite3 "$LOAD_DB" "SELECT count(*) FROM sqlite_master WHERE name='load_extra';")" "1"
 chk "load refreshed the schema dump" "$(grep -c 'CREATE TABLE IF NOT EXISTS load_extra' "$LOAD/db/schema.sql")" "1"
-chk "load kept the earlier row" "$(sqlite3 "$LOAD_DB" "SELECT name FROM load_items;")" "kept"
+chk "load kept the earlier row" "$(sqlite3 "$LOAD_DB" "SELECT name FROM load_items WHERE name='kept';")" "kept"
+chk "a later load does not reload the seed" "$(sqlite3 "$LOAD_DB" "SELECT count(*) FROM load_items WHERE id=1;")" "1"
+
+# A seed file carrying its own transaction is refused like a migration file.
+cat > "$LOAD/db/seeds.sql" <<'SQL'
+BEGIN;
+INSERT INTO load_items (id, name) VALUES (9, 'nope');
+SQL
+out=$(bash "$ENGINE" load --app "$LOAD" --database "$LOAD/storage/load2.sqlite3" 2>&1); code=$?
+chk "a seed file with BEGIN is refused" "$code" "1"
+chk_has "the refusal names the transaction rule" "$out" "must not carry their own BEGIN/COMMIT"
 
 # --- a fresh load replays the history: an ALTER migration and a data
 # migration run against an empty database, even though the generated schema
@@ -591,6 +607,9 @@ RB
 cat > "$SCHEMA_ONLY/db/schema.sql" <<'SQL'
 CREATE TABLE IF NOT EXISTS schema_items (id INTEGER PRIMARY KEY);
 SQL
+cat > "$SCHEMA_ONLY/db/seeds.sql" <<'SQL'
+INSERT INTO schema_items (id) VALUES (1);
+SQL
 SCHEMA_DB="$SCHEMA_ONLY/storage/schema.sqlite3"
 out=$(bash "$ENGINE" check --app "$SCHEMA_ONLY" --database "$SCHEMA_DB" 2>&1); code=$?
 chk "check on an uninitialized schema-only app exits 1" "$code" "1"
@@ -599,12 +618,14 @@ out=$(bash "$ENGINE" load --app "$SCHEMA_ONLY" --database "$SCHEMA_DB" 2>&1); co
 chk "schema-only load exits 0" "$code" "0"
 chk "schema-only load created the table" "$(sqlite3 "$SCHEMA_DB" "SELECT count(*) FROM sqlite_master WHERE name='schema_items';")" "1"
 chk "schema-only load created the ledger marker" "$(sqlite3 "$SCHEMA_DB" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='schema_migrations';")" "1"
+chk "schema-only load loads the seed" "$(sqlite3 "$SCHEMA_DB" "SELECT count(*) FROM schema_items WHERE id=1;")" "1"
 out=$(bash "$ENGINE" check --app "$SCHEMA_ONLY" --database "$SCHEMA_DB" 2>&1); code=$?
 chk "the schema-only check passes after load" "$code" "0"
 printf 'CREATE TABLE IF NOT EXISTS schema_extra (id INTEGER PRIMARY KEY);\n' >> "$SCHEMA_ONLY/db/schema.sql"
 out=$(bash "$ENGINE" load --app "$SCHEMA_ONLY" --database "$SCHEMA_DB" 2>&1); code=$?
 chk "a schema-only reload exits 0" "$code" "0"
 chk "a schema-only reload applies the changed schema dump" "$(sqlite3 "$SCHEMA_DB" "SELECT count(*) FROM sqlite_master WHERE name='schema_extra';")" "1"
+chk "a schema-only reload does not reload the seed" "$(sqlite3 "$SCHEMA_DB" "SELECT count(*) FROM schema_items WHERE id=1;")" "1"
 
 # --- nothing to initialize: no schema dump and no migration files.
 EMPTY="$WORK/empty"
@@ -963,6 +984,22 @@ SQL
   chk "pg reset refuses a non-development database" "$code" "2"
   chk "pg refused reset left the ledger alone" "$(psql "$PG_TARGET" -tAc "SELECT count(*) FROM schema_migrations;")" "$before_pg"
   psql "$PG_ADMIN" -q -c "DROP DATABASE IF EXISTS $RESET_DB" >/dev/null 2>&1
+
+  # A fresh load also loads db/seeds.sql; an initialized load skips it.
+  cat > "$PGAPP/db/seeds.sql" <<'SQL'
+CREATE TABLE seed_check (id INTEGER PRIMARY KEY);
+INSERT INTO seed_check (id) VALUES (1);
+SQL
+  SEED_DB="snails_migrate_seed_$$"
+  SEED_TARGET="$(printf '%s' "$PG_ADMIN" | sed "s#/[^/]*\$#/$SEED_DB#")"
+  out=$(bash "$ENGINE" load --app "$PGAPP" --database "$SEED_TARGET" 2>&1); code=$?
+  chk "pg fresh load loads db/seeds.sql" "$code" "0"
+  chk "pg seed row exists" "$(psql "$SEED_TARGET" -tAc "SELECT count(*) FROM seed_check WHERE id = 1;")" "1"
+  out=$(bash "$ENGINE" load --app "$PGAPP" --database "$SEED_TARGET" 2>&1); code=$?
+  chk "pg second load exits 0 without reseeding" "$code" "0"
+  chk "pg seed row stays once" "$(psql "$SEED_TARGET" -tAc "SELECT count(*) FROM seed_check WHERE id = 1;")" "1"
+  psql "$PG_ADMIN" -q -c "DROP DATABASE IF EXISTS $SEED_DB" >/dev/null 2>&1
+  rm -f "$PGAPP/db/seeds.sql"
 
   # verify: byte compare, same repair as sqlite.
   out=$(pgmigrate verify 2>&1); code=$?

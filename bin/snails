@@ -332,7 +332,8 @@ Commands:
   status   Show applied and pending migrations
   apply    Apply pending migrations in order
   load     Initialize the database: create it, apply the migrations,
-           then refresh the schema dump (a schema-only app loads db/schema.sql)
+           then refresh the schema dump and load db/seeds.sql when fresh
+           (a schema-only app loads db/schema.sql)
   reset    Drop the development database and provision it again (load);
            refuses any target that is not a development database
   verify   Check the committed schema dump against the migration files
@@ -377,8 +378,9 @@ HELP
 Usage: snails migrate load [--app DIR] [--database TARGET] [--verbose]
 
 Initialize the database: create it, apply the migrations, then refresh
-the schema dump. A schema-only app loads db/schema.sql. An initialized
-database applies only pending migrations.
+the schema dump. A fresh database (no ledger when the load started)
+also loads db/seeds.sql when the app ships one. A schema-only app loads
+db/schema.sql. An initialized database applies only pending migrations.
 HELP
       ;;
     reset)
