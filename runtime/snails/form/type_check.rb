@@ -1,14 +1,19 @@
 # Checks a form's input values against the declared attribute types before
 # `normalize`. A nil value, or a blank String for a non-String type, is treated
-# as missing input; a declared default then fills it. An Integer attribute also
-# accepts a strict decimal String and stores the Integer, and a Boolean
-# attribute reads the wire spellings "true"/"false"/"1"/"0", so an HTTP form
-# can accept params without a hand-written conversion.
+# as missing input; a declared default then fills it. A wrong-typed value is
+# recorded as a type error and cleared to nil, so every generated reader keeps
+# returning its declared type. An Integer attribute also accepts a strict
+# decimal String and stores the Integer, and a Boolean attribute reads the wire
+# spellings "true"/"false"/"1"/"0", so an HTTP form can accept params without a
+# hand-written conversion.
 module Snails
   class Form
     # Check each declared attribute's input value. A value that does not match
-    # the declared type is recorded for `valid?`, and the attribute's validation
-    # rules are skipped; the type error is the only message for that field.
+    # the declared type is recorded for `valid?`, cleared to nil, and the
+    # attribute's validation rules are skipped; the type error is the only
+    # message for that field. Clearing keeps the declared type true for the
+    # generated reader's RBS seed, which spinel enforces at runtime, while
+    # `normalize` and custom validators may still read the field safely.
     #
     # @return [void]
     def check_attribute_types
@@ -70,13 +75,15 @@ module Snails
         next if matched
         @attribute_type_errors << [ attribute, type ]
         @failed_type_attributes << attribute
+        write_attribute(attribute, nil)
       end
     end
 
-    # Fill each declared default into a field the type phase left nil. A
-    # default is a declaration value, not input: `attribute` already checked
-    # it against the type, so this does not cast it again. An input value that
-    # is not nil wins over the default.
+    # Fill each declared default into a field the type phase left nil,
+    # including a wrong-typed value the type check cleared. A default is a
+    # declaration value, not input: `attribute` already checked it against the
+    # type, so this does not cast it again. An input value that passed the type
+    # check wins over the default.
     #
     # @return [void]
     def apply_defaults

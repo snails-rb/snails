@@ -169,11 +169,11 @@ class FormAttributeTest < FormTestBase
     assert_equal [ "Received at must be a Time" ], time.errors.full_messages
   end
 
-  # The type check runs before normalize: a to_s in normalize changes the
-  # stored value but leaves the type error on the form.
+  # The type check clears a wrong-typed value before normalize: a to_s there
+  # reads nil and writes the empty string, but the recorded type error stays.
   def test_attribute_normalize_cannot_hide_input_type
     form = FormAttributeNormalizeForm.new({ "service" => 123 })
-    assert_equal "123", form.service
+    assert_equal "", form.service
     assert_equal false, form.valid?
     assert_equal [ "Service must be a String" ], form.errors.full_messages
   end

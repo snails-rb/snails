@@ -1,0 +1,4 @@
+module FormBoundaryReaders
+  def label: () -> String?
+  def limit: () -> Integer
+end
