@@ -387,6 +387,17 @@ if ((SKIP_BUILD == 0)); then
 fi
 [[ -x $BIN ]] || { echo "[snails] binary not found: $BIN (drop --skip-build or run spin build)" >&2; exit 1; }
 
+# A worker target rides along in development: `spin build` above built it
+# beside the server, and step 5 runs it next to a producer-only server so
+# the local loop matches the split deployment. Without the target, the
+# server drains its own queue as before.
+WORKER_BIN="$SPIN_ROOT/build/bin/$NAME-worker"
+HAS_WORKER=0
+if [[ -f "$SPIN_ROOT/bin/$NAME-worker.rb" ]]; then
+  HAS_WORKER=1
+  [[ -x $WORKER_BIN ]] || { echo "[snails] worker binary not found: $WORKER_BIN (drop --skip-build or run spin build)" >&2; exit 1; }
+fi
+
 # 5. Serve in the foreground. The port must be free first: a foreign
 #    listener would take the client's requests. dev.env, when present,
 #    holds the app's development settings, exported into this server
@@ -402,11 +413,50 @@ if [[ -f "$DEV_ENV_FILE" ]]; then
   set +a
 fi
 echo "[snails] serving $NAME on http://127.0.0.1:$PORT"
-# Hand the terminal to the binary: exec so Ctrl-C (and a caller's kill)
-# hit the server itself. Output is mirrored to the app tree's
-# tmp/development.log (append): the tmp/ is gitignored, so the log is local
-# state, never source.
+# Output is mirrored to the app tree's tmp/development.log (append): the
+# tmp/ is gitignored, so the log is local state, never source.
 LOG="$SPIN_ROOT/tmp/development.log"
 mkdir -p "$SPIN_ROOT/tmp"
 echo "[snails] log: tmp/development.log (append)"
+if ((HAS_WORKER)); then
+  # Both processes stay in the foreground process group, so Ctrl-C reaches
+  # them directly; the traps below forward a caller's signal to whichever
+  # process a targeted kill would miss, and stop the companion when the
+  # server ends on its own. The server runs producer-only: the worker
+  # child drains, exactly as in the split deployment.
+  echo "[snails] worker $NAME-worker alongside (server producer-only)"
+  worker_pid=""
+  server_pid=""
+  stop_both() {
+    local code="$1"
+    trap - INT TERM
+    if [[ -n $worker_pid ]]; then
+      kill -TERM "$worker_pid" 2>/dev/null
+    fi
+    if [[ -n $server_pid ]]; then
+      kill -TERM "$server_pid" 2>/dev/null
+    fi
+    if [[ -n $worker_pid ]]; then
+      wait "$worker_pid" 2>/dev/null
+    fi
+    if [[ -n $server_pid ]]; then
+      wait "$server_pid" 2>/dev/null
+    fi
+    exit "$code"
+  }
+  trap 'stop_both 130' INT
+  trap 'stop_both 0' TERM
+  "$WORKER_BIN" > >(tee -a "$LOG") 2>&1 &
+  worker_pid=$!
+  PORT="$PORT" WORKER_CONCURRENCY=0 "$BIN" "${BIN_ARGS[@]+"${BIN_ARGS[@]}"}" > >(tee -a "$LOG") 2>&1 &
+  server_pid=$!
+  wait "$server_pid"
+  code=$?
+  trap - INT TERM
+  kill -TERM "$worker_pid" 2>/dev/null
+  wait "$worker_pid" 2>/dev/null
+  exit "$code"
+fi
+# Hand the terminal to the binary: exec so Ctrl-C (and a caller's kill)
+# hit the server itself.
 PORT="$PORT" exec "$BIN" "${BIN_ARGS[@]+"${BIN_ARGS[@]}"}" > >(tee -a "$LOG") 2>&1

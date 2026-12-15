@@ -62,6 +62,7 @@ chk "verify-scaffold accepts the worker target" "$code" "0"
 mkdir -p "$APP/app/jobs" "$APP/tmp"
 cp "$ROOT/scripts/fixtures/worker_probe_job.rb" "$APP/app/jobs/worker_probe_job.rb"
 sed -i 's/ActiveJob\.queue_adapter = ActiveJob::ProcessQueue/ActiveJob.queue_adapter = ActiveJob::DatabaseQueue/' "$APP/config/environment.rb"
+sed -i '/ActiveJob.queue_adapter = ActiveJob::DatabaseQueue/a ActiveJob.recurring(Snails::Queue::PruneJob, 5)' "$APP/config/environment.rb"
 grep -q 'ActiveJob::DatabaseQueue' "$APP/config/environment.rb" || { echo "FAIL: test could not select the DB queue adapter" >&2; exit 1; }
 "$CLI" gen-require-all "$APP" >/dev/null 2>&1 || { echo "FAIL: gen-require-all" >&2; exit 1; }
 "$CLI" migrate apply --app "$APP" >"$WORK/migrate.log" 2>&1 || { cat "$WORK/migrate.log" >&2; exit 1; }
@@ -102,8 +103,8 @@ else
 fi
 
 # --- server in producer-only mode: serves, enqueues, never drains.
-sqlite3 "$APP/storage/development.sqlite3" \
-  "insert into snails_queue_jobs (name,payload,status,scheduled_at,attempts,created_at,updated_at) values ('WorkerProbeJob','\"second\"','pending',datetime('now'),0,datetime('now'),datetime('now'));"
+probe_id="$(sqlite3 "$APP/storage/development.sqlite3" \
+  "insert into snails_queue_jobs (name,payload,status,scheduled_at,attempts,created_at,updated_at) values ('WorkerProbeJob','\"second\"','pending',datetime('now'),0,datetime('now'),datetime('now')); select last_insert_rowid();")"
 (cd "$APP" && exec env WORKER_CONCURRENCY=0 PORT=$PORT ./build/bin/worker-smoke >"$WORK/server.log" 2>&1) &
 server_pid=$!
 pids+=("$server_pid")
@@ -115,16 +116,33 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 chk "producer server answers /up" "$([[ $up == *'"status":"ok"'* ]] && echo yes || echo no)" "yes"
 sleep 2
-status="$(sqlite3 "$APP/storage/development.sqlite3" "select status from snails_queue_jobs where id=2;")"
+status="$(sqlite3 "$APP/storage/development.sqlite3" "select status from snails_queue_jobs where id=$probe_id;")"
 chk "producer server did not drain the job" "$status" "pending"
 kill -TERM "$server_pid"
 wait "$server_pid"; code=$?
 chk "producer server exits 0 on TERM" "$code" "0"
 
+# --- bin/dev: with a worker target it runs the pair itself — producer
+# server beside the worker — so a recurring occurrence enqueued by the
+# server's scheduler is drained by the worker child. --skip-build serves
+# the binaries build-binary just made; the recurring line above is already
+# compiled in.
+prune_done="$(sqlite3 "$APP/storage/development.sqlite3" "select count(*) from snails_queue_jobs where name='Snails::Queue::PruneJob' and status='succeeded';")"
+(cd "$APP" && timeout --preserve-status -s TERM 30 env PORT=$PORT SNAILS_DIR="$ROOT" ./bin/dev --skip-build >"$WORK/dev.log" 2>&1); code=$?
+chk "bin/dev stops both processes on TERM" "$code" "0"
+if grep -q "worker worker-smoke-worker alongside" "$WORK/dev.log"; then
+  chk "bin/dev announces the worker alongside" "announced" "announced"
+else
+  chk "bin/dev announces the worker alongside" "missing" "announced"
+fi
+prune_after="$(sqlite3 "$APP/storage/development.sqlite3" "select count(*) from snails_queue_jobs where name='Snails::Queue::PruneJob' and status='succeeded';")"
+chk "bin/dev worker drained the recurring job" "$([[ $prune_after -gt $prune_done ]] && echo yes || echo no)" "yes"
+
 echo "$pass passed, $fail failed"
 if ((fail > 0)); then
   echo "--- worker log ---" >&2; cat "$WORK/worker.log" >&2 2>/dev/null || true
   echo "--- server log ---" >&2; cat "$WORK/server.log" >&2 2>/dev/null || true
+  echo "--- dev log ---" >&2; cat "$WORK/dev.log" >&2 2>/dev/null || true
   exit 1
 fi
 exit 0

@@ -18,6 +18,8 @@ The first lines check the pin, sync the framework copy, and compile. The next tw
 
 The server doesn't watch files. After an edit, stop it and run `bin/dev` again. The rebuild is cached, so only what changed is recompiled. When the build is already fresh and you only want to restart the process, `bin/dev --skip-build` serves the existing binary.
 
+When the app has a worker target (`snails generate worker`), `bin/dev` runs both processes: it builds the server and worker binaries, starts the worker, and serves with the server in producer-only mode (`WORKER_CONCURRENCY=0`), so jobs drain in the worker exactly as in the split deployment. `Ctrl-C` stops both. Without a worker target, the server drains its own queue as before.
+
 `bin/dev --fresh` recreates the development database first. Use it when an experiment has left rows you don't want. It isn't a migration command.
 
 Development-only switches belong in `.env.development` at the app root. `bin/dev` exports it into the server environment when present. It is local state: never commit it, and the test target never reads it (`test/support/test.env` is test-only).
