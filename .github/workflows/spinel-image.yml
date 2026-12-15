@@ -208,6 +208,9 @@ jobs:
           path: dist/
           retention-days: 7
 
+  # darwin-amd64 is dropped: Homebrew ended Intel macOS support in
+  # September 2026, so the asset cannot be built there. The resolver
+  # falls back to a source build on those machines.
   toolchain-macos:
     name: toolchain asset macos ${{ matrix.arch }}
     needs: pin
@@ -219,8 +222,6 @@ jobs:
         include:
           - runner: macos-latest
             arch: arm64
-          - runner: macos-15-intel
-            arch: amd64
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
@@ -304,7 +305,7 @@ jobs:
 
           Source: https://github.com/matz/spinel/commit/${FULL}
 
-          Assets: linux-amd64, linux-arm64, darwin-arm64, darwin-amd64.
+          Assets: linux-amd64, linux-arm64, darwin-arm64.
 
           - Linux assets are built from the bookworm image; they run on glibc 2.36 or newer.
           - macOS assets target macOS 13 or newer and link the Homebrew openssl they were built with (brew install openssl; 4.x on Apple Silicon, currently 3.x on Intel).
