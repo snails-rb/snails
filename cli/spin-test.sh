@@ -10,9 +10,9 @@
 # selected entry that requires only those files. The unselected test files
 # leave the program, so spinel's single-threaded frontend analyzes only the
 # cases this run will execute — the development-loop fast path. The selected
-# bundle keeps its own mtime cache per selection; the whole build shares
-# spinel's unit cache (`--incremental`). A selected bundle is a preview; the
-# full bundle remains the gate.
+# bundle keeps its own mtime cache per selection and compiler; the whole
+# build shares spinel's unit cache (`--incremental`). A selected bundle is
+# a preview; the full bundle remains the gate.
 #
 # The bundle is a verification target, not a release artifact: it compiles
 # with spinel's unit cache so a test-only edit reuses the cached objects of
@@ -276,7 +276,29 @@ prune_selected_bundles() {
   done < <(cd "$SELECT_DIR" && ls -1t)
   (( ${#names[@]} > keep )) || return 0
   for name in "${names[@]:keep}"; do
-    rm -f "$SELECT_DIR/$name" "$SELECT_DIR/$name.rb"
+    # Bundle names are <selection key>.<compiler slot>; the entry keeps the
+    # selection key alone, so strip the slot suffix to find it. A bundle
+    # name from before the slot suffix has no dot and strips to itself.
+    rm -f "$SELECT_DIR/$name" "$SELECT_DIR/${name%%.*}.rb"
+  done
+}
+
+# Keep the current full-bundle slot and the previous compiler's. Builds
+# under two pins alternate during a pin evaluation; two slots cover that
+# flip without letting every historical compiler leave a bundle behind.
+# The pre-slot fixed name matches the glob and prunes out with the rest.
+prune_full_bundles() {
+  local keep=2 name
+  local -a names=()
+  # shellcheck disable=SC2012  # slot names carry no whitespace; one name per line is stable
+  while IFS= read -r name; do
+    case $name in
+      spin_test_bundle*) names+=("$name") ;;
+    esac
+  done < <(cd "$BUILD_TEST" && ls -1t)
+  (( ${#names[@]} > keep )) || return 0
+  for name in "${names[@]:keep}"; do
+    rm -f "$BUILD_TEST/$name"
   done
 }
 
@@ -294,7 +316,8 @@ if (( ${#selectors[@]} > 0 && SERVER_ENTRY == 0 )); then
   done
   SELECT_KEY="$(printf '%s\n' "${selected_paths[@]#"$TEST_ROOT"/}" | selection_hash)"
   ENTRY="$SELECT_DIR/$SELECT_KEY.rb"
-  BUNDLE="$SELECT_DIR/$SELECT_KEY"
+  # BUNDLE joins the selection key with the compiler slot below, once the
+  # compile flags (part of the slot input) have been resolved.
 fi
 
 # 1. Bundle entry (require order = SPIN_TEST_INDEX order; each file's
@@ -360,7 +383,33 @@ if [[ -n $flags_line ]]; then
   read -r -a flags <<< "$flags_line"
 fi
 
-# 3. mtime cache: reuse the bundle when it is newer than every source,
+# 3. Compiler slot: the bundle name carries a hash of the resolved
+#    compiler path, its `--version` output, and the compile flags, so
+#    switching SPINEL_REV (or SPINEL, or PATH) selects a different slot
+#    instead of reusing a bundle the previous compiler built. Mtime
+#    alone cannot show that change: the toolchain materializes by
+#    copying with preserved mtimes, and the copy can predate the bundle.
+#    A compiler whose version cannot be read gets a per-run slot, so it
+#    compiles every run rather than ever hitting another compiler's
+#    bundle. The previous slot stays on disk, so flipping a pin back
+#    reuses its bundle; the prune helpers above keep the counts bounded.
+spinel_path="$(command -v "$SPINEL" 2>/dev/null || true)"
+spinel_version=""
+if [[ -n $spinel_path ]]; then
+  spinel_version="$("$spinel_path" --version 2>/dev/null || true)"
+fi
+if [[ -n $spinel_path && -n $spinel_version ]]; then
+  compiler_slot="$(printf '%s\n%s\n%s\n' "$spinel_path" "$spinel_version" "$flags_line" | selection_hash)"
+else
+  compiler_slot="$$"
+fi
+if (( SELECTED_BUNDLE )); then
+  BUNDLE="$SELECT_DIR/$SELECT_KEY.$compiler_slot"
+else
+  BUNDLE="$BUILD_TEST/spin_test_bundle.$compiler_slot"
+fi
+
+#    Within a slot, reuse the bundle when it is newer than every source,
 #    the compiler, this runner, and the generated entry. The entry is
 #    rewritten only when its require list changes, so a REMOVED case
 #    file — which leaves every source mtime alone — still invalidates
@@ -375,7 +424,6 @@ if [[ -f $BUNDLE && $NO_CACHE -eq 0 ]]; then
     \( -name '.*' -o -name build -o -name vendor \) -prune -o \
     -type f \( -name '*.rb' -o -name '*.rbs' -o -name '*.c' -o -name '*.h' -o -name spin.toml \) \
     -newer "$BUNDLE" -print -quit)"
-  spinel_path="$(command -v "$SPINEL" 2>/dev/null || true)"
   entry_newer=0
   [[ ! -f $ENTRY || ! $ENTRY -nt $BUNDLE ]] || entry_newer=1
   spinel_newer=0
@@ -400,6 +448,8 @@ if (( cached == 0 )); then
     die "bundle compilation failed"
   if (( SELECTED_BUNDLE )); then
     prune_selected_bundles
+  else
+    prune_full_bundles
   fi
 fi
 [[ -x $BUNDLE ]] || die "bundle not found: $BUNDLE"
