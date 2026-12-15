@@ -1,0 +1,4 @@
+ok test_normalize_reads_cleared_failed_value
+ok test_custom_validation_reads_cleared_failed_value
+ok test_default_fills_failed_type_field_with_declared_type
+FormReaderBoundaryTest: 3 tests passed

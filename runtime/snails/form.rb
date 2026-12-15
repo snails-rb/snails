@@ -177,8 +177,10 @@ module Snails
     # check the declared attribute types on the input values, fill declared
     # defaults into fields still nil, then run `normalize`. The type check runs
     # before `normalize` so a `normalize` method that changes a value's class
-    # cannot hide the input's original type. Keys are matched against
-    # `field_names` (String and Symbol input
+    # cannot hide the input's original type; a value that fails the type check
+    # is cleared to nil, so the field's readers keep returning the declared
+    # type while `valid?` reports the recorded type error. Keys are matched
+    # against `field_names` (String and Symbol input
     # keys both — HTTP params are Strings; a later key wins when both
     # spellings are present, following hash order), so keys outside the
     # declaration are ignored: HTTP input can include keys the form does not
@@ -208,7 +210,8 @@ module Snails
 
     # Read a field value. Every form reader and the validation rules call this
     # method, so no method is called by a runtime name. A missing field returns
-    # nil.
+    # nil, and a field whose input failed the type check is cleared to nil (or
+    # refilled by its declared default), so readers keep their declared type.
     #
     # @param name [Symbol, String] the field name (String accepted — the reader
     #   loop uses the names as written)
@@ -309,9 +312,11 @@ module Snails
     # The input normalization method, called once from `new` after the type
     # check and before validation reads any value. Override it to trim,
     # downcase, or set defaults, but do not change an attribute's declared type.
-    # A `to_s` on a declared String changes the value after the type check saw
-    # the input; reject the wrong input instead of converting it. Write with
-    # `write_attribute`; change input values only, never write to the database.
+    # A field whose input failed the type check reads nil (or its declared
+    # default), never the wrong-typed input. A `to_s` on a declared String
+    # changes the value after the type check saw the input; reject the wrong
+    # input instead of converting it. Write with `write_attribute`; change
+    # input values only, never write to the database.
     #
     # @return [void]
     def normalize

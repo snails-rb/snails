@@ -32,7 +32,7 @@ def normalize
 end
 ```
 
-`normalize` changes a value, not its type. A declared String is already a String; there is no need for `to_s`, and a `to_s` there would turn a wrong input into a String after the type check has already looked at it. `valid?` clears the error list, adds the type errors recorded from the input, runs the validations in declaration order, and returns `true` when none failed. Calling it again starts fresh.
+`normalize` changes a value, not its type. A declared String is already a String (or `nil` when the input failed the type check); there is no need for `to_s`, and a `to_s` there cannot hide a recorded type error. `valid?` clears the error list, adds the type errors recorded from the input, runs the validations in declaration order, and returns `true` when none failed. Calling it again starts fresh.
 
 Declare attributes before `validates` uses them; `validates` checks the names against the declared attributes.
 
@@ -52,9 +52,9 @@ Declare attributes before `validates` uses them; `validates` checks the names ag
 
 A JSON body keeps its scalar types. A JSON number sent to a `:string` field is a type error; the same field sent as form data arrives as a String and passes. The form does not coerce a value that has the wrong type.
 
-The type check runs before `normalize`. A value of the wrong type gets its own error, such as `"Count must be an Integer"`, and the attribute's validations are skipped. So a wrong type produces one clear error, not a format error from a converted string. A nil value, or a blank String for a non-String type, is treated as missing input: the type check skips it and `presence` reports the required attribute.
+The type check runs before `normalize`. A value of the wrong type gets its own error, such as `"Count must be an Integer"`, and the attribute's validations are skipped. So a wrong type produces one clear error, not a format error from a converted string. The wrong-typed value is cleared to `nil` (or to its declared default), so the generated reader keeps returning the declared type and `normalize` and custom validations read `nil` (or the default) instead of the wrong type. A nil value, or a blank String for a non-String type, is treated as missing input: the type check skips it and `presence` reports the required attribute.
 
-`default:` fills a field when the input leaves it missing. The value belongs to the declaration, not the input: it must already have the declared type, and `nil` is rejected when the form loads. A field with a default is never nil after `new`, so its generated reader never returns nil.
+`default:` fills a field when the input leaves it missing, including a value the type check cleared. The value belongs to the declaration, not the input: it must already have the declared type, and `nil` is rejected when the form loads. A field with a default is never nil after `new`, so its generated reader never returns nil.
 
 ```ruby
 class TraceQueryForm < Snails::Form
@@ -95,7 +95,7 @@ end
 
 ## Read all fields
 
-`to_h` returns every declared field in declaration order, with a Symbol key for each field name. It returns the value the form holds after it reads the input, fills declared defaults, and runs `normalize`, so a missing field is `nil` and a declared default is already filled. Each call returns a new Hash, and the values keep their type. `to_h` follows Ruby's standard method for converting an object to a Hash.
+`to_h` returns every declared field in declaration order, with a Symbol key for each field name. It returns the value the form holds after it reads the input, fills declared defaults, and runs `normalize`, so a missing field is `nil` and a declared default is already filled. Each call returns a new Hash, and the values keep their declared type (a wrong-typed input is cleared like a missing field). `to_h` follows Ruby's standard method for converting an object to a Hash.
 
 ```ruby
 form = PostForm.new({ "title" => "Hello", "body" => "World" })
