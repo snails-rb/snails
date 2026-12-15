@@ -48,7 +48,7 @@
 #     target (`dump` takes no --database), while pg replays into a
 #     throwaway database on the target's server and drops it on exit.
 #
-# usage: snails migrate <status|apply|load|verify|check|dump> [--app DIR]
+# usage: snails migrate <status|apply|load|verify|check|dump|reset> [--app DIR]
 #                   [--database TARGET] [--verbose]
 #
 # exit: 0 = ok, 1 = violation (pending migration in check mode, ledger gap,
@@ -76,12 +76,15 @@ LEDGER_PRESENT=0
 
 usage() {
   cat <<'USAGE'
-usage: snails migrate <status|apply|load|verify|check|dump> [--app DIR] [--database TARGET] [--verbose]
+usage: snails migrate <status|apply|load|verify|check|dump|reset> [--app DIR] [--database TARGET] [--verbose]
 
   status   applied/pending/not-applicable, plus a ledger gap check
-  apply    run pending migrations in order, recording each in the ledger
+  apply    run pending migrations in order, recording each in the ledger,
+           then refresh the schema dump
   load     initialize the database: create it, apply the migrations,
            then refresh the schema dump (a schema-only app loads db/schema.sql)
+  reset    drop the development database and provision it again (load);
+           refuses any target that is not a development database
   verify   check the committed schema dump against the migration files
   dump     regenerate db/schema.sql (tables, indexes, views) from the
            migration files — the schema dump is generated output
@@ -90,7 +93,9 @@ usage: snails migrate <status|apply|load|verify|check|dump> [--app DIR] [--datab
            labels and the full repair command
 
 Target resolution: --database, then the adapter env (DATABASE_PATH for
-sqlite, PG_URL for pg), then <app>/storage/development.sqlite3.
+sqlite, PG_URL for pg), then <app>/storage/development.sqlite3. reset
+drops only a development target — the sqlite default above or a pg
+database whose name ends in _development — then runs load.
 dump reads no database on sqlite and takes no --database there; pg dump
 and verify replay into a throwaway database on the target's server
 (--database or PG_URL) and drop it on exit.
@@ -598,6 +603,40 @@ cmd_load() {
   echo "[snails] database ready"
 }
 
+# Reset: drop the development database and provision it again through
+# `load` (the Rails db:reset shape, minus seed). The drop is the only
+# destructive step, so it is fenced to development targets: the sqlite
+# default (or a development-named file) and pg databases named
+# *_development. An external owner was already refused at dispatch.
+# Provisioning runs as a fresh `load` process so its applied/pending
+# computation sees the new empty database, not the dropped one's state.
+cmd_reset() {
+  if [[ $DB_ADAPTER == pg ]]; then
+    local dbname admin_target quoted
+    dbname="$(pg_target_dbname)" ||
+      die 2 "cannot determine the target database name — pass --database as a postgres:// URL or a database name"
+    [[ $dbname == *_development ]] ||
+      die 2 "refusing to reset '$dbname': reset only drops development databases (a pg database name ending in _development)"
+    require_executor
+    admin_target="$(pg_db_target postgres)" ||
+      die 2 "cannot derive the server connection for the reset — pass --database as a postgres:// URL or a database name"
+    echo "[snails] resetting pg database $dbname" >&2
+    quoted="\"${dbname//\"/\"\"}\""
+    psql "$admin_target" -v ON_ERROR_STOP=1 -X -q -c "DROP DATABASE IF EXISTS $quoted WITH (FORCE)" ||
+      die 1 "could not drop the database $dbname; see the database error above"
+  else
+    local base="${TARGET##*/}"
+    if [[ $TARGET != "$APP/$DEFAULT_SQLITE" && $base != development.sqlite3 && $base != *_development.sqlite3 ]]; then
+      die 2 "refusing to reset '$TARGET': reset only drops the development database (storage/development.sqlite3)"
+    fi
+    echo "[snails] resetting sqlite database $TARGET" >&2
+    rm -f "$TARGET" "$TARGET-wal" "$TARGET-shm"
+  fi
+  local args=(load --app "$APP" --database "$TARGET")
+  ((VERBOSE)) && args+=(--verbose)
+  exec bash "$MIGRATE_SCRIPTS/migrate.sh" "${args[@]}"
+}
+
 # --- schema dump generation ------------------------------------------------
 
 # Replay every migration file into <db> in version order — the same run
@@ -974,7 +1013,7 @@ case "$COMMAND" in
     usage
     exit 0
     ;;
-  status | apply | load | verify | check | dump) ;;
+  status | apply | load | verify | check | dump | reset) ;;
   *)
     die 2 "unknown command: $COMMAND — run 'snails help migrate'"
     ;;
@@ -1058,12 +1097,12 @@ resolve_target() {
 
 TARGET=""
 case "$COMMAND" in
-  status | apply | load | verify | check) resolve_target ;;
+  status | apply | load | verify | check | reset) resolve_target ;;
   dump)
     if [[ $DB_ADAPTER == pg ]]; then resolve_target; fi
     ;;
 esac
-if [[ ($COMMAND == apply || $COMMAND == load) && $OWNER == external ]]; then
+if [[ ($COMMAND == apply || $COMMAND == load || $COMMAND == reset) && $OWNER == external ]]; then
   die 2 "DB_OWNER=\"external\": $PINS declares this database is owned by another app — migrate it there"
 fi
 
@@ -1097,6 +1136,7 @@ case "$COMMAND" in
   status) cmd_status ;;
   apply) cmd_apply ;;
   load) cmd_load ;;
+  reset) cmd_reset ;;
   verify) cmd_verify ;;
   check) cmd_check ;;
   dump) cmd_dump ;;

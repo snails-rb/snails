@@ -104,7 +104,7 @@
 #   bin/snails verify-scaffold [<app_root>]
 #       Scaffold contract check (cli/verify-scaffold.sh).
 #
-#   bin/snails migrate <status|apply|load|verify|check|dump> [--app DIR]
+#   bin/snails migrate <status|apply|load|verify|check|dump|reset> [--app DIR]
 #                      [--database TARGET] [--verbose]
 #       Schema migrations for an EXISTING database: db/migrate/
 #       <version>_<name>[.<adapter>].sql — the version is a numeric
@@ -112,6 +112,7 @@
 #       numeric version order and recorded in schema_migrations;
 #       `load` initializes the database (create, apply the migrations,
 #       refresh the schema dump; a schema-only app loads db/schema.sql);
+#       `reset` drops a development database and provisions it again;
 #       `dump` regenerates the schema dump (db/schema.sql — tables,
 #       indexes, views) from those migration files — generated output,
 #       never hand-edited — and `verify` proves the committed schema dump
@@ -323,7 +324,7 @@ HELP
 
 help_migrate() {
   cat <<'HELP'
-Usage: snails migrate <status|apply|load|verify|check|dump> [--app DIR] [--database TARGET] [--verbose]
+Usage: snails migrate <status|apply|load|verify|check|dump|reset> [--app DIR] [--database TARGET] [--verbose]
 
 Manage schema migrations and database initialization.
 
@@ -332,6 +333,8 @@ Commands:
   apply    Apply pending migrations in order
   load     Initialize the database: create it, apply the migrations,
            then refresh the schema dump (a schema-only app loads db/schema.sql)
+  reset    Drop the development database and provision it again (load);
+           refuses any target that is not a development database
   verify   Check the committed schema dump against the migration files
   dump     Regenerate db/schema.sql (tables, indexes, views) from the
            migration files — the schema dump is generated output
@@ -376,6 +379,16 @@ Usage: snails migrate load [--app DIR] [--database TARGET] [--verbose]
 Initialize the database: create it, apply the migrations, then refresh
 the schema dump. A schema-only app loads db/schema.sql. An initialized
 database applies only pending migrations.
+HELP
+      ;;
+    reset)
+      cat <<'HELP'
+Usage: snails migrate reset [--app DIR] [--database TARGET] [--verbose]
+
+Drop the development database and provision it again (load). Refuses any
+target that is not a development database: the sqlite default
+(storage/development.sqlite3) or a pg database name ending in
+_development.
 HELP
       ;;
     verify)
@@ -2657,7 +2670,7 @@ cmd_migrate() {
     exit 0
   fi
   case "$1" in
-    status|apply|load|verify|check|dump)
+    status|apply|load|verify|check|dump|reset)
       if [[ ${2:-} == -h || ${2:-} == --help ]]; then
         help_migrate_sub "$1" || exit 2
         exit 0

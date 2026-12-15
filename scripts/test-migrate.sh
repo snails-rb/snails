@@ -134,6 +134,19 @@ out=$(migrate apply 2>&1); code=$?
 chk "re-apply exits 0" "$code" "0"
 chk_has "re-apply is a no-op" "$out" "nothing to apply"
 
+# reset drops the development database and provisions it again; a
+# non-development target is refused before anything is removed.
+RESET_DB="$APP/storage/development.sqlite3"
+out=$(bash "$ENGINE" load --app "$APP" --database "$RESET_DB" 2>&1); code=$?
+chk "reset fixture load exits 0" "$code" "0"
+out=$(bash "$ENGINE" reset --app "$APP" --database "$RESET_DB" 2>&1); code=$?
+chk "reset exits 0" "$code" "0"
+chk "reset recreated the ledger" "$(sqlite3 "$RESET_DB" "SELECT count(*) FROM schema_migrations;")" "2"
+sqlite3 "$WORK/not-development.sqlite3" "CREATE TABLE keep_me (id INTEGER);"
+out=$(bash "$ENGINE" reset --app "$APP" --database "$WORK/not-development.sqlite3" 2>&1); code=$?
+chk "reset refuses a non-development sqlite target" "$code" "2"
+chk "the refused reset left its target alone" "$(sqlite3 "$WORK/not-development.sqlite3" "SELECT count(*) FROM sqlite_master WHERE name='keep_me';")" "1"
+
 out=$(migrate status 2>&1)
 chk_has "status reports applied" "$out" "2 applied, 0 pending"
 
@@ -878,6 +891,9 @@ SQL
   out=$(bash "$ENGINE" load --app "$PGAPP" --database "$EXT_TARGET" 2>&1); code=$?
   chk "pg load refuses external ownership" "$code" "2"
   chk "pg refused load created no database" "$(psql "$PG_ADMIN" -tAc "SELECT count(*) FROM pg_database WHERE datname = '$EXT_DB';")" "0"
+  out=$(pgmigrate reset 2>&1); code=$?
+  chk "pg reset refuses external ownership" "$code" "2"
+  chk "pg refused reset left the ledger alone" "$(psql "$PG_TARGET" -tAc "SELECT count(*) FROM schema_migrations;")" "2"
   cp "$WORK/pgpins.bak" "$PGAPP/pins.toml"
 
   # Without a target there is no scratch pad for the replay (sqlite dump
@@ -931,6 +947,22 @@ SQL
   chk "pg second load exits 0" "$code" "0"
   chk "pg load rerun leaves the dump unchanged" "$(cksum < "$PGAPP/db/schema.sql")" "$before"
   psql "$PG_ADMIN" -q -c "DROP DATABASE IF EXISTS $CREATED_DB" >/dev/null 2>&1
+
+  # reset drops a development database and provisions it again through
+  # load; a database whose name does not end in _development is refused
+  # with its ledger untouched.
+  RESET_DB="snails_migrate_$$_development"
+  RESET_TARGET="$(printf '%s' "$PG_ADMIN" | sed "s#/[^/]*\$#/$RESET_DB#")"
+  out=$(bash "$ENGINE" load --app "$PGAPP" --database "$RESET_TARGET" 2>&1); code=$?
+  chk "pg reset fixture load exits 0" "$code" "0"
+  out=$(bash "$ENGINE" reset --app "$PGAPP" --database "$RESET_TARGET" 2>&1); code=$?
+  chk "pg reset exits 0" "$code" "0"
+  chk "pg reset recreated the ledger" "$(psql "$RESET_TARGET" -tAc "SELECT count(*) FROM schema_migrations;")" "3"
+  before_pg="$(psql "$PG_TARGET" -tAc "SELECT count(*) FROM schema_migrations;")"
+  out=$(pgmigrate reset 2>&1); code=$?
+  chk "pg reset refuses a non-development database" "$code" "2"
+  chk "pg refused reset left the ledger alone" "$(psql "$PG_TARGET" -tAc "SELECT count(*) FROM schema_migrations;")" "$before_pg"
+  psql "$PG_ADMIN" -q -c "DROP DATABASE IF EXISTS $RESET_DB" >/dev/null 2>&1
 
   # verify: byte compare, same repair as sqlite.
   out=$(pgmigrate verify 2>&1); code=$?
