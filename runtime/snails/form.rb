@@ -203,7 +203,14 @@ module Snails
       end
       check_attribute_types
       apply_defaults
-      normalize
+      begin
+        normalize
+      rescue TypeError
+        # A generated reader can raise on a value that failed its type
+        # check (the check above already recorded it). Skip the rest of
+        # normalize so validation reports the type error instead.
+        raise if @failed_type_attributes.empty?
+      end
     end
 
     # Read a field value. Every form reader and the validation rules call this
