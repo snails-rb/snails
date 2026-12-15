@@ -90,4 +90,40 @@ A job whose process died while running is marked failed after an hour and isn't 
 
 A recurring callback that raises becomes a `scheduler.callback_failed` record and doesn't stop the other callbacks or the loop.
 
-[Error Handling](20-error-handling.md) covers the request-side failure record. [Logging](21-logging.md) covers the `job.*` events. [Tracing](31-tracing.md) covers the enqueue and run spans. [Running Programs](26-running-programs.md) covers how a job differs from a server app and a one-shot app.
+## Run jobs in a worker process
+
+By default the server process drains the queue alongside serving. When a job can run for minutes, run it in its own process instead: the same app builds a second binary, and the two run as separate containers on the same database.
+
+Give the app a worker target:
+
+```sh
+snails generate worker
+```
+
+That stamps `bin/<app>-worker.rb` and `worker_main.rb`. `spin build` then produces both binaries into `build/bin/`, and `bin/build-binary` copies both into `build/`. Put the worker binary in the image with the line the generator prints:
+
+```dockerfile
+COPY --from=app-build "/app/build/bin/<app>-worker" /usr/local/bin/app-worker
+```
+
+Run it as its own compose service — the same environment as the app service, no ports, no `/up` healthcheck:
+
+```yaml
+  worker:
+    image: ${APP_IMAGE:-<app>:local}
+    command: ["/usr/local/bin/app-worker"]
+    restart: unless-stopped
+```
+
+On the server service, set `WORKER_CONCURRENCY=0`. The server then enqueues into the queue and keeps its scheduler loop — recurrences reach the queue once, as they do with several server processes — but it does not drain. A separate worker process claims and runs the jobs.
+
+Two rules keep the split honest:
+
+- Producer-only mode needs a serializing adapter. With `ActiveJob::ProcessQueue` the server refuses to boot, because jobs in that queue live in the enqueuing process and would never drain. Select `ActiveJob::DatabaseQueue` (or your own database-backed adapter) in `config/environment.rb`.
+- The worker binary refuses `WORKER_CONCURRENCY=0`. A worker process with no drain loops would look alive and do nothing.
+
+The worker process supervises its loops: if a drain or scheduler loop stops on a fatal failure, the process logs `worker.loop_stopped` and exits non-zero, so the restart policy brings it back. On SIGTERM or SIGINT it stops claiming new work, lets the claimed job finish, and exits 0; give a container with long jobs a stop grace longer than the longest job. Schema steps do not change: build, apply migrations, then start both services.
+
+On SQLite the two containers share one database file on one host (the `./storage` bind mount). WAL and the busy timeout bound the contention — a long worker write can delay a web write up to `DATABASE_BUSY_TIMEOUT_MS` and then surface as `Sqlx::Busy` — but the queue claim stays atomic across processes, so a row runs once. Do not share one SQLite file across hosts.
+
+[Error Handling](20-error-handling.md) covers the request-side failure record. [Logging](21-logging.md) covers the `job.*` events. [Tracing](31-tracing.md) covers the enqueue and run spans. [Running Programs](26-running-programs.md) covers how a job differs from a server app and a one-shot app. [Deploying](25-deploying.md) covers the image and compose wiring.
