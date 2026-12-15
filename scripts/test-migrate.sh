@@ -867,6 +867,13 @@ SQL
   out=$(pgmigrate verify 2>&1); code=$?
   chk "pg verify refuses external ownership" "$code" "2"
   chk_has "pg verify refusal names the ownership" "$out" "external"
+  # load refuses on the declaration alone too — before it can create
+  # anything — so a refused load leaves the named database uncreated.
+  EXT_DB="snails_migrate_external_$$"
+  EXT_TARGET="$(printf '%s' "$PG_ADMIN" | sed "s#/[^/]*\$#/$EXT_DB#")"
+  out=$(bash "$ENGINE" load --app "$PGAPP" --database "$EXT_TARGET" 2>&1); code=$?
+  chk "pg load refuses external ownership" "$code" "2"
+  chk "pg refused load created no database" "$(psql "$PG_ADMIN" -tAc "SELECT count(*) FROM pg_database WHERE datname = '$EXT_DB';")" "0"
   cp "$WORK/pgpins.bak" "$PGAPP/pins.toml"
 
   # Without a target there is no scratch pad for the replay (sqlite dump
@@ -901,6 +908,22 @@ SQL
   chk "pg rerun dump is a no-op" "$code" "0"
   chk_has "pg rerun reports no change" "$out" "up to date"
   chk "pg dump output is deterministic" "$(cksum < "$PGAPP/db/schema.sql")" "$before"
+
+  # load provisions a database that does not exist yet: it creates the
+  # database on the target's server, applies the history, and regenerates
+  # the dump; a second load finds the database already there and leaves
+  # the dump unchanged.
+  CREATED_DB="snails_migrate_created_$$"
+  CREATED_TARGET="$(printf '%s' "$PG_ADMIN" | sed "s#/[^/]*\$#/$CREATED_DB#")"
+  out=$(bash "$ENGINE" load --app "$PGAPP" --database "$CREATED_TARGET" 2>&1); code=$?
+  chk "pg load creates a missing database" "$code" "0"
+  chk_has "pg load reports ready on a created database" "$out" "database ready"
+  chk "pg created database carries the ledger" "$(psql "$CREATED_TARGET" -tAc "SELECT count(*) FROM schema_migrations;")" "3"
+  before="$(cksum < "$PGAPP/db/schema.sql")"
+  out=$(bash "$ENGINE" load --app "$PGAPP" --database "$CREATED_TARGET" 2>&1); code=$?
+  chk "pg second load exits 0" "$code" "0"
+  chk "pg load rerun leaves the dump unchanged" "$(cksum < "$PGAPP/db/schema.sql")" "$before"
+  psql "$PG_ADMIN" -q -c "DROP DATABASE IF EXISTS $CREATED_DB" >/dev/null 2>&1
 
   # verify: byte compare, same repair as sqlite.
   out=$(pgmigrate verify 2>&1); code=$?
