@@ -82,7 +82,8 @@ usage: snails migrate <status|apply|load|verify|check|dump|reset> [--app DIR] [-
   apply    run pending migrations in order, recording each in the ledger,
            then refresh the schema dump
   load     initialize the database: create it, apply the migrations,
-           then refresh the schema dump (a schema-only app loads db/schema.sql)
+           then refresh the schema dump and load db/seeds.sql when fresh
+           (a schema-only app loads db/schema.sql)
   reset    drop the development database and provision it again (load);
            refuses any target that is not a development database
   verify   check the committed schema dump against the migration files
@@ -565,7 +566,29 @@ load_schema_dump() {
   fi
 }
 
-# `migrate dump` is the only writer of the schema dump; load delegates to it
+# Load db/seeds.sql into a freshly provisioned database. Like a migration
+# file, the seed carries no transaction of its own — the runner owns it
+# here too (the whole file in one transaction, or none of it lands).
+load_seed_file() {
+  local seed_file="$APP/db/seeds.sql"
+  [[ -f $seed_file ]] || return 0
+  if grep -Eiq '^[[:space:]]*(BEGIN|COMMIT|ROLLBACK)([[:space:]]|;|$)' "$seed_file"; then
+    die 1 "db/seeds.sql: seed files must not carry their own BEGIN/COMMIT (the runner owns the transaction)"
+  fi
+  echo "[snails] loading db/seeds.sql" >&2
+  if [[ $DB_ADAPTER == sqlite ]]; then
+    {
+      printf '.timeout 30000\nBEGIN;\n'
+      cat "$seed_file"
+      printf '\nCOMMIT;\n'
+    } | sqlite3 -bail "$TARGET" || die 1 "seed load failed: db/seeds.sql"
+  else
+    psql "$TARGET" -v ON_ERROR_STOP=1 -X -q --single-transaction -f "$seed_file" ||
+      die 1 "seed load failed: db/seeds.sql"
+  fi
+}
+
+# `migrate dump` is the only writer of the schema dump; apply delegates to it
 # so the schema file and the migration history stay in step.
 run_dump() {
   local args=(dump --app "$APP")
@@ -579,7 +602,9 @@ run_dump() {
 # The explicit setup command: the equivalent of Rails' db:prepare. A fresh
 # database is created and all migrations are applied in order; an initialized
 # database applies the pending tail; apply regenerates the schema dump
-# from the files. The dump provisions a schema-only app (no migration path) and feeds
+# from the files. A fresh load (no ledger when it started) also loads
+# db/seeds.sql when the app ships one — the seed rows for a new database,
+# the Rails db:prepare shape. The dump provisions a schema-only app (no migration path) and feeds
 # the harness and the build — a migration-owning app never loads it here,
 # because its statements already carry every migration's effect.
 cmd_load() {
@@ -592,6 +617,10 @@ cmd_load() {
 
   ensure_target_dir
   ensure_database_exists
+  # Fresh means the ledger was absent when this load started (computed at
+  # dispatch): that is the moment a new database gets its seed rows.
+  local fresh=0
+  ((LEDGER_PRESENT)) || fresh=1
   if ((${#VERSIONS[@]} == 0)); then
     load_schema_dump
     # A schema-only app has no migration to create the ledger; the empty
@@ -599,6 +628,9 @@ cmd_load() {
     ensure_ledger
   else
     cmd_apply
+  fi
+  if ((fresh)); then
+    load_seed_file
   fi
   echo "[snails] database ready"
 }
