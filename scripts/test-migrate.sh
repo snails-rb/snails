@@ -126,6 +126,9 @@ chk "the stdout summary carries no progress" "$apply_prog" 0
 chk "ledger has two rows" "$(sqlite3 "$DB" "SELECT count(*) FROM schema_migrations;")" "2"
 chk "the view exists as a view" "$(sqlite3 "$DB" "SELECT type FROM sqlite_master WHERE name='widget_totals';")" "view"
 chk "the index exists" "$(sqlite3 "$DB" "SELECT count(*) FROM sqlite_master WHERE name='index_widgets_on_name';")" "1"
+# apply keeps the committed schema dump current (the Rails db:migrate shape):
+# the dump file exists right after apply, without a separate dump run.
+chk "apply regenerates the schema dump" "$(grep -c 'CREATE TABLE IF NOT EXISTS widgets' "$APP/db/schema.sql")" "1"
 
 out=$(migrate apply 2>&1); code=$?
 chk "re-apply exits 0" "$code" "0"
@@ -304,9 +307,10 @@ chk "check refuses a ledger gap" "$code" "1"
 chk_has "the check gap names the orphan version" "$out" "0099"
 sqlite3 "$DB" "DELETE FROM schema_migrations WHERE version='0099';"
 
-# --- dump: the schema dump writer. The fixture has no schema dump yet, so this
-# is also the adoption run — then the guards that refuse to blank a
-# hand-written tree, and the idempotent rerun.
+# --- dump: the schema dump writer. apply already wrote the dump above, so
+# remove it to exercise the first-dump path — then the guards that refuse
+# to blank a hand-written tree, and the idempotent rerun.
+rm -f "$APP/db/schema.sql"
 out=$(bash "$ENGINE" dump --app "$APP" 2>&1); code=$?
 chk "dump exits 0" "$code" "0"
 chk_has "dump reports the regeneration" "$out" "schema dump regenerated"
@@ -883,6 +887,9 @@ SQL
   chk_has "the target refusal names the fix" "$out" "no pg target"
 
   # dump: the schema dump comes from the files, rendered through pg_dump.
+  # apply already wrote it above; remove it so this exercises the
+  # regeneration report.
+  rm -f "$PGAPP/db/schema.sql"
   out=$(pgmigrate dump 2>&1); code=$?
   chk "pg dump exits 0" "$code" "0"
   chk_has "pg dump reports the regeneration" "$out" "schema dump regenerated"
