@@ -1404,7 +1404,7 @@ chk "the abbreviated download source is reported" $? 0
 chk "the commit expansion is cached" $? 0
 
 # The naming and host detection are one contract shared with the release
-# workflow: Linux amd64/arm64 and macOS arm64/amd64.
+# workflow: Linux amd64/arm64 and macOS arm64.
 chk "the Linux amd64 asset name" \
   "$(spinel_toolchain_asset_name "$DLREV" linux amd64)" \
   "spinel-toolchain-$DLREV-linux-amd64.tar.gz"
@@ -1414,9 +1414,6 @@ chk "the Linux arm64 asset name" \
 chk "the macOS arm64 asset name" \
   "$(spinel_toolchain_asset_name "$DLREV" darwin arm64)" \
   "spinel-toolchain-$DLREV-darwin-arm64.tar.gz"
-chk "the macOS amd64 asset name" \
-  "$(spinel_toolchain_asset_name "$DLREV" darwin amd64)" \
-  "spinel-toolchain-$DLREV-darwin-amd64.tar.gz"
 
 FAKEUNAME="$WORK/fake-uname"
 mkdir -p "$FAKEUNAME"
