@@ -9,7 +9,7 @@ module Snails
     def self.validate: (*Symbol method_names, **untyped options) -> void
     def self.message_scope: (untyped scope) -> void
 
-    def initialize: (?untyped values) -> void
+    def initialize: (?Hash[untyped, untyped] values) -> void
     def read_attribute: (untyped name) -> untyped
     def to_h: () -> Hash[Symbol, untyped]
     def write_attribute: (untyped name, untyped value) -> untyped
