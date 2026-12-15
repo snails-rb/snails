@@ -519,17 +519,26 @@ cmd_apply() {
 
   if ((${#PENDING[@]} == 0)); then
     echo "nothing to apply"
-    return 0
+  else
+    ensure_target_dir
+    ensure_ledger
+    local version i
+    for version in "${PENDING[@]}"; do
+      i="$(index_of_version "$version")"
+      echo "applying ${LABELS[$i]}" >&2
+      transaction "${PATHS[$i]}" "$version" || die 1 "apply failed: ${LABELS[$i]}"
+    done
+    printf '%s applied\n' "${#PENDING[@]}"
   fi
-  ensure_target_dir
-  ensure_ledger
-  local version i
-  for version in "${PENDING[@]}"; do
-    i="$(index_of_version "$version")"
-    echo "applying ${LABELS[$i]}" >&2
-    transaction "${PATHS[$i]}" "$version" || die 1 "apply failed: ${LABELS[$i]}"
-  done
-  printf '%s applied\n' "${#PENDING[@]}"
+  # A migration-owning app's dump follows its history: regenerating it here
+  # (the Rails db:migrate shape) keeps db/schema.sql current in the dev
+  # loop instead of stale until a separate dump run. The dump's own output
+  # rides stderr — apply's stdout stays the summary line only. A schema-only
+  # app has no history to dump from and is skipped.
+  if ((${#VERSIONS[@]} > 0)); then
+    run_dump >&2 ||
+      die 1 "migrations applied, but the schema dump regeneration failed — run: snails migrate dump"
+  fi
 }
 
 # Load the committed schema dump into the target. Only a schema-only app uses
@@ -564,8 +573,8 @@ run_dump() {
 
 # The explicit setup command: the equivalent of Rails' db:prepare. A fresh
 # database is created and all migrations are applied in order; an initialized
-# database applies the pending tail. The schema dump is regenerated from the
-# files. The dump provisions a schema-only app (no migration path) and feeds
+# database applies the pending tail; apply regenerates the schema dump
+# from the files. The dump provisions a schema-only app (no migration path) and feeds
 # the harness and the build — a migration-owning app never loads it here,
 # because its statements already carry every migration's effect.
 cmd_load() {
@@ -585,9 +594,6 @@ cmd_load() {
     ensure_ledger
   else
     cmd_apply
-  fi
-  if ((${#VERSIONS[@]} > 0)); then
-    run_dump
   fi
   echo "[snails] database ready"
 }
