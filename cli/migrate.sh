@@ -493,6 +493,27 @@ ensure_target_dir() {
   mkdir -p "$target_dir" || die 1 "could not create the sqlite target directory: $target_dir"
 }
 
+# pg: create the target database on its server when it is missing, so a
+# fresh clone can load against a bare server. The check and the create go
+# through the maintenance database (postgres) because a missing database
+# cannot be connected to; an existing target is left untouched. sqlite
+# needs nothing here — opening the file creates it.
+ensure_database_exists() {
+  [[ $DB_ADAPTER == pg ]] || return 0
+  require_executor
+  local admin_target dbname
+  admin_target="$(pg_db_target postgres)" ||
+    die 2 "cannot derive the server connection for database creation — pass --database as a postgres:// URL or a database name"
+  dbname="$(pg_target_dbname)" ||
+    die 2 "cannot determine the target database name — pass --database as a postgres:// URL or a database name"
+  if [[ -n "$(psql "$admin_target" -v ON_ERROR_STOP=1 -X -tA -c "SELECT 1 FROM pg_database WHERE datname = '${dbname//\'/\'\'}'")" ]]; then
+    return 0
+  fi
+  local quoted="\"${dbname//\"/\"\"}\""
+  psql "$admin_target" -v ON_ERROR_STOP=1 -X -q -c "CREATE DATABASE $quoted" ||
+    die 1 "could not create the database $dbname — the target role needs the CREATEDB privilege; see the database error above"
+}
+
 cmd_apply() {
   die_orphans
 
@@ -556,6 +577,7 @@ cmd_load() {
   fi
 
   ensure_target_dir
+  ensure_database_exists
   if ((${#VERSIONS[@]} == 0)); then
     load_schema_dump
     # A schema-only app has no migration to create the ledger; the empty
@@ -659,6 +681,42 @@ pg_db_target() { # <dbname> -> stdout
   fi
   if [[ $conn != *[[:space:]/]* ]]; then
     printf '%s\n' "$db"
+    return 0
+  fi
+  return 1
+}
+
+# The database name TARGET names: the path segment of a URL, the dbname=
+# of a keyword conninfo, a bare database name, or — a keyword conninfo
+# without dbname — the user libpq defaults the database name to. Anything
+# else fails instead of guessing.
+pg_target_dbname() { # -> stdout
+  local conn="$TARGET"
+  if [[ $conn == postgres://* || $conn == postgresql://* ]]; then
+    local rest="${conn#*://}"
+    [[ $rest == */* ]] || return 1
+    rest="${rest#*/}"
+    rest="${rest%%\?*}"
+    [[ -n $rest ]] || return 1
+    printf '%s\n' "$rest"
+    return 0
+  fi
+  if [[ $conn == *dbname=* ]]; then
+    local name
+    name="$(printf '%s' "$conn" | sed -n 's/.*dbname=\([^ ]*\).*/\1/p')"
+    [[ -n $name ]] || return 1
+    printf '%s\n' "$name"
+    return 0
+  fi
+  if [[ $conn != *[[:space:]=/]* ]]; then
+    printf '%s\n' "$conn"
+    return 0
+  fi
+  if [[ $conn == *user=* ]]; then
+    local user
+    user="$(printf '%s' "$conn" | sed -n 's/.*user=\([^ ]*\).*/\1/p')"
+    [[ -n $user ]] || return 1
+    printf '%s\n' "$user"
     return 0
   fi
   return 1
