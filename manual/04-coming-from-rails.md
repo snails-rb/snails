@@ -21,6 +21,7 @@ If you know Rails, you already know most of Snails. You declare routes the same 
 | `ActionController::Parameters` | A String-keyed Hash whose values keep the request's types, with the `require`/`permit`/`expect` reads (see [Requests and Parameters](07-requests-and-parameters.md)) |
 | `rails generate` | `snails generate`, with one generator: `job_queue` |
 | `rails db:migrate` | `snails migrate apply`, with `load` for first setup |
+| `rails db:reset` | `snails migrate reset` (development databases only) |
 | `rails test` | `bin/test` |
 | `perform_later` and job callbacks | `ActiveJob.enqueue`, `schedule`, and `recurring`; one class-side `perform` (see [Background Jobs](15-background-jobs.md)) |
 
