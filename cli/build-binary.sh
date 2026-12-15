@@ -72,3 +72,9 @@ cp "$APP_ROOT/build/bin/$APP_NAME" "$APP_ROOT/build/$APP_NAME"
 chmod +x "$APP_ROOT/build/$APP_NAME"
 
 echo "[snails] binary ready: $APP_ROOT/build/$APP_NAME"
+
+if [[ -x "$APP_ROOT/build/bin/$APP_NAME-worker" ]]; then
+  cp "$APP_ROOT/build/bin/$APP_NAME-worker" "$APP_ROOT/build/$APP_NAME-worker"
+  chmod +x "$APP_ROOT/build/$APP_NAME-worker"
+  echo "[snails] worker binary ready: $APP_ROOT/build/$APP_NAME-worker"
+fi

@@ -369,6 +369,19 @@ chk "oneshot codegen seed is the lite list" $? 0
 [[ ! -f s-oneshot-codegen/gen/models.rb ]]
 chk "oneshot sync does not seed unloaded gen groups" $? 0
 
+# A server app with a worker target: the canonical worker entry and stub
+# pass, a drifted worker entry fails.
+mk_contract_app s-worker-target
+bash "$SR" s-worker-target >/dev/null
+mkdir -p s-worker-target/bin
+cp "$ROOT/scaffold/worker_main.rb" s-worker-target/worker_main.rb
+sed "s/__APP_NAME__/s-worker-target/g" "$ROOT/scaffold/worker_bin.rb" > s-worker-target/bin/s-worker-target-worker.rb
+bash "$V" s-worker-target >/dev/null
+chk "contract accepts a canonical worker target" $? 0
+echo '# drift' >> s-worker-target/worker_main.rb
+bash "$V" s-worker-target >/dev/null 2>&1
+chk "contract refuses a drifted worker entry" $? 1
+
 # DB adapter: the database configuration is the app's config/database.rb — app-owned,
 # never touched by sync, and the vendored core carries both backends
 # with no database configuration, so it is byte-identical across adapters. A tree without

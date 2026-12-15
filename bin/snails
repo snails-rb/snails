@@ -101,6 +101,14 @@
 #       the tables in the schema dump — the command prints one line and
 #       writes nothing.
 #
+#   bin/snails generate worker [<app_root>]        (alias: g)
+#       Stamp the out-of-process worker target into a server app tree:
+#       bin/<app>-worker.rb plus the canonical worker_main.rb, then print
+#       the app-owned wiring (the Dockerfile copy line for the worker
+#       binary, the compose worker service, and the server's
+#       producer-only WORKER_CONCURRENCY=0). Already-stamped files are a
+#       no-op; drifted canonical files are an error, never an overwrite.
+#
 #   bin/snails verify-scaffold [<app_root>]
 #       Scaffold contract check (cli/verify-scaffold.sh).
 #
@@ -305,10 +313,23 @@ Generate code into an app tree.
 
 Generators:
   job_queue  Add the DB-backed job queue migration and wiring
+  worker     Add the out-of-process worker target (bin/<app>-worker.rb)
 
 Examples:
   snails generate job_queue
+  snails generate worker
   snails g job_queue
+HELP
+}
+
+help_generate_worker() {
+  cat <<'HELP'
+Usage: snails generate worker [<app_root>]
+
+Add the out-of-process worker target: bin/<app>-worker.rb and the canonical
+worker_main.rb. The command prints the app-owned wiring that follows — the
+Dockerfile copy line for the worker binary, the compose worker service, and
+the server's producer-only setting (WORKER_CONCURRENCY=0).
 HELP
 }
 
@@ -646,7 +667,7 @@ help_for() {
   local topic="${1:-}" sub="${2:-}"
   case "$topic" in
     new) help_new ;;
-    generate|g) if [[ $sub == job_queue ]]; then help_generate_job_queue; else help_generate; fi ;;
+    generate|g) if [[ $sub == job_queue ]]; then help_generate_job_queue; elif [[ $sub == worker ]]; then help_generate_worker; else help_generate; fi ;;
     migrate) if [[ -n $sub ]]; then help_migrate_sub "$sub" || return 1; else help_migrate; fi ;;
     sync) help_sync ;;
     pins) if [[ $sub == check ]]; then help_pins_check; elif [[ $sub == path ]]; then help_pins_path; elif [[ $sub == cli ]]; then help_pins_cli; else help_pins; fi ;;
@@ -2660,6 +2681,10 @@ cmd_generate() {
   fi
   if [[ ${1:-} == job_queue && ( ${2:-} == -h || ${2:-} == --help ) ]]; then
     help_generate_job_queue
+    exit 0
+  fi
+  if [[ ${1:-} == worker && ( ${2:-} == -h || ${2:-} == --help ) ]]; then
+    help_generate_worker
     exit 0
   fi
   require_cli_file "$SNAILS_ROOT/cli/generate.sh" "the generator engine"

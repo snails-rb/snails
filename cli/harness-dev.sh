@@ -241,8 +241,15 @@ if [[ $BOOT_PROFILE == oneshot ]]; then
     echo "[snails] --fresh recreates the development database; the oneshot profile has none" >&2
     exit 2
   fi
-  BINS=("$SPIN_ROOT"/bin/*.rb)
-  [[ ${#BINS[@]} -eq 1 ]] || { echo "[snails] expected exactly one bin/*.rb target: ${BINS[*]:-none}" >&2; exit 1; }
+  BINS=()
+  for candidate in "$SPIN_ROOT"/bin/*.rb; do
+    [[ -f $candidate ]] || continue
+    if [[ $candidate == *-worker.rb ]]; then
+      continue
+    fi
+    BINS+=("$candidate")
+  done
+  [[ ${#BINS[@]} -eq 1 ]] || { echo "[snails] expected exactly one server bin/*.rb target (worker targets excluded): ${BINS[*]:-none}" >&2; exit 1; }
   NAME="$(basename "${BINS[0]}" .rb)"
   BIN="$SPIN_ROOT/build/bin/$NAME"
   if ((SKIP_BUILD == 0)); then
@@ -363,8 +370,15 @@ check_pending_migrations
 #    (cli/generators.sh), so the compile sees the tree as it stands — and
 #    only when building: --skip-build serves the existing artifact and
 #    regenerates nothing.
-BINS=("$SPIN_ROOT"/bin/*.rb)
-[[ ${#BINS[@]} -eq 1 ]] || { echo "[snails] expected exactly one bin/*.rb target: ${BINS[*]:-none}" >&2; exit 1; }
+BINS=()
+for candidate in "$SPIN_ROOT"/bin/*.rb; do
+  [[ -f $candidate ]] || continue
+  if [[ $candidate == *-worker.rb ]]; then
+    continue
+  fi
+  BINS+=("$candidate")
+done
+[[ ${#BINS[@]} -eq 1 ]] || { echo "[snails] expected exactly one server bin/*.rb target (worker targets excluded): ${BINS[*]:-none}" >&2; exit 1; }
 NAME="$(basename "${BINS[0]}" .rb)"
 BIN="$SPIN_ROOT/build/bin/$NAME"
 if ((SKIP_BUILD == 0)); then
