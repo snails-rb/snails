@@ -1,0 +1,5 @@
+module Snails
+  module Main
+    def self.configure_database!: () -> void
+  end
+end

@@ -12,6 +12,19 @@ module ActiveJob
     # process.
     POLL_INTERVAL = 0.05
 
+    # set by `request_stop`: the loop checks it between drains, so a job that
+    # is already running finishes before the loop ends.
+    STOP_REQUESTED = [ false ]
+
+    # ask the drain loop to end after the drain it is running. The worker
+    # process entry calls this when the process is asked to stop; the loops
+    # check the flag between units, never inside a job body.
+    #
+    # @return [void]
+    def self.request_stop
+      STOP_REQUESTED[0] = true
+    end
+
     # the drain loop: poll, run one drain, and repeat. The launcher spawns one
     # of these per worker thread; `register_executor` flips `enqueue` from
     # call-site execution to queueing, and this loop is what makes the queue
@@ -31,7 +44,7 @@ module ActiveJob
     #
     # @return [void]
     def self.run
-      while true
+      while !STOP_REQUESTED[0]
         sleep(POLL_INTERVAL)
         drain_once
       end

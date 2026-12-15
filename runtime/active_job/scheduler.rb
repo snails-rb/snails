@@ -26,6 +26,19 @@ module ActiveJob
     # write (`entry[1] = …`) is not.
     PERIODIC = []
 
+    # set by `request_stop`: the loop checks it between passes, so a pass that
+    # is already running finishes before the loop ends.
+    STOP_REQUESTED = [ false ]
+
+    # ask the scheduler loop to end after the pass it is running. The worker
+    # process entry calls this when the process is asked to stop; the loops
+    # check the flag between units, never inside a callback.
+    #
+    # @return [void]
+    def self.request_stop
+      STOP_REQUESTED[0] = true
+    end
+
     # add a periodic callback the scheduler runs once per `seconds`-second
     # interval, keyed to the interval window: the scheduler runs it when the
     # occurrence (epoch floored to the interval — the same window
@@ -120,7 +133,7 @@ module ActiveJob
     #
     # @return [void]
     def self.run
-      while true
+      while !STOP_REQUESTED[0]
         sleep(POLL_INTERVAL)
         run_once
       end

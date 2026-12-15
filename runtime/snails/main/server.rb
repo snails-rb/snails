@@ -1,17 +1,7 @@
-# process entry — configure the database, parse the CLI, and hand the process to
-# the server. Loaded by `runtime/snails/main.rb` after `main/dispatch.rb`.
+# process entry — parse the CLI and hand the process to the server. Loaded by
+# `runtime/snails/main.rb` after `main/dispatch.rb` and `main/database.rb`.
 module Snails
   module Main
-    # configure the process-wide `Sqlx::Database` from the app's
-    # `config/database.rb`. Adapter-neutral: the selected backend reads its own
-    # source. No DDL here; schema is applied by an explicit step (the gate's
-    # schema load, or the app's own script).
-    #
-    # @return [void]
-    def self.configure_database!
-      Sqlx::Database.configure_default!
-    end
-
     # parse the CLI/env, configure the database, require connection leases (the
     # SQLite adapter refuses a database access with no lease from here on; the
     # PostgreSQL adapter has one shared connection, so this is a no-op),
