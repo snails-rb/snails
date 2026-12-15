@@ -110,8 +110,6 @@ jobs:
         include:
           - runner: macos-latest
             arch: arm64
-          - runner: macos-15-intel
-            arch: amd64
     steps:
       - name: Checkout snails
         uses: actions/checkout@v7

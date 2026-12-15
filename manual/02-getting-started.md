@@ -53,9 +53,9 @@ snails new demo --database=postgresql --scaffold
 
 ## Requirements
 
-Snails runs on Linux amd64 with glibc 2.36 or newer (Debian 12, Ubuntu 24.04, Fedora), on Linux arm64, and on macOS 13 or newer (Apple Silicon and Intel). Windows runs through WSL. Alpine (musl) and native Windows aren't supported.
+Snails runs on Linux amd64 with glibc 2.36 or newer (Debian 12, Ubuntu 24.04, Fedora), on Linux arm64, and on macOS 13 or newer (Apple Silicon). Windows runs through WSL. Alpine (musl), native Windows, and Intel Macs aren't supported.
 
-The first `snails new` downloads the pinned compiler for Linux amd64/arm64 or macOS Apple Silicon/Intel. You don't need a C compiler or development headers for that step. The first `bin/dev` or `bin/test` compiles your app, so install the packages below before that command.
+The first `snails new` downloads the pinned compiler for Linux amd64/arm64 or macOS Apple Silicon. There's no prebuilt compiler for Intel Macs, and the source-build fallback can also fail because Homebrew no longer ships Intel bottles. You don't need a C compiler or development headers for that step. The first `bin/dev` or `bin/test` compiles your app, so install the packages below before that command.
 
 ### Linux
 
@@ -80,7 +80,7 @@ xcode-select --install
 brew install openssl jemalloc pkg-config
 ```
 
-The prebuilt macOS compiler is built against Homebrew's `openssl`: 4.x on Apple Silicon, and currently 3.x on Intel. It runs on macOS 13 or newer. macOS keeps Homebrew's libraries and their `pkg-config` files outside the default search paths. `bin/test`, `bin/dev`, and `bin/build-binary` add the Homebrew directories for OpenSSL, jemalloc, libpq, and PostgreSQL before they compile. Keep `pkg-config` installed. No export is needed.
+The prebuilt macOS compiler is built against Homebrew's `openssl` 4.x. It runs on macOS 13 or newer. macOS keeps Homebrew's libraries and their `pkg-config` files outside the default search paths. `bin/test`, `bin/dev`, and `bin/build-binary` add the Homebrew directories for OpenSSL, jemalloc, libpq, and PostgreSQL before they compile. Keep `pkg-config` installed. No export is needed.
 
 For PostgreSQL, the `postgresql` runtime (or the client-only `libpq`) still needs the `DYLD_FALLBACK_LIBRARY_PATH` below.
 

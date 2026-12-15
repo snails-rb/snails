@@ -308,7 +308,7 @@ jobs:
           Assets: linux-amd64, linux-arm64, darwin-arm64.
 
           - Linux assets are built from the bookworm image; they run on glibc 2.36 or newer.
-          - macOS assets target macOS 13 or newer and link the Homebrew openssl they were built with (brew install openssl; 4.x on Apple Silicon, currently 3.x on Intel).
+          - macOS assets target macOS 13 or newer and link the Homebrew openssl they were built with (brew install openssl; 4.x on Apple Silicon).
           - The smoke built openssl, ffi, json, sqlite3, pq, and a jemalloc spin app.
 
           The snails CLI downloads this release for the pinned SPINEL_REV; a
