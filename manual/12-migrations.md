@@ -42,13 +42,14 @@ ALTER TABLE posts ADD COLUMN slug TEXT;
 ```text
 applying 20261112090000_add_slug_to_posts
 1 applied
+[snails] schema dump regenerated (3 statements)
 ```
 
-`apply` runs pending migrations and stops there. It doesn't regenerate the schema dump. `snails migrate dump` does that. `load` does both for an initialized database too.
+`apply` records each migration and then regenerates `db/schema.sql`, so the dump the tests load stays in step with the history. `snails migrate dump` regenerates it on its own — after you edit a migration file, or to restore a deleted dump.
 
 ## Keep the schema dump in step
 
-The tests load `db/schema.sql`, so regenerate it after every schema change:
+The tests load `db/schema.sql`. `apply` regenerates it whenever it runs, so a normal schema change needs no separate step. Run `snails migrate dump` on its own after editing a migration file or if the dump was deleted:
 
 ```sh
 snails migrate dump
@@ -75,12 +76,16 @@ The generated file starts with this header:
 
 `snails migrate verify` confirms the schema dump still matches a replay of the migrations. Run it in CI before `bin/test`; the test database is built from `db/schema.sql`, so the CI step keeps a stale dump from reaching the suite. `snails migrate check` exits non-zero while the database is uninitialized or anything is pending — the command to run before a deploy. It prints the repair command for the current environment.
 
+## Start the development database over
+
+`snails migrate reset` drops the development database and provisions it again through `load`. It refuses any target that is not a development database — the SQLite default (`storage/development.sqlite3`) or a PostgreSQL database whose name ends in `_development` — so a mistyped target cannot drop a production database.
+
 ## When another system owns the schema
 
-A project can declare `DB_OWNER="external"` in `pins.toml`. With it, `load`, `apply`, and `dump` refuse to write DDL because the schema belongs to another application, and `check` still reports the uninitialized or pending state. Apply changes in the owning system and let `check` confirm the app sees the expected version.
+A project can declare `DB_OWNER="external"` in `pins.toml`. With it, `load`, `apply`, `reset`, and `dump` refuse to write DDL because the schema belongs to another application, and `check` still reports the uninitialized or pending state. Apply changes in the owning system and let `check` confirm the app sees the expected version.
 
 By default, the app owns its schema. `db/migrate/` and `db/schema.sql` are then the only writers, and the migration commands are the only path.
 
-PostgreSQL migrations are real DDL runs, not a local file copy. `migrate dump` and `verify` replay the migrations into a throwaway database on the server named by `PG_URL` or `--database`, so a dump never writes to the deployed database.
+PostgreSQL migrations are real DDL runs, not a local file copy. `load` creates the target database on the server named by `PG_URL` or `--database` when it is missing (the connecting role needs `CREATEDB`). `migrate dump`, `verify`, and the dump `apply` regenerates replay the migrations into a throwaway database on that server, so a dump never writes to the deployed database.
 
 [Deploying](25-deploying.md) covers the release-time migration step and the `DB_OWNER="external"` contract in context.
