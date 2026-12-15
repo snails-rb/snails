@@ -25,6 +25,8 @@ A plain `snails new` project has no schema, so `snails migrate load` prints `not
 
 `load` is the explicit setup command. It creates the database when it is missing, applies the migrations in order, then refreshes the schema dump. On a fresh database it applies every file; after the first load it applies only the pending ones. A project with no migrations loads `db/schema.sql` instead. A SQLite app gets its `storage/` directory with the project, so this works before the first boot.
 
+A fresh database also gets its seed rows. When the ledger did not exist before this `load` and the app ships `db/seeds.sql`, `load` runs it after applying (or after loading the dump, for a schema-only app). The file is yours to write like a migration file — one transaction, owned by the runner, so no `BEGIN` inside. A later `load` leaves the data alone, and `migrate reset` loads the seed again through the same path. There is no separate seed command.
+
 Nothing touches the database on its own. `bin/dev` never creates, loads, or applies anything. An uninitialized database or a pending migration stops the boot before the build. It prints `snails migrate load` for a fresh database or `snails migrate apply` once the applied-migration record exists.
 
 ## Change the schema
@@ -78,7 +80,7 @@ The generated file starts with this header:
 
 ## Start the development database over
 
-`snails migrate reset` drops the development database and provisions it again through `load`. It refuses any target that is not a development database — the SQLite default (`storage/development.sqlite3`) or a PostgreSQL database whose name ends in `_development` — so a mistyped target cannot drop a production database.
+`snails migrate reset` drops the development database and provisions it again through `load`. It refuses any target that is not a development database — the SQLite default (`storage/development.sqlite3`) or a PostgreSQL database whose name ends in `_development` — so a mistyped target cannot drop a production database. A reset database is fresh, so `load` seeds it again when `db/seeds.sql` exists.
 
 ## When another system owns the schema
 

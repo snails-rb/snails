@@ -22,6 +22,7 @@ If you know Rails, you already know most of Snails. You declare routes the same 
 | `rails generate` | `snails generate`, with one generator: `job_queue` |
 | `rails db:migrate` | `snails migrate apply`, with `load` for first setup |
 | `rails db:reset` | `snails migrate reset` (development databases only) |
+| `rails db:seed` | `db/seeds.sql`, loaded by `snails migrate load` on a fresh database |
 | `rails test` | `bin/test` |
 | `perform_later` and job callbacks | `ActiveJob.enqueue`, `schedule`, and `recurring`; one class-side `perform` (see [Background Jobs](15-background-jobs.md)) |
 
