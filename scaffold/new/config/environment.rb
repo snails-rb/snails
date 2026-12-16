@@ -5,8 +5,10 @@
 # mailer provider, and the boot settings below. The file belongs to the app.
 # `snails sync` never rewrites it.
 #
-# Reopening `Snails::Main` here replaces the default entry behavior: boot
-# requires this file last, so the last definition wins.
+# Reopening `Snails::Main` here replaces the server entry's default behavior:
+# boot requires this file last, so the last definition wins. A worker target
+# added with `snails generate worker` reads `Snails::Main::Worker`; reopen that
+# module for worker-specific behavior.
 #
 #   module Snails
 #     module Main

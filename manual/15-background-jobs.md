@@ -100,19 +100,21 @@ Give the app a worker target:
 snails generate worker
 ```
 
-That stamps `bin/<app>-worker.rb` and `main_worker.rb`. `spin build` then produces both binaries into `build/bin/`, and `bin/build-binary` copies both into `build/`. Put the worker binary in the image with the line the generator prints:
+That stamps `bin/<app>-worker.rb` and `main_worker.rb`. `spin build` then produces both binaries into `build/bin/`, and `bin/build-binary` copies both into `build/`. Worker-specific overrides go in `config/environment.rb` as `Snails::Main::Worker`; server-entry `Snails::Main` overrides don't replace the worker entry. Put the worker binary in the image with the line the generator prints:
 
 ```dockerfile
 COPY --from=app-build "/app/build/bin/<app>-worker" /usr/local/bin/app-worker
 ```
 
-Run it as its own compose service — the same environment as the app service, no ports, no `/up` healthcheck:
+Run it as its own compose service — the same environment as the app service, no ports, and the image's `/up` healthcheck disabled:
 
 ```yaml
   worker:
     image: ${APP_IMAGE:-<app>:local}
     command: ["/usr/local/bin/app-worker"]
     restart: unless-stopped
+    healthcheck:
+      disable: true
 ```
 
 On the server service, set `WORKER_CONCURRENCY=0`. The server then enqueues into the queue and keeps its scheduler loop — recurrences reach the queue once, as they do with several server processes — but it does not drain. A separate worker process claims and runs the jobs.

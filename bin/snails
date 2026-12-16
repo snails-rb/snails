@@ -103,7 +103,7 @@
 #
 #   bin/snails generate worker [<app_root>]        (alias: g)
 #       Stamp the out-of-process worker target into a server app tree:
-#       bin/<app>-worker.rb plus the canonical worker_main.rb, then print
+#       bin/<app>-worker.rb plus the canonical main_worker.rb, then print
 #       the app-owned wiring (the Dockerfile copy line for the worker
 #       binary, the compose worker service, and the server's
 #       producer-only WORKER_CONCURRENCY=0). Already-stamped files are a
@@ -327,7 +327,7 @@ help_generate_worker() {
 Usage: snails generate worker [<app_root>]
 
 Add the out-of-process worker target: bin/<app>-worker.rb and the canonical
-worker_main.rb. The command prints the app-owned wiring that follows — the
+main_worker.rb. The command prints the app-owned wiring that follows — the
 Dockerfile copy line for the worker binary, the compose worker service, and
 the server's producer-only setting (WORKER_CONCURRENCY=0).
 HELP

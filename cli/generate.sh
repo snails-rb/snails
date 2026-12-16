@@ -108,7 +108,7 @@ if [[ $generator == worker ]]; then
   # Drift is a hard stop, never an overwrite: both files are canonical once
   # stamped, and verify-scaffold holds them to the same bytes.
   if [[ -f $app_root/$main_worker_rel ]] && ! cmp -s "$main_worker_template" "$app_root/$main_worker_rel"; then
-    die 1 "$main_worker_rel differs from the scaffold entry — restore it from scaffold/main_worker.rb (app Snails::Main overrides belong in config/environment.rb)"
+    die 1 "$main_worker_rel differs from the scaffold entry — restore it from scaffold/main_worker.rb (worker overrides belong in config/environment.rb as Snails::Main::Worker)"
   fi
   if [[ -f $app_root/$worker_bin_rel ]] && [[ "$(cat "$app_root/$worker_bin_rel")" != "$expected_bin" ]]; then
     die 1 "$worker_bin_rel differs from the scaffold stub — restore it (run: snails generate worker on a tree without the file)"
@@ -130,8 +130,9 @@ if [[ $generator == worker ]]; then
   echo "[snails] worker target added: $worker_bin_rel + $main_worker_rel"
   echo "next steps — put the worker binary in the image (Dockerfile, after the server binary copy):"
   echo "  COPY --from=app-build \"/app/build/bin/${app_name}-worker\" /usr/local/bin/app-worker"
-  echo "then add a worker service to compose: command /usr/local/bin/app-worker, no ports, no /up healthcheck"
-  echo "  the server service runs producer-only: WORKER_CONCURRENCY=0 (needs a serializing queue adapter in config/environment.rb)"
+  echo "then add a worker service to compose: command /usr/local/bin/app-worker, no ports,"
+  echo "  and disable the image's /up healthcheck on it with healthcheck: disable: true"
+  echo "the server service runs producer-only: WORKER_CONCURRENCY=0 (needs a serializing queue adapter in config/environment.rb)"
   exit 0
 fi
 
