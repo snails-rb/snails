@@ -1,0 +1,6 @@
+module Snails
+  module Main
+    def self.route_table: () -> Array[::ActionDispatch::Router::Route]
+    def self.routes_for: (controller: String, action: (String | Symbol)) -> Array[::ActionDispatch::Router::Route]
+  end
+end

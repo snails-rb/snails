@@ -78,9 +78,11 @@ chk "build-binary exits 0 with a worker target" "$code" "0"
 chk "server binary was built" "$([[ -x $APP/build/worker-smoke ]] && echo yes || echo no)" "yes"
 chk "worker binary was built" "$([[ -x $APP/build/worker-smoke-worker ]] && echo yes || echo no)" "yes"
 
-# The worker profile carries no serving entry: the server entry, dispatch,
-# route table/DSL, and health controller stay out of its require graph.
-if grep -Eq 'require_relative "\.\./(snails/main/server|snails/main/dispatch|snails/health_controller|snails/route_dsl|snails)"|require_relative "\.\./\.\./config/routes"' "$APP/snails-core/boot/worker.rb"; then
+# The worker profile carries no serving entry: the server entry and the
+# dispatch pipeline stay out of its require graph. The route table itself
+# loads (identity lookups such as `Snails::Main.routes_for` run in job code),
+# but nothing in the worker graph dispatches a request.
+if grep -Eq 'require_relative "\.\./(snails/main/server|snails/main/dispatch|snails)"' "$APP/snails-core/boot/worker.rb"; then
   chk "worker profile excludes the serving entry" "included" "excluded"
 else
   chk "worker profile excludes the serving entry" "excluded" "excluded"
@@ -97,7 +99,7 @@ worker_pid=$!
 pids+=("$worker_pid")
 status="$(wait_status 1 succeeded)"
 chk "worker drained the queued job" "$status" "succeeded"
-chk "job body ran in the worker" "$(cat "$APP/tmp/worker-probe.txt" 2>/dev/null || echo missing)" "ran:first"
+chk "job body ran in the worker" "$(cat "$APP/tmp/worker-probe.txt" 2>/dev/null || echo missing)" "ran:first:routes=1"
 if (echo > "/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
   chk "worker does not listen" "listening" "closed"
 else
