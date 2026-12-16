@@ -13,7 +13,8 @@ module ActiveJob
     POLL_INTERVAL = 0.05
 
     # set by `request_stop`: the loop checks it between drains, so a job that
-    # is already running finishes before the loop ends.
+    # is already running finishes before the loop ends. The flag is
+    # process-wide and one-way: there is no reset.
     STOP_REQUESTED = [ false ]
 
     # ask the drain loop to end after the drain it is running. The worker
@@ -46,6 +47,7 @@ module ActiveJob
     def self.run
       while !STOP_REQUESTED[0]
         sleep(POLL_INTERVAL)
+        break if STOP_REQUESTED[0]
         drain_once
       end
     rescue Exception => failure

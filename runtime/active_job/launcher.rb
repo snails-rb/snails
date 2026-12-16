@@ -28,10 +28,8 @@ module ActiveJob
     #   process entry supervises them and joins them on shutdown.
     # @raise [ArgumentError] producer-only mode with the process queue adapter
     def self.start
+      validate!
       n = concurrency
-      if n == 0 && ActiveJob.queue_adapter == ProcessQueue
-        raise ArgumentError, "WORKER_CONCURRENCY=0 runs this process as a job producer only, which needs a serializing queue adapter (ActiveJob::DatabaseQueue or an app adapter); the process queue lives in one process and its jobs would never drain"
-      end
       Snails.logger.register_flush
       Snails.tracer.register_flush
       threads = []
@@ -46,6 +44,23 @@ module ActiveJob
         i = i + 1
       end
       threads
+    end
+
+    # Reject a job configuration that would strand work before a process binds
+    # a port or writes its startup record. The server and worker entries call
+    # this at boot; `start` calls it again as the programmatic guard. Producer-
+    # only mode (`WORKER_CONCURRENCY=0`) needs a serializing adapter: jobs on
+    # the process queue live in the process that enqueued them and would never
+    # drain.
+    #
+    # @return [void]
+    # @raise [ArgumentError] producer-only mode with the process queue adapter,
+    #   or a bad WORKER_CONCURRENCY value
+    def self.validate!
+      n = concurrency
+      if n == 0 && ActiveJob.queue_adapter == ProcessQueue
+        raise ArgumentError, "WORKER_CONCURRENCY=0 runs this process as a job producer only, which needs a serializing queue adapter (ActiveJob::DatabaseQueue or an app adapter); the process queue lives in one process and its jobs would never drain"
+      end
     end
 
     # ask both loops to end after the unit they are running. The worker

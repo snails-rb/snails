@@ -42,6 +42,7 @@ module Snails
         $stderr.puts "invalid port: " + port.to_s
         exit(1)
       end
+      ActiveJob::Launcher.validate!
       Snails::Main.configure_database!
       Sqlx::Database.require_leases!
       ActiveJob.register_executor

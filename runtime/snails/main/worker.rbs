@@ -1,5 +1,7 @@
 module Snails
   module Main
-    def self.start: () -> untyped
+    module Worker
+      def self.start: () -> untyped
+    end
   end
 end

@@ -27,7 +27,8 @@ module ActiveJob
     PERIODIC = []
 
     # set by `request_stop`: the loop checks it between passes, so a pass that
-    # is already running finishes before the loop ends.
+    # is already running finishes before the loop ends. The flag is
+    # process-wide and one-way: there is no reset.
     STOP_REQUESTED = [ false ]
 
     # ask the scheduler loop to end after the pass it is running. The worker
@@ -135,6 +136,7 @@ module ActiveJob
     def self.run
       while !STOP_REQUESTED[0]
         sleep(POLL_INTERVAL)
+        break if STOP_REQUESTED[0]
         run_once
       end
     rescue Exception => failure

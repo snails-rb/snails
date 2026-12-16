@@ -1,6 +1,7 @@
 module ActiveJob
   module Launcher
     def self.start: () -> Array[Thread]
+    def self.validate!: () -> void
     def self.request_stop: () -> void
     def self.concurrency: () -> Integer
   end

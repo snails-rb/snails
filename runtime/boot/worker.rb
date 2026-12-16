@@ -5,9 +5,11 @@
 # graph, because the worker process never listens. `tep/net` is the one tep
 # slice loaded — with the socket bindings it carries the process signal
 # handlers the worker entry polls; nothing binds a port. The app's own
-# config loads last exactly as in `all`, so an app reopen of `Snails::Main`
-# still wins. The worker entry file requires this profile directly; it is
-# not selected through the app-owned `config/boot.rb`.
+# config loads last exactly as in `all`, so app settings and worker-specific
+# `Snails::Main::Worker` overrides still win; a server-entry `Snails::Main`
+# override does not replace the worker entry. The worker entry file requires
+# this profile directly; it is not selected through the app-owned
+# `config/boot.rb`.
 require "base64"
 require "json"
 
