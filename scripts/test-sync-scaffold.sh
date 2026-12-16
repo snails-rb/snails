@@ -12,6 +12,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/cli/vendor-dir.sh"
 BOOT="$ROOT/runtime/boot.rb"
 BOOT_ALL="$ROOT/runtime/boot/all.rb"
+BOOT_BASE="$ROOT/runtime/boot/base.rb"
+BOOT_APP_CONFIG="$ROOT/runtime/boot/app_config.rb"
+ALL_PROFILE_FILES=("$BOOT_ALL" "$BOOT_BASE" "$BOOT_APP_CONFIG")
 MAIN="$ROOT/scaffold/main.rb"
 SR="$ROOT/cli/sync-runtime.sh"
 V="$ROOT/cli/verify-scaffold.sh"
@@ -80,6 +83,8 @@ mk_contract_app() {
   cp "$MAIN" "$1/main.rb"
   cp "$BOOT" "$1/$SNAILS_VENDOR_DIR/boot.rb"
   cp "$BOOT_ALL" "$1/$SNAILS_VENDOR_DIR/boot/all.rb"
+  cp "$BOOT_BASE" "$1/$SNAILS_VENDOR_DIR/boot/base.rb"
+  cp "$BOOT_APP_CONFIG" "$1/$SNAILS_VENDOR_DIR/boot/app_config.rb"
   printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > "$1/config/database.rb"
   cp "$ROOT/runtime/snails/health_controller.rb" "$1/$SNAILS_VENDOR_DIR/snails/health_controller.rb"
   cp "$CONFIG_SEED" "$1/config/application.rb"
@@ -114,13 +119,13 @@ RB
 #    + core-default files present — any violation fails
 entry_lines=$(grep -Ec '^require_relative "\.\./config/boot"$' "$BOOT")
 chk "the boot entry requires the app profile" "$entry_lines" 1
-req_lines=$(grep -Ec '^require_relative "\.\./\.\./config/codegen"$' "$BOOT_ALL")
+req_lines=$(cat "${ALL_PROFILE_FILES[@]}" | grep -Ec '^require_relative "\.\./\.\./config/codegen"$')
 chk "the all profile requires the app load list" "$req_lines" 1
-gen_lines=$(grep -Ec '^require_relative "\.\./\.\./gen/' "$BOOT_ALL")
+gen_lines=$(cat "${ALL_PROFILE_FILES[@]}" | grep -Ec '^require_relative "\.\./\.\./gen/')
 chk "the all profile carries no per-folder require" "$gen_lines" 0
-action_index_lines=$(grep -Ec '^require_relative "\.\./(action_dispatch|action_controller)"$' "$BOOT_ALL")
+action_index_lines=$(cat "${ALL_PROFILE_FILES[@]}" | grep -Ec '^require_relative "\.\./(action_dispatch|action_controller)"$')
 chk "the all profile requires the action indexes" "$action_index_lines" 2
-action_child_lines=$(grep -Ec '^require_relative "\.\./action_(dispatch|controller)/' "$BOOT_ALL")
+action_child_lines=$(cat "${ALL_PROFILE_FILES[@]}" | grep -Ec '^require_relative "\.\./action_(dispatch|controller)/')
 chk "the all profile carries no action per-folder require" "$action_child_lines" 0
 profile_lines=$(grep -cF "require_relative \"../$SNAILS_VENDOR_DIR/boot/all\"" "$BOOT_PROFILE_SEED")
 chk "the app profile seed selects all" "$profile_lines" 1
