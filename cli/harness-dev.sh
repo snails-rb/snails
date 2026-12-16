@@ -235,6 +235,8 @@ fi
 # database, which this profile does not have.
 # shellcheck source=boot-profile.sh
 source "$ENGINE_DIR/boot-profile.sh"
+# shellcheck source=targets.sh
+source "$ENGINE_DIR/targets.sh"
 BOOT_PROFILE="$(boot_profile_for "$SPIN_ROOT")" || exit 1
 if [[ $BOOT_PROFILE == oneshot ]]; then
   if ((FRESH)); then
@@ -244,7 +246,7 @@ if [[ $BOOT_PROFILE == oneshot ]]; then
   BINS=()
   for candidate in "$SPIN_ROOT"/bin/*.rb; do
     [[ -f $candidate ]] || continue
-    if [[ $candidate == *-worker.rb ]]; then
+    if is_worker_target "$candidate"; then
       continue
     fi
     BINS+=("$candidate")
@@ -373,7 +375,7 @@ check_pending_migrations
 BINS=()
 for candidate in "$SPIN_ROOT"/bin/*.rb; do
   [[ -f $candidate ]] || continue
-  if [[ $candidate == *-worker.rb ]]; then
+  if is_worker_target "$candidate"; then
     continue
   fi
   BINS+=("$candidate")
@@ -393,7 +395,7 @@ fi
 # server drains its own queue as before.
 WORKER_BIN="$SPIN_ROOT/build/bin/$NAME-worker"
 HAS_WORKER=0
-if [[ -f "$SPIN_ROOT/bin/$NAME-worker.rb" ]]; then
+if is_worker_target "$SPIN_ROOT/bin/$NAME-worker.rb"; then
   HAS_WORKER=1
   [[ -x $WORKER_BIN ]] || { echo "[snails] worker binary not found: $WORKER_BIN (drop --skip-build or run spin build)" >&2; exit 1; }
 fi

@@ -54,6 +54,8 @@ source "$ENGINE_DIR/app-root.sh"
 source "$ENGINE_DIR/vendor-dir.sh"
 # shellcheck source=boot-profile.sh
 source "$ENGINE_DIR/boot-profile.sh"
+# shellcheck source=targets.sh
+source "$ENGINE_DIR/targets.sh"
 MAIN_CANONICAL="$ROOT/scaffold/main.rb"
 MAIN_WORKER_CANONICAL="$ROOT/scaffold/main_worker.rb"
 WORKER_BIN_TEMPLATE="$ROOT/scaffold/worker_bin.rb"
@@ -127,23 +129,26 @@ fi
 worker_generate_command="snails generate worker"
 [[ -n $sync_arg ]] && worker_generate_command+=" $(shell_quote "$sync_arg")"
 
-# 1b. the optional worker target: at most one bin/<app>-worker.rb, beside
-#     exactly one server bin, with the canonical main_worker.rb. The worker
-#     entry requires snails-core/boot/worker directly, so it never goes
-#     through the app-owned profile selection above. A main_worker.rb
-#     without its bin stub is half a target and fails the same way.
+# 1b. the optional worker target: at most one worker bin entry, beside one
+#     server bin, with the canonical main_worker.rb. The worker entry requires
+#     snails-core/boot/worker directly, so it never goes through the
+#     app-owned profile selection above. A main_worker.rb without its bin stub
+#     is half a target and fails the same way.
 worker_bins=()
 server_bin_names=()
 for candidate in "$app_root"/bin/*.rb; do
   [[ -f $candidate ]] || continue
-  if [[ $candidate == *-worker.rb ]]; then
+  if is_worker_target "$candidate"; then
     worker_bins+=("$(basename "$candidate")")
   else
     server_bin_names+=("$(basename "$candidate" .rb)")
   fi
 done
 if (( ${#worker_bins[@]} > 1 )); then
-  errors+=("bin/: at most one worker target is allowed (found: ${worker_bins[*]}) — remove the extra *-worker.rb targets")
+  errors+=("bin/: at most one worker target is allowed (found: ${worker_bins[*]}) — remove the extra worker bin entries")
+fi
+if (( ${#server_bin_names[@]} > 1 )); then
+  errors+=("bin/: at most one server target is allowed (found: ${server_bin_names[*]}) — remove the extra bin/*.rb targets")
 fi
 if (( ${#worker_bins[@]} >= 1 )); then
   worker_bin_name="${worker_bins[0]}"
@@ -157,7 +162,7 @@ if (( ${#worker_bins[@]} >= 1 )); then
   if [[ ! -f $app_root/main_worker.rb ]]; then
     errors+=("main_worker.rb: missing (the worker entry) — run: $worker_generate_command to stamp the worker target")
   elif ! cmp -s "$MAIN_WORKER_CANONICAL" "$app_root/main_worker.rb"; then
-    errors+=("main_worker.rb: differs from the scaffold worker entry — app Snails::Main overrides belong in config/environment.rb, not the entry")
+    errors+=("main_worker.rb: differs from the scaffold worker entry — worker overrides belong in config/environment.rb as Snails::Main::Worker, not the entry")
     diff -u --label "scaffold/main_worker.rb" --label "app/main_worker.rb" "$MAIN_WORKER_CANONICAL" "$app_root/main_worker.rb" || true
   fi
   expected_worker_bin="$(sed "s/__APP_NAME__/${worker_app_name//&/\\&}/g" "$WORKER_BIN_TEMPLATE")"
@@ -165,7 +170,7 @@ if (( ${#worker_bins[@]} >= 1 )); then
     errors+=("bin/$worker_bin_name: differs from the scaffold worker stub — restore it (see scaffold/worker_bin.rb)")
   fi
 elif [[ -f $app_root/main_worker.rb ]]; then
-  errors+=("main_worker.rb: present without a bin/<app>-worker.rb target — run: $worker_generate_command to complete the worker target, or delete main_worker.rb")
+  errors+=("main_worker.rb: present without a worker bin entry — run: $worker_generate_command to complete the worker target, or delete main_worker.rb")
 fi
 
 # 1c. the boot entry is core-owned: the app root carries no boot.rb, and

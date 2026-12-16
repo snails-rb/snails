@@ -55,6 +55,11 @@ command -v sqlite3 >/dev/null || { echo "FAIL: sqlite3 CLI not found" >&2; exit 
 
 SNAILS_DIR="$ROOT" "$CLI" new "$APP" >"$WORK/new.log" 2>&1 || { cat "$WORK/new.log" >&2; exit 1; }
 "$CLI" generate worker "$APP" >"$WORK/generate-worker.log" 2>&1 || { cat "$WORK/generate-worker.log" >&2; exit 1; }
+if grep -q "healthcheck: disable: true" "$WORK/generate-worker.log"; then
+  chk "worker generator prints the healthcheck disable step" "printed" "printed"
+else
+  chk "worker generator prints the healthcheck disable step" "missing" "printed"
+fi
 "$CLI" generate job_queue "$APP" >"$WORK/generate-job-queue.log" 2>&1 || { cat "$WORK/generate-job-queue.log" >&2; exit 1; }
 "$CLI" verify-scaffold "$APP" >"$WORK/verify.log" 2>&1; code=$?
 chk "verify-scaffold accepts the worker target" "$code" "0"
@@ -92,6 +97,16 @@ fi
 kill -TERM "$worker_pid"
 wait "$worker_pid"; code=$?
 chk "worker exits 0 on TERM" "$code" "0"
+
+# --- server entry validation: a bad WORKER_CONCURRENCY fails before the
+# server binds a port or writes its startup record.
+(cd "$APP" && WORKER_CONCURRENCY=abc timeout 10 ./build/bin/worker-smoke) >"$WORK/server-bad-env.log" 2>&1; code=$?
+chk "server binary rejects a bad WORKER_CONCURRENCY" "$([[ $code -ne 0 ]] && echo rejected || echo accepted)" "rejected"
+if grep -Eq 'process\.started|started on port' "$WORK/server-bad-env.log"; then
+  chk "server fails before process.started" "logged" "silent"
+else
+  chk "server fails before process.started" "silent" "silent"
+fi
 
 # --- worker binary refuses producer-only mode instead of idling.
 (cd "$APP" && WORKER_CONCURRENCY=0 timeout 10 ./build/bin/worker-smoke-worker) >"$WORK/worker-zero.log" 2>&1; code=$?
@@ -138,10 +153,14 @@ fi
 prune_after="$(sqlite3 "$APP/storage/development.sqlite3" "select count(*) from snails_queue_jobs where name='Snails::Queue::PruneJob' and status='succeeded';")"
 chk "bin/dev worker drained the recurring job" "$([[ $prune_after -gt $prune_done ]] && echo yes || echo no)" "yes"
 
+integrity="$(sqlite3 "$APP/storage/development.sqlite3" "PRAGMA integrity_check;")"
+chk "sqlite database passes integrity_check after the worker pair" "$integrity" "ok"
+
 echo "$pass passed, $fail failed"
 if ((fail > 0)); then
   echo "--- worker log ---" >&2; cat "$WORK/worker.log" >&2 2>/dev/null || true
   echo "--- server log ---" >&2; cat "$WORK/server.log" >&2 2>/dev/null || true
+  echo "--- server bad-env log ---" >&2; cat "$WORK/server-bad-env.log" >&2 2>/dev/null || true
   echo "--- dev log ---" >&2; cat "$WORK/dev.log" >&2 2>/dev/null || true
   exit 1
 fi

@@ -55,6 +55,10 @@ die() {
   exit 1
 }
 
+ENGINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=targets.sh
+source "$ENGINE_DIR/targets.sh"
+
 # Lexical absolute-path resolution — like `File.expand_path`, with explicit
 # `~` handling: `.`/`..` and duplicate slashes are removed, nothing has to
 # exist, and symlinks are left alone.
@@ -218,16 +222,16 @@ for arg in "$@"; do
 done
 
 # The server entry is the single non-worker bin/*.rb target `spin build`
-# would compile. A worker target (bin/<app>-worker.rb) is a second compile
-# root the test bundle never enters. The generated entry lives under
-# <app_root>/test/build, so the target is reachable as ../../bin/<name>.rb
-# only while the spin root is the app root.
+# would compile. A worker target is a second compile root the test bundle
+# never enters. The generated entry lives under <app_root>/test/build, so
+# the target is reachable as ../../bin/<name>.rb only while the spin root is
+# the app root.
 if (( SERVER_ENTRY )); then
   [[ $SPIN_ROOT == "$APP_ROOT" ]] || die "--server-entry requires the spin root to be the app root (spin root $SPIN_ROOT, app root $APP_ROOT)"
   server_bins=()
   for candidate in "$SPIN_ROOT"/bin/*.rb; do
     [[ -f $candidate ]] || continue
-    if [[ $candidate == *-worker.rb ]]; then
+    if is_worker_target "$candidate"; then
       continue
     fi
     server_bins+=("$candidate")
