@@ -33,7 +33,8 @@ module Snails
        get("/cookie-permanent", HarnessCookieController, :permanent),
        get("/auth-probe", HarnessAuthProbeController, :show),
        get("/trace-tree-probe", HarnessTraceTreeController, :show),
-       get("/constraint-probe/:id", HarnessConstraintProbeController, :show, constraints: { id: /c_[0-9a-f]{8,32}/ })]
+       get("/constraint-probe/:id", HarnessConstraintProbeController, :show, constraints: { id: /c_[0-9a-f]{8,32}/ }),
+       resources("/fixture-posts", ApplicationController, :json, [:index, :show])]
     end
   end
 end

@@ -12,8 +12,8 @@ module Snails
     def self.table
       [
         get("/up", Snails::HealthController, :show),
-        *resources("/posts", Api::PostsController, :json),
-        *resources("/posts/:post_id/comments", Api::CommentsController, :json)
+        resources("/posts", Api::PostsController, :json),
+        resources("/posts/:post_id/comments", Api::CommentsController, :json)
       ]
     end
   end
@@ -21,6 +21,8 @@ end
 ```
 
 `resources` expands to five entries — `GET` and `POST` on the collection, `GET`, `PUT`, and `DELETE` on the member. A nested path such as `/posts/:post_id/comments` scopes the child to its parent.
+
+Declare the bare call without `*`: the route table reader flattens the expansion into the table, keeping first-match order as written. The splatted form expands to the same rows and stays accepted.
 
 Entries in one list need commas between them. A newline isn't a separator. When two hand-written `get` entries derive the same path helper name (`/posts` and `/posts/:id` both want `posts`), give one an `as:` name:
 

@@ -98,8 +98,8 @@ class RouteDslTest < TestBase
   # POST target the body-parse test drives; /request-probe is the
   # request-metadata target; /auth-probe is the filter's 401 target.
   def test_fixture_table_row_is_built_by_the_helper
-    rows = Snails::RouteTable.table
-    assert_equal 18, rows.length
+    rows = Snails::Main.route_table
+    assert_equal 20, rows.length
     assert_equal "GET", rows[0].verb
     assert_equal "/up", rows[0].pattern
     assert_equal :show, rows[0].action
@@ -128,6 +128,20 @@ class RouteDslTest < TestBase
     assert_equal "/auth-probe", rows[15].pattern
     assert_equal HarnessAuthProbeController, rows[15].controller
   end
+
+  # The fixture table declares its last rows as a bare `resources` call; the
+  # composed table flattens the expansion in declaration order, so the
+  # collection and member rows land after the hand rows with their format.
+  def test_fixture_bare_resources_flattens_in_order
+    rows = Snails::Main.route_table
+    assert_equal "GET", rows[18].verb
+    assert_equal "/fixture-posts", rows[18].pattern
+    assert_equal :index, rows[18].action
+    assert_equal :json, rows[18].req_format
+    assert_equal "GET", rows[19].verb
+    assert_equal "/fixture-posts/:id", rows[19].pattern
+    assert_equal :show, rows[19].action
+  end
 end
 
 FixtureRunner.run(RouteDslTest, [
@@ -143,5 +157,6 @@ FixtureRunner.run(RouteDslTest, [
   "test_helper_rows_have_no_name",
   "test_route_rejects_a_non_symbol_as_name",
   "test_helper_rows_carry_no_constraints",
-  "test_fixture_table_row_is_built_by_the_helper"
+  "test_fixture_table_row_is_built_by_the_helper",
+  "test_fixture_bare_resources_flattens_in_order"
 ])

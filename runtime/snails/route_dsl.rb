@@ -79,8 +79,9 @@ module Snails
 
     # the five RESTful rows of a resource as `Array[Route]`: index/create on the
     # collection path, show/update/destroy on `path/:id`, collection rows before
-    # member rows. The caller concatenates the result into its table;
-    # first-match order is preserved exactly as declared.
+    # member rows. The app declares the bare call in its table; the table
+    # reader flattens the expansion, so first-match order is preserved
+    # exactly as declared.
     #
     # @param path [String] the collection path as written — a nested
     #   resource's parent segments are path text ("/posts/:post_id/
@@ -131,9 +132,9 @@ module Snails
 
     # the four RESTful rows of a singular resource as `Array[Route]`: one path
     # with no `:id` segment, because the resource exists once per client. show
-    # is the GET row, create POST, update PUT, destroy DELETE. The caller
-    # concatenates the result into its table; first-match order is preserved
-    # exactly as declared.
+    # is the GET row, create POST, update PUT, destroy DELETE. The app
+    # declares the bare call in its table; the table reader flattens the
+    # expansion, so first-match order is preserved exactly as declared.
     #
     # @param path [String] the singular path as written — a nested resource's
     #   parent segments are path text ("/users/:user_id/profile")

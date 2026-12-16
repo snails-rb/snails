@@ -11,8 +11,8 @@ module Snails
     def self.table
       [
         get("/up", Snails::HealthController, :show),
-        *resources("/posts", Api::PostsController, :json),
-        *resources("/posts/:post_id/comments", Api::CommentsController, :json)
+        resources("/posts", Api::PostsController, :json),
+        resources("/posts/:post_id/comments", Api::CommentsController, :json)
       ]
     end
   end
