@@ -384,6 +384,19 @@ echo '# drift' >> s-worker-target/main_worker.rb
 bash "$V" s-worker-target >/dev/null 2>&1
 chk "contract refuses a drifted worker entry" $? 1
 
+# A worker stub without its entry: sync seeds the canonical main_worker.rb
+# once (the stub declares the target), and the contract then passes.
+mk_contract_app s-worker-seed
+bash "$SR" s-worker-seed >/dev/null
+mkdir -p s-worker-seed/bin
+sed "s/__APP_NAME__/s-worker-seed/g" "$ROOT/scaffold/worker_bin.rb" > s-worker-seed/bin/s-worker-seed-worker.rb
+bash "$SR" s-worker-seed >/dev/null
+chk "sync seeds a missing worker entry for a stamped stub" $? 0
+cmp -s "$ROOT/scaffold/main_worker.rb" s-worker-seed/main_worker.rb
+chk "seeded worker entry is the canonical file" $? 0
+bash "$V" s-worker-seed >/dev/null
+chk "contract accepts the seeded worker target" $? 0
+
 # A server target whose name ends in -worker.rb is classified by its entry
 # require (../main), not by the suffix: the worker target beside it passes.
 mk_contract_app s-edge-worker
