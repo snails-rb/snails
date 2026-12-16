@@ -70,7 +70,7 @@ Examples:
   snails g job_queue
 ```
 
-`worker` stamps the worker entry (`bin/<app>-worker.rb` and `worker_main.rb`) into a server app and prints the wiring that stays yours: the Dockerfile copy line, the compose service, and the server's producer-only setting. [Background Jobs](15-background-jobs.md) and [Deploying](25-deploying.md) cover the split.
+`worker` stamps the worker entry (`bin/<app>-worker.rb` and `main_worker.rb`) into a server app and prints the wiring that stays yours: the Dockerfile copy line, the compose service, and the server's producer-only setting. [Background Jobs](15-background-jobs.md) and [Deploying](25-deploying.md) cover the split.
 
 `snails migrate status` shows where the database stands:
 

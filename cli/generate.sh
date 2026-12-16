@@ -7,11 +7,11 @@
 #
 #   worker — the out-of-process job runner target. Writes the worker entry
 #           (bin/<app>-worker.rb from scaffold/worker_bin.rb, with the app
-#           name substituted) and the canonical worker_main.rb. Then prints
+#           name substituted) and the canonical main_worker.rb. Then prints
 #           the wiring that stays app-owned: the Dockerfile copy line, the
 #           compose service, and the server's producer-only setting. The
 #           entry files belong to the app tree once written; verify-scaffold
-#           holds worker_main.rb byte-for-byte against scaffold/.
+#           holds main_worker.rb byte-for-byte against scaffold/.
 #
 #   job_queue — the database-backed job queue. Writes the migration file
 #           (db/migrate/<UTC version>_create_snails_queue[.pg].sql) and
@@ -95,11 +95,11 @@ if [[ $generator == worker ]]; then
   app_name="$(pins_get "$pins_file" APP_NAME '[snails]')" || exit 1
   [[ -n $app_name ]] || die 1 "pins.toml is missing APP_NAME — the worker target is named from it"
 
-  worker_main_template="$GEN_SCRIPTS/../scaffold/worker_main.rb"
+  main_worker_template="$GEN_SCRIPTS/../scaffold/main_worker.rb"
   worker_bin_template="$GEN_SCRIPTS/../scaffold/worker_bin.rb"
-  [[ -f $worker_main_template && -f $worker_bin_template ]] || die 1 "the installed CLI is missing its worker entry templates (scaffold/worker_main.rb, scaffold/worker_bin.rb) — reinstall or upgrade snails"
+  [[ -f $main_worker_template && -f $worker_bin_template ]] || die 1 "the installed CLI is missing its worker entry templates (scaffold/main_worker.rb, scaffold/worker_bin.rb) — reinstall or upgrade snails"
 
-  worker_main_rel="worker_main.rb"
+  main_worker_rel="main_worker.rb"
   worker_bin_rel="bin/${app_name}-worker.rb"
   app_name_sed="${app_name//&/\\&}"
   app_name_sed="${app_name_sed//\//\\/}"
@@ -107,27 +107,27 @@ if [[ $generator == worker ]]; then
 
   # Drift is a hard stop, never an overwrite: both files are canonical once
   # stamped, and verify-scaffold holds them to the same bytes.
-  if [[ -f $app_root/$worker_main_rel ]] && ! cmp -s "$worker_main_template" "$app_root/$worker_main_rel"; then
-    die 1 "$worker_main_rel differs from the scaffold entry — restore it from scaffold/worker_main.rb (app Snails::Main overrides belong in config/environment.rb)"
+  if [[ -f $app_root/$main_worker_rel ]] && ! cmp -s "$main_worker_template" "$app_root/$main_worker_rel"; then
+    die 1 "$main_worker_rel differs from the scaffold entry — restore it from scaffold/main_worker.rb (app Snails::Main overrides belong in config/environment.rb)"
   fi
   if [[ -f $app_root/$worker_bin_rel ]] && [[ "$(cat "$app_root/$worker_bin_rel")" != "$expected_bin" ]]; then
     die 1 "$worker_bin_rel differs from the scaffold stub — restore it (run: snails generate worker on a tree without the file)"
   fi
 
-  if [[ -f $app_root/$worker_bin_rel && -f $app_root/$worker_main_rel ]]; then
-    echo "[snails] worker target already present: $worker_bin_rel + $worker_main_rel — nothing to do"
+  if [[ -f $app_root/$worker_bin_rel && -f $app_root/$main_worker_rel ]]; then
+    echo "[snails] worker target already present: $worker_bin_rel + $main_worker_rel — nothing to do"
     exit 0
   fi
 
   mkdir -p "$app_root/bin"
-  if [[ ! -f $app_root/$worker_main_rel ]]; then
-    cp "$worker_main_template" "$app_root/$worker_main_rel"
+  if [[ ! -f $app_root/$main_worker_rel ]]; then
+    cp "$main_worker_template" "$app_root/$main_worker_rel"
   fi
   if [[ ! -f $app_root/$worker_bin_rel ]]; then
     printf '%s\n' "$expected_bin" > "$app_root/$worker_bin_rel"
   fi
 
-  echo "[snails] worker target added: $worker_bin_rel + $worker_main_rel"
+  echo "[snails] worker target added: $worker_bin_rel + $main_worker_rel"
   echo "next steps — put the worker binary in the image (Dockerfile, after the server binary copy):"
   echo "  COPY --from=app-build \"/app/build/bin/${app_name}-worker\" /usr/local/bin/app-worker"
   echo "then add a worker service to compose: command /usr/local/bin/app-worker, no ports, no /up healthcheck"

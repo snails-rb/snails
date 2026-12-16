@@ -16,8 +16,8 @@
 #      — app Snails::Main overrides belong in config/environment.rb (the boot
 #      chain's last require)
 #   1b. the optional worker target: at most one bin/<app>-worker.rb beside
-#      the server bin, with worker_main.rb matching
-#      scaffold/worker_main.rb byte-for-byte and the bin stub matching
+#      the server bin, with main_worker.rb matching
+#      scaffold/main_worker.rb byte-for-byte and the bin stub matching
 #      scaffold/worker_bin.rb for the app name.
 #   1c. no app-level boot.rb exists; the boot chain is core-owned at
 #      snails-core/boot.rb and must be present in the vendored core. A
@@ -55,7 +55,7 @@ source "$ENGINE_DIR/vendor-dir.sh"
 # shellcheck source=boot-profile.sh
 source "$ENGINE_DIR/boot-profile.sh"
 MAIN_CANONICAL="$ROOT/scaffold/main.rb"
-WORKER_MAIN_CANONICAL="$ROOT/scaffold/worker_main.rb"
+MAIN_WORKER_CANONICAL="$ROOT/scaffold/main_worker.rb"
 WORKER_BIN_TEMPLATE="$ROOT/scaffold/worker_bin.rb"
 CORE_HEALTH_RB="$SNAILS_VENDOR_DIR/snails/health_controller.rb"
 # The core boot chain's require-all files — one file per folder group.
@@ -106,7 +106,7 @@ sync_arg="$(app_root_argument "$app_root")"
 sync_command="snails sync"
 [[ -n $sync_arg ]] && sync_command+=" $(shell_quote "$sync_arg")"
 [[ -f $MAIN_CANONICAL ]] || struct_fail "the installed CLI is missing its scaffold entry template (scaffold/main.rb) — reinstall or upgrade snails"
-[[ -f $WORKER_MAIN_CANONICAL && -f $WORKER_BIN_TEMPLATE ]] || struct_fail "the installed CLI is missing its worker entry templates (scaffold/worker_main.rb, scaffold/worker_bin.rb) — reinstall or upgrade snails"
+[[ -f $MAIN_WORKER_CANONICAL && -f $WORKER_BIN_TEMPLATE ]] || struct_fail "the installed CLI is missing its worker entry templates (scaffold/main_worker.rb, scaffold/worker_bin.rb) — reinstall or upgrade snails"
 
 errors=()
 
@@ -128,9 +128,9 @@ worker_generate_command="snails generate worker"
 [[ -n $sync_arg ]] && worker_generate_command+=" $(shell_quote "$sync_arg")"
 
 # 1b. the optional worker target: at most one bin/<app>-worker.rb, beside
-#     exactly one server bin, with the canonical worker_main.rb. The worker
+#     exactly one server bin, with the canonical main_worker.rb. The worker
 #     entry requires snails-core/boot/worker directly, so it never goes
-#     through the app-owned profile selection above. A worker_main.rb
+#     through the app-owned profile selection above. A main_worker.rb
 #     without its bin stub is half a target and fails the same way.
 worker_bins=()
 server_bin_names=()
@@ -154,18 +154,18 @@ if (( ${#worker_bins[@]} >= 1 )); then
   if [[ ! -f $app_root/$SNAILS_VENDOR_DIR/boot/worker.rb ]]; then
     errors+=("$SNAILS_VENDOR_DIR/boot/worker.rb: missing (the worker profile) — run: $sync_command to vendor the core")
   fi
-  if [[ ! -f $app_root/worker_main.rb ]]; then
-    errors+=("worker_main.rb: missing (the worker entry) — run: $worker_generate_command to stamp the worker target")
-  elif ! cmp -s "$WORKER_MAIN_CANONICAL" "$app_root/worker_main.rb"; then
-    errors+=("worker_main.rb: differs from the scaffold worker entry — app Snails::Main overrides belong in config/environment.rb, not the entry")
-    diff -u --label "scaffold/worker_main.rb" --label "app/worker_main.rb" "$WORKER_MAIN_CANONICAL" "$app_root/worker_main.rb" || true
+  if [[ ! -f $app_root/main_worker.rb ]]; then
+    errors+=("main_worker.rb: missing (the worker entry) — run: $worker_generate_command to stamp the worker target")
+  elif ! cmp -s "$MAIN_WORKER_CANONICAL" "$app_root/main_worker.rb"; then
+    errors+=("main_worker.rb: differs from the scaffold worker entry — app Snails::Main overrides belong in config/environment.rb, not the entry")
+    diff -u --label "scaffold/main_worker.rb" --label "app/main_worker.rb" "$MAIN_WORKER_CANONICAL" "$app_root/main_worker.rb" || true
   fi
   expected_worker_bin="$(sed "s/__APP_NAME__/${worker_app_name//&/\\&}/g" "$WORKER_BIN_TEMPLATE")"
   if [[ $(cat "$app_root/bin/$worker_bin_name") != "$expected_worker_bin" ]]; then
     errors+=("bin/$worker_bin_name: differs from the scaffold worker stub — restore it (see scaffold/worker_bin.rb)")
   fi
-elif [[ -f $app_root/worker_main.rb ]]; then
-  errors+=("worker_main.rb: present without a bin/<app>-worker.rb target — run: $worker_generate_command to complete the worker target, or delete worker_main.rb")
+elif [[ -f $app_root/main_worker.rb ]]; then
+  errors+=("main_worker.rb: present without a bin/<app>-worker.rb target — run: $worker_generate_command to complete the worker target, or delete main_worker.rb")
 fi
 
 # 1c. the boot entry is core-owned: the app root carries no boot.rb, and

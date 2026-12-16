@@ -374,11 +374,11 @@ chk "oneshot sync does not seed unloaded gen groups" $? 0
 mk_contract_app s-worker-target
 bash "$SR" s-worker-target >/dev/null
 mkdir -p s-worker-target/bin
-cp "$ROOT/scaffold/worker_main.rb" s-worker-target/worker_main.rb
+cp "$ROOT/scaffold/main_worker.rb" s-worker-target/main_worker.rb
 sed "s/__APP_NAME__/s-worker-target/g" "$ROOT/scaffold/worker_bin.rb" > s-worker-target/bin/s-worker-target-worker.rb
 bash "$V" s-worker-target >/dev/null
 chk "contract accepts a canonical worker target" $? 0
-echo '# drift' >> s-worker-target/worker_main.rb
+echo '# drift' >> s-worker-target/main_worker.rb
 bash "$V" s-worker-target >/dev/null 2>&1
 chk "contract refuses a drifted worker entry" $? 1
 

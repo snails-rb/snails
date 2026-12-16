@@ -6,7 +6,7 @@
 # App-specific `Snails::Main` overrides go in config/environment.rb, which
 # boot requires last (the last definition wins).
 #
-# Canonical copy: scaffold/worker_main.rb. Sync compares this file byte-for-byte.
+# Canonical copy: scaffold/main_worker.rb. Sync compares this file byte-for-byte.
 require_relative "snails-core/boot/worker"
 
 Snails::Main.start

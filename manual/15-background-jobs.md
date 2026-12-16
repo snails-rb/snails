@@ -100,7 +100,7 @@ Give the app a worker target:
 snails generate worker
 ```
 
-That stamps `bin/<app>-worker.rb` and `worker_main.rb`. `spin build` then produces both binaries into `build/bin/`, and `bin/build-binary` copies both into `build/`. Put the worker binary in the image with the line the generator prints:
+That stamps `bin/<app>-worker.rb` and `main_worker.rb`. `spin build` then produces both binaries into `build/bin/`, and `bin/build-binary` copies both into `build/`. Put the worker binary in the image with the line the generator prints:
 
 ```dockerfile
 COPY --from=app-build "/app/build/bin/<app>-worker" /usr/local/bin/app-worker
@@ -116,6 +116,8 @@ Run it as its own compose service — the same environment as the app service, n
 ```
 
 On the server service, set `WORKER_CONCURRENCY=0`. The server then enqueues into the queue and keeps its scheduler loop — recurrences reach the queue once, as they do with several server processes — but it does not drain. A separate worker process claims and runs the jobs.
+
+If you leave the setting unset, the server drains its own queue again. No job runs twice — the claim is atomic — but a long job can stall serving again, so the split you set up is not in effect.
 
 Two rules keep the split honest:
 
