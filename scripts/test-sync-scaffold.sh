@@ -369,6 +369,32 @@ chk "oneshot codegen seed is the lite list" $? 0
 [[ ! -f s-oneshot-codegen/gen/models.rb ]]
 chk "oneshot sync does not seed unloaded gen groups" $? 0
 
+# A server app with a worker target: the canonical worker entry and stub
+# pass, a drifted worker entry fails.
+mk_contract_app s-worker-target
+bash "$SR" s-worker-target >/dev/null
+mkdir -p s-worker-target/bin
+cp "$ROOT/scaffold/main_worker.rb" s-worker-target/main_worker.rb
+sed "s/__APP_NAME__/s-worker-target/g" "$ROOT/scaffold/worker_bin.rb" > s-worker-target/bin/s-worker-target-worker.rb
+grep -q '^Snails::Main::Worker.start$' "$ROOT/scaffold/main_worker.rb"
+chk "the worker entry calls the worker-scoped entry point" $? 0
+bash "$V" s-worker-target >/dev/null
+chk "contract accepts a canonical worker target" $? 0
+echo '# drift' >> s-worker-target/main_worker.rb
+bash "$V" s-worker-target >/dev/null 2>&1
+chk "contract refuses a drifted worker entry" $? 1
+
+# A server target whose name ends in -worker.rb is classified by its entry
+# require (../main), not by the suffix: the worker target beside it passes.
+mk_contract_app s-edge-worker
+bash "$SR" s-edge-worker >/dev/null
+mkdir -p s-edge-worker/bin
+printf '# server target\nrequire_relative "../main"\n' > s-edge-worker/bin/s-edge-worker.rb
+cp "$ROOT/scaffold/main_worker.rb" s-edge-worker/main_worker.rb
+sed "s/__APP_NAME__/s-edge-worker/g" "$ROOT/scaffold/worker_bin.rb" > s-edge-worker/bin/s-edge-worker-worker.rb
+bash "$V" s-edge-worker >/dev/null
+chk "contract accepts a server target named *-worker with a worker target" $? 0
+
 # DB adapter: the database configuration is the app's config/database.rb — app-owned,
 # never touched by sync, and the vendored core carries both backends
 # with no database configuration, so it is byte-identical across adapters. A tree without

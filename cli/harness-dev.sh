@@ -235,14 +235,23 @@ fi
 # database, which this profile does not have.
 # shellcheck source=boot-profile.sh
 source "$ENGINE_DIR/boot-profile.sh"
+# shellcheck source=targets.sh
+source "$ENGINE_DIR/targets.sh"
 BOOT_PROFILE="$(boot_profile_for "$SPIN_ROOT")" || exit 1
 if [[ $BOOT_PROFILE == oneshot ]]; then
   if ((FRESH)); then
     echo "[snails] --fresh recreates the development database; the oneshot profile has none" >&2
     exit 2
   fi
-  BINS=("$SPIN_ROOT"/bin/*.rb)
-  [[ ${#BINS[@]} -eq 1 ]] || { echo "[snails] expected exactly one bin/*.rb target: ${BINS[*]:-none}" >&2; exit 1; }
+  BINS=()
+  for candidate in "$SPIN_ROOT"/bin/*.rb; do
+    [[ -f $candidate ]] || continue
+    if is_worker_target "$candidate"; then
+      continue
+    fi
+    BINS+=("$candidate")
+  done
+  [[ ${#BINS[@]} -eq 1 ]] || { echo "[snails] expected exactly one server bin/*.rb target (worker targets excluded): ${BINS[*]:-none}" >&2; exit 1; }
   NAME="$(basename "${BINS[0]}" .rb)"
   BIN="$SPIN_ROOT/build/bin/$NAME"
   if ((SKIP_BUILD == 0)); then
@@ -363,8 +372,15 @@ check_pending_migrations
 #    (cli/generators.sh), so the compile sees the tree as it stands — and
 #    only when building: --skip-build serves the existing artifact and
 #    regenerates nothing.
-BINS=("$SPIN_ROOT"/bin/*.rb)
-[[ ${#BINS[@]} -eq 1 ]] || { echo "[snails] expected exactly one bin/*.rb target: ${BINS[*]:-none}" >&2; exit 1; }
+BINS=()
+for candidate in "$SPIN_ROOT"/bin/*.rb; do
+  [[ -f $candidate ]] || continue
+  if is_worker_target "$candidate"; then
+    continue
+  fi
+  BINS+=("$candidate")
+done
+[[ ${#BINS[@]} -eq 1 ]] || { echo "[snails] expected exactly one server bin/*.rb target (worker targets excluded): ${BINS[*]:-none}" >&2; exit 1; }
 NAME="$(basename "${BINS[0]}" .rb)"
 BIN="$SPIN_ROOT/build/bin/$NAME"
 if ((SKIP_BUILD == 0)); then
@@ -372,6 +388,17 @@ if ((SKIP_BUILD == 0)); then
   ( cd "$SPIN_ROOT" && spin build ) >&2
 fi
 [[ -x $BIN ]] || { echo "[snails] binary not found: $BIN (drop --skip-build or run spin build)" >&2; exit 1; }
+
+# A worker target rides along in development: `spin build` above built it
+# beside the server, and step 5 runs it next to a producer-only server so
+# the local loop matches the split deployment. Without the target, the
+# server drains its own queue as before.
+WORKER_BIN="$SPIN_ROOT/build/bin/$NAME-worker"
+HAS_WORKER=0
+if is_worker_target "$SPIN_ROOT/bin/$NAME-worker.rb"; then
+  HAS_WORKER=1
+  [[ -x $WORKER_BIN ]] || { echo "[snails] worker binary not found: $WORKER_BIN (drop --skip-build or run spin build)" >&2; exit 1; }
+fi
 
 # 5. Serve in the foreground. The port must be free first: a foreign
 #    listener would take the client's requests. dev.env, when present,
@@ -388,11 +415,54 @@ if [[ -f "$DEV_ENV_FILE" ]]; then
   set +a
 fi
 echo "[snails] serving $NAME on http://127.0.0.1:$PORT"
-# Hand the terminal to the binary: exec so Ctrl-C (and a caller's kill)
-# hit the server itself. Output is mirrored to the app tree's
-# tmp/development.log (append): the tmp/ is gitignored, so the log is local
-# state, never source.
+# Output is mirrored to the app tree's tmp/development.log (append): the
+# tmp/ is gitignored, so the log is local state, never source.
 LOG="$SPIN_ROOT/tmp/development.log"
 mkdir -p "$SPIN_ROOT/tmp"
 echo "[snails] log: tmp/development.log (append)"
+if ((HAS_WORKER)); then
+  # Both processes stay in the foreground process group, so Ctrl-C reaches
+  # them directly; the traps below forward a caller's signal to whichever
+  # process a targeted kill would miss, and stop the companion when the
+  # server ends on its own. The server runs producer-only: the worker
+  # child drains, exactly as in the split deployment.
+  echo "[snails] worker $NAME-worker alongside (server producer-only)"
+  worker_pid=""
+  server_pid=""
+  stop_both() {
+    local code="$1"
+    trap - INT TERM
+    if [[ -n $worker_pid ]]; then
+      kill -TERM "$worker_pid" 2>/dev/null || true
+    fi
+    if [[ -n $server_pid ]]; then
+      kill -TERM "$server_pid" 2>/dev/null || true
+    fi
+    if [[ -n $worker_pid ]]; then
+      wait "$worker_pid" 2>/dev/null || true
+    fi
+    if [[ -n $server_pid ]]; then
+      wait "$server_pid" 2>/dev/null || true
+    fi
+    exit "$code"
+  }
+  trap 'stop_both 130' INT
+  trap 'stop_both 0' TERM
+  "$WORKER_BIN" > >(tee -a "$LOG") 2>&1 &
+  worker_pid=$!
+  PORT="$PORT" WORKER_CONCURRENCY=0 "$BIN" "${BIN_ARGS[@]+"${BIN_ARGS[@]}"}" > >(tee -a "$LOG") 2>&1 &
+  server_pid=$!
+  # Signals sent to the process group (Ctrl-C, timeout) reach the children
+  # directly, so a child may already be gone when this cleanup runs; the
+  # cleanup must still exit with the intended status, not the first failed
+  # kill or wait.
+  code=0
+  wait "$server_pid" || code=$?
+  trap - INT TERM
+  kill -TERM "$worker_pid" 2>/dev/null || true
+  wait "$worker_pid" 2>/dev/null || true
+  exit "$code"
+fi
+# Hand the terminal to the binary: exec so Ctrl-C (and a caller's kill)
+# hit the server itself.
 PORT="$PORT" exec "$BIN" "${BIN_ARGS[@]+"${BIN_ARGS[@]}"}" > >(tee -a "$LOG") 2>&1

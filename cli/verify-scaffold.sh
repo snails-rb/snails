@@ -15,7 +15,11 @@
 #   1. the server entry (main.rb) matches scaffold/main.rb byte-for-byte
 #      — app Snails::Main overrides belong in config/environment.rb (the boot
 #      chain's last require)
-#   1b. no app-level boot.rb exists; the boot chain is core-owned at
+#   1b. the optional worker target: at most one bin/<app>-worker.rb beside
+#      the server bin, with main_worker.rb matching
+#      scaffold/main_worker.rb byte-for-byte and the bin stub matching
+#      scaffold/worker_bin.rb for the app name.
+#   1c. no app-level boot.rb exists; the boot chain is core-owned at
 #      snails-core/boot.rb and must be present in the vendored core. A
 #      test target helper that still requires the retired app boot is
 #      named too.
@@ -29,7 +33,8 @@
 #   3. the /up contract holds: config/routes.rb declares GET /up, and no
 #      app file requires the health controller (the core boot loads its
 #      definition — a stale require points at a deleted file). The oneshot
-#      profile serves no routes, so the declaration check skips it there.
+#      and worker profiles serve no routes, so the declaration check skips
+#      them there.
 #   4. Snails::HealthController is defined exactly once, in the vendored
 #      core (snails-core/snails/health_controller.rb); an app/** definition is
 #      the retired scaffold copy and must be deleted
@@ -49,7 +54,11 @@ source "$ENGINE_DIR/app-root.sh"
 source "$ENGINE_DIR/vendor-dir.sh"
 # shellcheck source=boot-profile.sh
 source "$ENGINE_DIR/boot-profile.sh"
+# shellcheck source=targets.sh
+source "$ENGINE_DIR/targets.sh"
 MAIN_CANONICAL="$ROOT/scaffold/main.rb"
+MAIN_WORKER_CANONICAL="$ROOT/scaffold/main_worker.rb"
+WORKER_BIN_TEMPLATE="$ROOT/scaffold/worker_bin.rb"
 CORE_HEALTH_RB="$SNAILS_VENDOR_DIR/snails/health_controller.rb"
 # The core boot chain's require-all files — one file per folder group.
 # Each app's file lists its own classes, so the contract only requires that
@@ -99,6 +108,7 @@ sync_arg="$(app_root_argument "$app_root")"
 sync_command="snails sync"
 [[ -n $sync_arg ]] && sync_command+=" $(shell_quote "$sync_arg")"
 [[ -f $MAIN_CANONICAL ]] || struct_fail "the installed CLI is missing its scaffold entry template (scaffold/main.rb) — reinstall or upgrade snails"
+[[ -f $MAIN_WORKER_CANONICAL && -f $WORKER_BIN_TEMPLATE ]] || struct_fail "the installed CLI is missing its worker entry templates (scaffold/main_worker.rb, scaffold/worker_bin.rb) — reinstall or upgrade snails"
 
 errors=()
 
@@ -116,7 +126,54 @@ elif ! cmp -s "$main_rb" "$MAIN_CANONICAL"; then
   diff -u --label "scaffold/main.rb" --label "app/main.rb" "$MAIN_CANONICAL" "$main_rb" || true
 fi
 
-# 1b. the boot entry is core-owned: the app root carries no boot.rb, and
+worker_generate_command="snails generate worker"
+[[ -n $sync_arg ]] && worker_generate_command+=" $(shell_quote "$sync_arg")"
+
+# 1b. the optional worker target: at most one worker bin entry, beside one
+#     server bin, with the canonical main_worker.rb. The worker entry requires
+#     snails-core/boot/worker directly, so it never goes through the
+#     app-owned profile selection above. A main_worker.rb without its bin stub
+#     is half a target and fails the same way.
+worker_bins=()
+server_bin_names=()
+for candidate in "$app_root"/bin/*.rb; do
+  [[ -f $candidate ]] || continue
+  if is_worker_target "$candidate"; then
+    worker_bins+=("$(basename "$candidate")")
+  else
+    server_bin_names+=("$(basename "$candidate" .rb)")
+  fi
+done
+if (( ${#worker_bins[@]} > 1 )); then
+  errors+=("bin/: at most one worker target is allowed (found: ${worker_bins[*]}) — remove the extra worker bin entries")
+fi
+if (( ${#server_bin_names[@]} > 1 )); then
+  errors+=("bin/: at most one server target is allowed (found: ${server_bin_names[*]}) — remove the extra bin/*.rb targets")
+fi
+if (( ${#worker_bins[@]} >= 1 )); then
+  worker_bin_name="${worker_bins[0]}"
+  worker_app_name="${worker_bin_name%-worker.rb}"
+  if (( ${#server_bin_names[@]} == 1 )) && [[ $worker_app_name != "${server_bin_names[0]}" ]]; then
+    errors+=("bin/$worker_bin_name: the worker target must be named after the server target (${server_bin_names[0]}-worker.rb) — rename it or remove it")
+  fi
+  if [[ ! -f $app_root/$SNAILS_VENDOR_DIR/boot/worker.rb ]]; then
+    errors+=("$SNAILS_VENDOR_DIR/boot/worker.rb: missing (the worker profile) — run: $sync_command to vendor the core")
+  fi
+  if [[ ! -f $app_root/main_worker.rb ]]; then
+    errors+=("main_worker.rb: missing (the worker entry) — run: $worker_generate_command to stamp the worker target")
+  elif ! cmp -s "$MAIN_WORKER_CANONICAL" "$app_root/main_worker.rb"; then
+    errors+=("main_worker.rb: differs from the scaffold worker entry — worker overrides belong in config/environment.rb as Snails::Main::Worker, not the entry")
+    diff -u --label "scaffold/main_worker.rb" --label "app/main_worker.rb" "$MAIN_WORKER_CANONICAL" "$app_root/main_worker.rb" || true
+  fi
+  expected_worker_bin="$(sed "s/__APP_NAME__/${worker_app_name//&/\\&}/g" "$WORKER_BIN_TEMPLATE")"
+  if [[ $(cat "$app_root/bin/$worker_bin_name") != "$expected_worker_bin" ]]; then
+    errors+=("bin/$worker_bin_name: differs from the scaffold worker stub — restore it (see scaffold/worker_bin.rb)")
+  fi
+elif [[ -f $app_root/main_worker.rb ]]; then
+  errors+=("main_worker.rb: present without a worker bin entry — run: $worker_generate_command to complete the worker target, or delete main_worker.rb")
+fi
+
+# 1c. the boot entry is core-owned: the app root carries no boot.rb, and
 #     the vendored core carries snails-core/boot.rb. The boot entry selects
 #     the app-owned config/boot.rb profile; its target profile file is
 #     core-owned. A test helper that still names the retired app boot is
@@ -228,8 +285,8 @@ for rel in gen/controllers.rb config/routes.rb; do
   fi
 done
 
-if [[ $boot_profile_name == oneshot ]]; then
-  : # the oneshot profile serves no routes — no /up declaration to check
+if [[ $boot_profile_name == oneshot || $boot_profile_name == worker ]]; then
+  : # these profiles serve no routes — no /up declaration to check
 elif [[ -f $routes ]]; then
   # A GET /up row is written either as Route.new("GET", "/up", ...) or
   # through a verb helper: bare `get "/up"` or `get("/up", ...)`.

@@ -6,6 +6,7 @@ module ActiveJob
     def self.register_interval: (Integer seconds, ^(Integer occurrence) -> void work) -> void
     def self.register_cron: (Snails::Cron cron, ^(Integer occurrence) -> void work) -> void
     def self.run_periodic: (?Integer now) -> void
+    def self.request_stop: () -> void
     def self.run: () -> void
   end
 end

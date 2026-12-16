@@ -53,7 +53,7 @@ snails new exporter --oneshot
 
 ## Everyday commands
 
-`snails generate` adds the files a feature needs. `job_queue` is the only generator:
+`snails generate` adds the files a feature needs:
 
 ```text
 Usage: snails generate <generator> [<app_root>]
@@ -62,11 +62,15 @@ Generate code into an app tree.
 
 Generators:
   job_queue  Add the DB-backed job queue migration and wiring
+  worker     Add the out-of-process worker target (bin/<app>-worker.rb)
 
 Examples:
   snails generate job_queue
+  snails generate worker
   snails g job_queue
 ```
+
+`worker` stamps the worker entry (`bin/<app>-worker.rb` and `main_worker.rb`) into a server app and prints the wiring that stays yours: the Dockerfile copy line, the compose service, and the server's producer-only setting. [Background Jobs](15-background-jobs.md) and [Deploying](25-deploying.md) cover the split.
 
 `snails migrate status` shows where the database stands:
 

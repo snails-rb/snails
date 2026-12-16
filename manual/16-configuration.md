@@ -170,7 +170,7 @@ The table lists the variables Snails reads. Your app's variables are read in `co
 | `DATABASE_POOL_TIMEOUT_MS` | PostgreSQL | Checkout wait before `ConnectionTimeout`. Default `5000` |
 | `DATABASE_IDLE_TIMEOUT_MS` | PostgreSQL | Idle connection lifetime. Default `300000` |
 | `DATABASE_MAX_LIFETIME_MS` | PostgreSQL | Connection lifetime. Default `1800000` |
-| `WORKER_CONCURRENCY` | server | Job worker threads. Default `1` |
+| `WORKER_CONCURRENCY` | server, worker | Job worker threads per process. Default `1`. On the server binary, `0` runs producer-only: the server enqueues into the DB queue and a worker process drains it. The worker binary refuses `0` |
 | `PG_CONTAINER_NAME`, `PG_PORT`, `PG_DATABASE` | local development | Overrides for the PostgreSQL dev container |
 | `POSTGRES_PASSWORD` | compose | Password shared by `PG_URL` and the database container |
 | `PUID`, `PGID` | compose | Container user ids, so the `./storage` mount stays yours |

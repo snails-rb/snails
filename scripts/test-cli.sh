@@ -1998,6 +1998,12 @@ bash "$CLI" help 2>&1 | grep -q 'generate.*(g)'
 chk "overview documents the generate alias" $? 0
 bash "$CLI" generate 2>&1 | grep -q 'job_queue'
 chk "generate lists job_queue" $? 0
+bash "$CLI" generate 2>&1 | grep -q 'worker'
+chk "generate lists worker" $? 0
+bash "$CLI" help generate worker 2>&1 | grep -q '^Usage: snails generate worker'
+chk "worker generator help is command-specific" $? 0
+bash "$CLI" generate worker --help >/dev/null 2>&1
+chk "generate worker --help exits 0" $? 0
 bash "$CLI" generate bogus >/dev/null 2>&1
 chk "generate refuses an unknown generator" $? 2
 bash "$CLI" generate >/dev/null 2>&1

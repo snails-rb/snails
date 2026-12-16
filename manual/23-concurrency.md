@@ -23,7 +23,7 @@ The default gives two OS workers plus main on a two-core host and more on larger
 
 Each process has its own pool. `DATABASE_POOL_SIZE` sets its size (default `8`). A request checks out a connection on its first database access and releases it at the request boundary. On SQLite the pool is split into shards so green threads don't contend on one mutex. On PostgreSQL every connection is a libpq session.
 
-Size the pool for the work that can touch the database at the same time: green threads plus `WORKER_CONCURRENCY` worker threads. A pool that is too small doesn't corrupt anything. It makes a checkout wait. On PostgreSQL the wait ends as `Sqlx::ConnectionTimeout` after `DATABASE_POOL_TIMEOUT_MS` (default 5000). On SQLite a writer waits on the database lock up to `DATABASE_BUSY_TIMEOUT_MS` (default 5000) and then raises `Sqlx::Busy`.
+Size the pool for the work that can touch the database at the same time: green threads plus `WORKER_CONCURRENCY` worker threads. A pool that is too small doesn't corrupt anything. It makes a checkout wait. On PostgreSQL the wait ends as `Sqlx::ConnectionTimeout` after `DATABASE_POOL_TIMEOUT_MS` (default 5000). On SQLite a writer waits on the database lock up to `DATABASE_BUSY_TIMEOUT_MS` (default 5000) and then raises `Sqlx::Busy`. Each process sizes its own pool: a split deployment runs one pool in the server container and one in the worker container, and on PostgreSQL the two together must fit `max_connections`.
 
 A request that never touches a model never checks out a connection, which is why `GET /up` stays cheap even under load.
 
@@ -47,7 +47,7 @@ A job that runs one long database statement holds its OS worker for the whole st
 
 `SPINEL_WORKERS` reserves a worker for serving. The count includes the main thread, and connections and job workers use the remaining OS workers. A process that serves and runs jobs needs at least three (`N-1 = 2`). On a two-core or larger host the default already provides that (main plus one OS worker per core). Only a one-core host needs `SPINEL_WORKERS=3` set explicitly. The database adapters declare their calls `blocking: true`. A garbage collection pause doesn't wait for the worker running one, and the second OS worker keeps answering while the statement runs.
 
-That still leaves one gap: a connection held by the busy worker waits for the statement, and every green thread stays on the worker it first ran on. A health check that reaches that worker times out even though the process is otherwise healthy. When a job can run for minutes, give it its own process or container instead of sharing the serving one.
+That still leaves one gap: a connection held by the busy worker waits for the statement, and every green thread stays on the worker it first ran on. A health check that reaches that worker times out even though the process is otherwise healthy. When a job can run for minutes, give it its own process or container instead of sharing the serving one — the app builds a worker binary for exactly that (`snails generate worker`), and the server runs producer-only with `WORKER_CONCURRENCY=0`. [Background Jobs](15-background-jobs.md) covers the split.
 
 ## What is shared
 

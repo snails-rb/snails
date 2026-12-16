@@ -345,9 +345,11 @@ while [[ $app_root == */ && $app_root != / ]]; do
   app_root="${app_root%/}"
 done
 
-# The oneshot profile declares no routes, so there is nothing to generate:
-# exit before the route-table check, without touching the output file.
-if [[ "$(boot_profile_for "$app_root" 2>/dev/null || true)" == oneshot ]]; then
+# The oneshot and worker profiles declare no routes, so there is nothing
+# to generate: exit before the route-table check, without touching the
+# output file.
+profile_name="$(boot_profile_for "$app_root" 2>/dev/null || true)"
+if [[ $profile_name == oneshot || $profile_name == worker ]]; then
   exit 0
 fi
 

@@ -55,6 +55,10 @@ die() {
   exit 1
 }
 
+ENGINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=targets.sh
+source "$ENGINE_DIR/targets.sh"
+
 # Lexical absolute-path resolution — like `File.expand_path`, with explicit
 # `~` handling: `.`/`..` and duplicate slashes are removed, nothing has to
 # exist, and symlinks are left alone.
@@ -217,15 +221,22 @@ for arg in "$@"; do
   esac
 done
 
-# The server entry is the single bin/*.rb target `spin build` would compile.
-# The generated entry lives under <app_root>/test/build, so the target is
-# reachable as ../../bin/<name>.rb only while the spin root is the app root.
+# The server entry is the single non-worker bin/*.rb target `spin build`
+# would compile. A worker target is a second compile root the test bundle
+# never enters. The generated entry lives under <app_root>/test/build, so
+# the target is reachable as ../../bin/<name>.rb only while the spin root is
+# the app root.
 if (( SERVER_ENTRY )); then
   [[ $SPIN_ROOT == "$APP_ROOT" ]] || die "--server-entry requires the spin root to be the app root (spin root $SPIN_ROOT, app root $APP_ROOT)"
-  shopt -s nullglob
-  server_bins=("$SPIN_ROOT"/bin/*.rb)
-  shopt -u nullglob
-  (( ${#server_bins[@]} == 1 )) || die "expected exactly one bin/*.rb target for the server entry: ${server_bins[*]:-none}"
+  server_bins=()
+  for candidate in "$SPIN_ROOT"/bin/*.rb; do
+    [[ -f $candidate ]] || continue
+    if is_worker_target "$candidate"; then
+      continue
+    fi
+    server_bins+=("$candidate")
+  done
+  (( ${#server_bins[@]} == 1 )) || die "expected exactly one server bin/*.rb target (worker targets excluded): ${server_bins[*]:-none}"
   SERVER_TARGET="$(basename "${server_bins[0]}" .rb)"
 fi
 

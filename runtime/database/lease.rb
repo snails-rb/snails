@@ -27,8 +27,8 @@ module Sqlx
     end
 
     # Whether every database access now needs a `with_connection` scope. One-way,
-    # per process: `Snails::Main.start` flips it before the server runs, while
-    # boot code and single-fiber tests keep the fallback.
+    # per process: the server and worker entries flip it before their loops run,
+    # while boot code and single-fiber tests keep the fallback.
     @lease_required = false
 
     # run the block inside a connection lease scope and hand back its value. The

@@ -19,6 +19,8 @@ source "$ENGINE_DIR/native-libs.sh"
 export_native_library_paths
 # shellcheck source=generators.sh
 source "$ENGINE_DIR/generators.sh"
+# shellcheck source=targets.sh
+source "$ENGINE_DIR/targets.sh"
 
 if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
   echo "usage: snails build-binary [<repo_root>]"
@@ -72,3 +74,14 @@ cp "$APP_ROOT/build/bin/$APP_NAME" "$APP_ROOT/build/$APP_NAME"
 chmod +x "$APP_ROOT/build/$APP_NAME"
 
 echo "[snails] binary ready: $APP_ROOT/build/$APP_NAME"
+
+worker_target="$APP_ROOT/bin/$APP_NAME-worker.rb"
+if is_worker_target "$worker_target"; then
+  [[ -x "$APP_ROOT/build/bin/$APP_NAME-worker" ]] || {
+    echo "[snails] spin build did not produce build/bin/$APP_NAME-worker — check the build output and the worker target" >&2
+    exit 1
+  }
+  cp "$APP_ROOT/build/bin/$APP_NAME-worker" "$APP_ROOT/build/$APP_NAME-worker"
+  chmod +x "$APP_ROOT/build/$APP_NAME-worker"
+  echo "[snails] worker binary ready: $APP_ROOT/build/$APP_NAME-worker"
+fi

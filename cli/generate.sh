@@ -3,7 +3,15 @@
 # an app tree. The generator names the feature, and the written files belong
 # to the app tree.
 #
-# One generator ships today:
+# Two generators ship today:
+#
+#   worker — the out-of-process job runner target. Writes the worker entry
+#           (bin/<app>-worker.rb from scaffold/worker_bin.rb, with the app
+#           name substituted) and the canonical main_worker.rb. Then prints
+#           the wiring that stays app-owned: the Dockerfile copy line, the
+#           compose service, and the server's producer-only setting. The
+#           entry files belong to the app tree once written; verify-scaffold
+#           holds main_worker.rb byte-for-byte against scaffold/.
 #
 #   job_queue — the database-backed job queue. Writes the migration file
 #           (db/migrate/<UTC version>_create_snails_queue[.pg].sql) and
@@ -23,7 +31,7 @@
 # mean the app owns its own history.
 #
 # Usage:
-#   bash cli/generate.sh job_queue [<app_root>]
+#   bash cli/generate.sh job_queue|worker [<app_root>]
 #   <app_root> omitted resolves through cli/app-root.sh (nearest
 #   database configuration at or above $PWD; outside the app, pass it).
 #
@@ -39,6 +47,10 @@ GEN_SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$GEN_SCRIPTS/app-root.sh"
 # shellcheck source=database-adapter.sh
 source "$GEN_SCRIPTS/database-adapter.sh"
+# shellcheck source=boot-profile.sh
+source "$GEN_SCRIPTS/boot-profile.sh"
+# shellcheck source=pins.sh
+source "$GEN_SCRIPTS/pins.sh"
 
 QUEUE_TEMPLATE_SQLITE="create_snails_queue.sql"
 QUEUE_TEMPLATE_PG="create_snails_queue.pg.sql"
@@ -52,14 +64,14 @@ die() {
 
 generator="${1:-}"
 case "$generator" in
-  "")  die 2 "usage: snails generate <generator> [<app_root>] — generators: job_queue" ;;
-  job_queue) shift ;;
-  *)   die 2 "unknown generator: $generator — generators: job_queue" ;;
+  "")  die 2 "usage: snails generate <generator> [<app_root>] — generators: job_queue, worker" ;;
+  job_queue|worker) shift ;;
+  *)   die 2 "unknown generator: $generator — generators: job_queue, worker" ;;
 esac
 
 app_root="${1:-}"
 if (($# > 1)); then
-  die 2 "usage: snails generate job_queue [<app_root>]"
+  die 2 "usage: snails generate $generator [<app_root>]"
 fi
 if [[ -z $app_root ]]; then
   app_root="$(resolve_app_root '[snails]' '<app_root>')" || exit 2
@@ -69,6 +81,60 @@ else
   app_root="$(app_root_for "$app_root")"
 fi
 [[ -d $app_root ]] || die 2 "no such app root: $app_root — pass the app root (the directory with pins.toml)"
+
+if [[ $generator == worker ]]; then
+  boot_profile="$(boot_profile_for "$app_root" 2>/dev/null || true)"
+  if [[ $boot_profile == oneshot ]]; then
+    die 2 "the oneshot profile has no database or job queue — a worker target needs a server app"
+  fi
+  if [[ $boot_profile == worker ]]; then
+    die 2 "this app already boots as a worker (config/boot.rb selects the worker profile) — no second target to add"
+  fi
+  pins_file="$(pins_discover "$app_root")"
+  [[ -n $pins_file ]] || die 2 "no pins file at or above $app_root — add pins.toml (snails new stamps one)"
+  app_name="$(pins_get "$pins_file" APP_NAME '[snails]')" || exit 1
+  [[ -n $app_name ]] || die 1 "pins.toml is missing APP_NAME — the worker target is named from it"
+
+  main_worker_template="$GEN_SCRIPTS/../scaffold/main_worker.rb"
+  worker_bin_template="$GEN_SCRIPTS/../scaffold/worker_bin.rb"
+  [[ -f $main_worker_template && -f $worker_bin_template ]] || die 1 "the installed CLI is missing its worker entry templates (scaffold/main_worker.rb, scaffold/worker_bin.rb) — reinstall or upgrade snails"
+
+  main_worker_rel="main_worker.rb"
+  worker_bin_rel="bin/${app_name}-worker.rb"
+  app_name_sed="${app_name//&/\\&}"
+  app_name_sed="${app_name_sed//\//\\/}"
+  expected_bin="$(sed "s/__APP_NAME__/${app_name_sed}/g" "$worker_bin_template")"
+
+  # Drift is a hard stop, never an overwrite: both files are canonical once
+  # stamped, and verify-scaffold holds them to the same bytes.
+  if [[ -f $app_root/$main_worker_rel ]] && ! cmp -s "$main_worker_template" "$app_root/$main_worker_rel"; then
+    die 1 "$main_worker_rel differs from the scaffold entry — restore it from scaffold/main_worker.rb (worker overrides belong in config/environment.rb as Snails::Main::Worker)"
+  fi
+  if [[ -f $app_root/$worker_bin_rel ]] && [[ "$(cat "$app_root/$worker_bin_rel")" != "$expected_bin" ]]; then
+    die 1 "$worker_bin_rel differs from the scaffold stub — restore it (run: snails generate worker on a tree without the file)"
+  fi
+
+  if [[ -f $app_root/$worker_bin_rel && -f $app_root/$main_worker_rel ]]; then
+    echo "[snails] worker target already present: $worker_bin_rel + $main_worker_rel — nothing to do"
+    exit 0
+  fi
+
+  mkdir -p "$app_root/bin"
+  if [[ ! -f $app_root/$main_worker_rel ]]; then
+    cp "$main_worker_template" "$app_root/$main_worker_rel"
+  fi
+  if [[ ! -f $app_root/$worker_bin_rel ]]; then
+    printf '%s\n' "$expected_bin" > "$app_root/$worker_bin_rel"
+  fi
+
+  echo "[snails] worker target added: $worker_bin_rel + $main_worker_rel"
+  echo "next steps — put the worker binary in the image (Dockerfile, after the server binary copy):"
+  echo "  COPY --from=app-build \"/app/build/bin/${app_name}-worker\" /usr/local/bin/app-worker"
+  echo "then add a worker service to compose: command /usr/local/bin/app-worker, no ports,"
+  echo "  and disable the image's /up healthcheck on it with healthcheck: disable: true"
+  echo "the server service runs producer-only: WORKER_CONCURRENCY=0 (needs a serializing queue adapter in config/environment.rb)"
+  exit 0
+fi
 
 adapter="$(database_adapter_for "$app_root")" || exit 2
 

@@ -5,10 +5,11 @@ A Snails app runs as a server app or a one-shot app. The difference is what trig
 | Type | Triggered by | Runs as | Database | You check |
 |---|---|---|---|---|
 | Server app | an HTTP request | a long-running process | yes | the HTTP response |
+| Worker target | the app's queue | a long-running process (second binary, same app) | only with the DB queue | the job's log or queue record |
 | One-shot app | cron, a timer, CI, or a person at a shell | a short-lived process | no | the exit code |
 | Job | the app's queue | inside the server process | only with the DB queue | the job's log or queue record |
 
-A job is not a separate app; it is work inside the server, and [Background Jobs](15-background-jobs.md) covers its contract.
+A job is not a separate app; it is work inside the app, and [Background Jobs](15-background-jobs.md) covers its contract — including running it in a worker process instead of the server process.
 
 A one-off command an operator runs against the app's own data is not on this list. Work the app schedules itself belongs to jobs. Snails has no command for a one-off operator task. A separate app can't reach the app's data, so keep the command in the app.
 

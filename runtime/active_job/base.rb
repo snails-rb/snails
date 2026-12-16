@@ -121,8 +121,10 @@ module ActiveJob
   end
 
   # declare that an executor exists in this process; `enqueue` queues only after
-  # this. `Snails::Main.start` calls it once at boot, so the switch is one-way:
-  # there is no unregister.
+  # this. The server and worker entries call it once at boot, so the switch is
+  # one-way: there is no unregister. In a producer-only server process the
+  # executor is registered but no drain loop runs — the jobs wait in the
+  # serializing adapter for a worker process to claim them.
   #
   # @return [void]
   def self.register_executor

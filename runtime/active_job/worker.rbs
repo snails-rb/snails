@@ -2,6 +2,7 @@ module ActiveJob
   module Worker
     POLL_INTERVAL: Float
 
+    def self.request_stop: () -> void
     def self.run: () -> void
   end
 end
