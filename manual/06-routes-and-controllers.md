@@ -38,7 +38,10 @@ resources("/devices", Api::DevicesController, format: :json, only: [:create, :sh
 
 `resources` also takes a `constraints:` keyword; [Path constraints](#path-constraints) covers it.
 
-An action outside `:index`, `:create`, `:show`, `:update`, and `:destroy` is refused when the route table is built, so a typo can't silently remove a route. The `format:` keyword forces the request format for every entry. The common `:json` value matches the API default. The positional forms of these two arguments are deprecated and will be removed in 1.8.0.
+An action outside `:index`, `:create`, `:show`, `:update`, and `:destroy` is refused when the route table is built, so a typo can't silently remove a route. The `format:` keyword forces the request format for every entry. The common `:json` value matches the API default.
+
+> [!WARNING]
+> The positional forms of these two arguments are deprecated and will be removed in 1.8.0.
 
 A route matches the GET entry for a HEAD request too. The action sees `request.head?` and the server sends the status and headers without the body. A known extension on the last path segment — `/posts.json` — matches the `/posts` entry and sets `params["format"]`.
 
