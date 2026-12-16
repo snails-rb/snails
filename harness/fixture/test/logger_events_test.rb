@@ -90,6 +90,7 @@ class LoggerEventsTest < TestBase
     assert_equal Snails.version, record.resource["snails.version"]
     assert_equal Snails.rev, record.resource["snails.rev"]
     assert_equal 1, record.resource["snails.log.schema_version"]
+    assert_equal "server", record.fields["snails.role"]
     assert_equal 3000, record.fields["snails.port"]
     assert_equal 1, record.fields["snails.workers"]
     assert_equal true, record.fields["snails.queue_adapter"].include?("ProcessQueue")

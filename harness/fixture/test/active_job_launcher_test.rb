@@ -102,7 +102,10 @@ class JobLauncherTest < TestBase
   # A stop request ends the drain loop after its current unit: the worker
   # entry joins the loop threads `start` returned, so the thread is dead
   # after the join instead of running to process exit. A request that arrives
-  # during the poll sleep does not claim another drain either.
+  # during the poll sleep does not claim another drain either. The stop flags
+  # are one-way process state (like executor registration); spin-test runs
+  # each case file in a fresh process, which is the isolation boundary this
+  # case relies on — no later case in this file starts a loop.
   def test_request_stop_ends_the_drain_loop_without_another_drain
     ActiveJob.queue_adapter = StopProbeAdapter
     StopProbeAdapter::CALLS.clear
@@ -112,6 +115,14 @@ class JobLauncherTest < TestBase
     thread.join
     assert_equal false, thread.alive?
     assert_equal 0, StopProbeAdapter::CALLS.length
+    # One-way: loops started after the request end immediately instead of
+    # running until some reset that does not exist.
+    worker = Thread.new { ActiveJob::Worker.run }
+    scheduler = Thread.new { ActiveJob::Scheduler.run }
+    worker.join
+    scheduler.join
+    assert_equal false, worker.alive?
+    assert_equal false, scheduler.alive?
   end
 end
 

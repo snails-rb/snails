@@ -14,7 +14,7 @@ Every request, job, and process event leaves a structured record you can read in
 Follow it with `tail -f tmp/development.log` while you work. The process announces itself once at boot:
 
 ```text
-I, [2026-11-11T21:14:24.183629Z #73371]  INFO -- : event.name=process.started snails.port=3000 snails.workers=1 snails.queue_adapter=ActiveJob::ProcessQueue snails.worker_concurrency=1 snails.db_adapter=SQLite body=process myapp started on port 3000
+I, [2026-11-11T21:14:24.183629Z #73371]  INFO -- : event.name=process.started snails.role=server snails.port=3000 snails.workers=1 snails.queue_adapter=ActiveJob::ProcessQueue snails.worker_concurrency=1 snails.db_adapter=SQLite body=process myapp started on port 3000
 ```
 
 ## What a request leaves
@@ -65,6 +65,6 @@ Remote delivery is off until a transport is set. A delivery failure is reported 
 
 ## Job and scheduler events
 
-Jobs write `job.started`, `job.finished`, `job.deferred`, and `job.failed` with the job name, run id, attempt count, and duration. `job.deferred` is a warning for a row the running binary can't execute. The row waits in pending for another process to pick it up. The worker and scheduler loops write `worker.drain_failed`, `worker.loop_stopped`, `scheduler.callback_failed`, `scheduler.run_failed`, and `scheduler.loop_stopped` when their units fail. Those events include the pid and the exception, so a bad job or callback is visible without a request. A standalone worker process (see [Background Jobs](15-background-jobs.md)) logs its `process.started` record with `snails.role=worker` and no port fields; when one of its loops stops, the process exits non-zero after the `worker.loop_stopped` record.
+Jobs write `job.started`, `job.finished`, `job.deferred`, and `job.failed` with the job name, run id, attempt count, and duration. `job.deferred` is a warning for a row the running binary can't execute. The row waits in pending for another process to pick it up. The worker and scheduler loops write `worker.drain_failed`, `worker.loop_stopped`, `scheduler.callback_failed`, `scheduler.run_failed`, and `scheduler.loop_stopped` when their units fail. Those events include the pid and the exception, so a bad job or callback is visible without a request. A standalone worker process (see [Background Jobs](15-background-jobs.md)) logs its `process.started` record with `snails.role=worker` and no port fields; when one of its loops stops, the loop's own `worker.loop_stopped` or `scheduler.loop_stopped` record comes first, then a `process.stopped` record naming `snails.loop_role`, and the process exits non-zero.
 
 [Local Development](22-local-development.md) covers the run loop. [Error Handling](20-error-handling.md) covers which failures become a 500. [Tracing](31-tracing.md) covers the trace ids on records and spans.

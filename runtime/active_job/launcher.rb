@@ -66,6 +66,9 @@ module ActiveJob
     # ask both loops to end after the unit they are running. The worker
     # process entry calls this on shutdown and then joins the threads
     # `start` returned, so a claimed job finishes before the process exits.
+    # The request is one-way: the stop flags never reset, so a loop started
+    # afterwards ends immediately. That mirrors executor registration, and
+    # spin-test's fresh process per case file is the isolation boundary.
     #
     # @return [void]
     def self.request_stop
