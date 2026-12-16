@@ -2,9 +2,12 @@ ROOT 0
 SOURCE_FILE scaffold/full/config/routes.rb
 FILE 0 scaffold/full/config/routes.rb
 N 0 ProgramNode
+S 0 file_path /home/surimkim/Work/snails-rb/snails/scaffold/full/config/routes.rb
+S 0 load_root /home/surimkim/Work/snails-rb/snails/.spinel/toolchain/lib
 I 0 node_line 9
 I 0 node_file 0
 I 0 node_col 0
+I 0 load_file 0
 R 0 statements 1
 N 1 StatementsNode
 I 1 node_line 9
@@ -50,7 +53,7 @@ I 8 node_file 0
 I 8 node_col 4
 R 8 parameters -1
 R 8 body 9
-R 8 receiver 31
+R 8 receiver 29
 N 9 StatementsNode
 I 9 node_line 12
 I 9 node_file 0
@@ -60,7 +63,7 @@ N 10 ArrayNode
 I 10 node_line 12
 I 10 node_file 0
 I 10 node_col 6
-A 10 elements 11,17,24
+A 10 elements 11,17,23
 N 11 CallNode
 S 11 name get
 I 11 node_line 13
@@ -97,89 +100,79 @@ S 16 value show
 I 16 node_line 13
 I 16 node_file 0
 I 16 node_col 45
-N 17 SplatNode
+N 17 CallNode
+S 17 name resources
 I 17 node_line 14
 I 17 node_file 0
 I 17 node_col 8
-R 17 expression 18
-N 18 CallNode
-S 18 name resources
+I 17 ignore_visibility 1
+R 17 receiver -1
+R 17 arguments 18
+R 17 block -1
+N 18 ArgumentsNode
 I 18 node_line 14
 I 18 node_file 0
-I 18 node_col 9
-I 18 ignore_visibility 1
-R 18 receiver -1
-R 18 arguments 19
-R 18 block -1
-N 19 ArgumentsNode
+I 18 node_col 18
+A 18 arguments 19,20,22
+N 19 StringNode
+S 19 content /posts
 I 19 node_line 14
 I 19 node_file 0
-I 19 node_col 19
-A 19 arguments 20,21,23
-N 20 StringNode
-S 20 content /posts
+I 19 node_col 18
+I 19 fzl 1
+N 20 ConstantPathNode
+S 20 name PostsController
 I 20 node_line 14
 I 20 node_file 0
-I 20 node_col 19
-I 20 fzl 1
-N 21 ConstantPathNode
-S 21 name PostsController
+I 20 node_col 28
+R 20 parent 21
+N 21 ConstantReadNode
+S 21 name Api
 I 21 node_line 14
 I 21 node_file 0
-I 21 node_col 29
-R 21 parent 22
-N 22 ConstantReadNode
-S 22 name Api
+I 21 node_col 28
+N 22 SymbolNode
+S 22 value json
 I 22 node_line 14
 I 22 node_file 0
-I 22 node_col 29
-N 23 SymbolNode
-S 23 value json
-I 23 node_line 14
+I 22 node_col 50
+N 23 CallNode
+S 23 name resources
+I 23 node_line 15
 I 23 node_file 0
-I 23 node_col 51
-N 24 SplatNode
+I 23 node_col 8
+I 23 ignore_visibility 1
+R 23 receiver -1
+R 23 arguments 24
+R 23 block -1
+N 24 ArgumentsNode
 I 24 node_line 15
 I 24 node_file 0
-I 24 node_col 8
-R 24 expression 25
-N 25 CallNode
-S 25 name resources
+I 24 node_col 18
+A 24 arguments 25,26,28
+N 25 StringNode
+S 25 content /posts/:post_id/comments
 I 25 node_line 15
 I 25 node_file 0
-I 25 node_col 9
-I 25 ignore_visibility 1
-R 25 receiver -1
-R 25 arguments 26
-R 25 block -1
-N 26 ArgumentsNode
+I 25 node_col 18
+I 25 fzl 1
+N 26 ConstantPathNode
+S 26 name CommentsController
 I 26 node_line 15
 I 26 node_file 0
-I 26 node_col 19
-A 26 arguments 27,28,30
-N 27 StringNode
-S 27 content /posts/:post_id/comments
+I 26 node_col 46
+R 26 parent 27
+N 27 ConstantReadNode
+S 27 name Api
 I 27 node_line 15
 I 27 node_file 0
-I 27 node_col 19
-I 27 fzl 1
-N 28 ConstantPathNode
-S 28 name CommentsController
+I 27 node_col 46
+N 28 SymbolNode
+S 28 value json
 I 28 node_line 15
 I 28 node_file 0
-I 28 node_col 47
-R 28 parent 29
-N 29 ConstantReadNode
-S 29 name Api
-I 29 node_line 15
+I 28 node_col 71
+N 29 SelfNode
+I 29 node_line 11
 I 29 node_file 0
-I 29 node_col 47
-N 30 SymbolNode
-S 30 value json
-I 30 node_line 15
-I 30 node_file 0
-I 30 node_col 72
-N 31 SelfNode
-I 31 node_line 11
-I 31 node_file 0
-I 31 node_col 8
+I 29 node_col 8

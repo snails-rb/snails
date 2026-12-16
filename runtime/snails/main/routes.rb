@@ -12,9 +12,33 @@ module Snails
     # call. The table is frozen because an app reads the same rows dispatch
     # matches; neither side may rewrite the other's view.
     #
+    # `resources` and `resource` return their rows as one Array, so an app
+    # declares a bare expansion call in its table and this reader flattens
+    # that one level — the splat form flattens to the same rows and stays
+    # accepted. An element that is neither a Route nor an expansion row is
+    # refused here, where the table is composed, not at match time.
+    #
     # @return [Array<ActionDispatch::Router::Route>] the app's routes
+    # @raise [ArgumentError] a table element is not a Route and not a row of a
+    #   `resources`/`resource` expansion
     def self.route_table
-      @route_table ||= Snails::RouteTable.table.freeze
+      return @route_table unless @route_table.nil?
+      rows = []
+      Snails::RouteTable.table.each do |row|
+        if row.is_a?(Array)
+          row.each do |expanded_row|
+            if !expanded_row.is_a?(ActionDispatch::Router::Route)
+              raise ArgumentError, "route_table: a resources row must be a Route"
+            end
+            rows << expanded_row
+          end
+        elsif row.is_a?(ActionDispatch::Router::Route)
+          rows << row
+        else
+          raise ArgumentError, "route_table: a table row must be a Route or a resources expansion"
+        end
+      end
+      @route_table = rows.freeze
     end
 
     # the routes declared for one controller action, keyed by the identity
