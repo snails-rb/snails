@@ -71,8 +71,8 @@ module Snails
           threads.each do |thread|
             if !thread.alive?
               Snails.logger.error(
-                "worker loop stopped",
-                event: "worker.loop_stopped",
+                "worker process stopped",
+                event: "process.stopped",
                 fields: { "pid" => Process.pid, "snails.loop_role" => (index == 0 ? "scheduler" : "worker") }
               )
               flush_outputs

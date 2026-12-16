@@ -93,6 +93,7 @@ module Tep
       "process " + Tep.display_name + " started on port " + port.to_s,
       event: "process.started",
       fields: {
+        "snails.role" => "server",
         "snails.port" => port,
         "snails.workers" => workers,
         "snails.queue_adapter" => ActiveJob.queue_adapter.to_s,
