@@ -66,6 +66,7 @@ chk "verify-scaffold accepts the worker target" "$code" "0"
 
 mkdir -p "$APP/app/jobs" "$APP/tmp"
 cp "$ROOT/scripts/fixtures/worker_probe_job.rb" "$APP/app/jobs/worker_probe_job.rb"
+cp "$ROOT/scripts/fixtures/worker_fatal_job.rb" "$APP/app/jobs/worker_fatal_job.rb"
 sed -i 's/ActiveJob\.queue_adapter = ActiveJob::ProcessQueue/ActiveJob.queue_adapter = ActiveJob::DatabaseQueue/' "$APP/config/environment.rb"
 sed -i '/ActiveJob.queue_adapter = ActiveJob::DatabaseQueue/a ActiveJob.recurring(Snails::Queue::PruneJob, 5)' "$APP/config/environment.rb"
 grep -q 'ActiveJob::DatabaseQueue' "$APP/config/environment.rb" || { echo "FAIL: test could not select the DB queue adapter" >&2; exit 1; }
@@ -76,6 +77,14 @@ grep -q 'ActiveJob::DatabaseQueue' "$APP/config/environment.rb" || { echo "FAIL:
 chk "build-binary exits 0 with a worker target" "$code" "0"
 chk "server binary was built" "$([[ -x $APP/build/worker-smoke ]] && echo yes || echo no)" "yes"
 chk "worker binary was built" "$([[ -x $APP/build/worker-smoke-worker ]] && echo yes || echo no)" "yes"
+
+# The worker profile carries no serving entry: the server entry, dispatch,
+# route table/DSL, and health controller stay out of its require graph.
+if grep -Eq 'require_relative "\.\./(snails/main/server|snails/main/dispatch|snails/health_controller|snails/route_dsl|snails)"|require_relative "\.\./\.\./config/routes"' "$APP/snails-core/boot/worker.rb"; then
+  chk "worker profile excludes the serving entry" "included" "excluded"
+else
+  chk "worker profile excludes the serving entry" "excluded" "excluded"
+fi
 
 sqlite3 "$APP/storage/development.sqlite3" \
   "insert into snails_queue_jobs (name,payload,status,scheduled_at,attempts,created_at,updated_at) values ('WorkerProbeJob','\"first\"','pending',datetime('now'),0,datetime('now'),datetime('now'));"
@@ -97,6 +106,13 @@ fi
 kill -TERM "$worker_pid"
 wait "$worker_pid"; code=$?
 chk "worker exits 0 on TERM" "$code" "0"
+
+# --- a loop that stops on a fatal failure ends the worker process non-zero:
+# the container restart policy is the supervisor.
+sqlite3 "$APP/storage/development.sqlite3" \
+  "insert into snails_queue_jobs (name,payload,status,scheduled_at,attempts,created_at,updated_at) values ('WorkerFatalJob','null','pending',datetime('now'),0,datetime('now'),datetime('now'));"
+(cd "$APP" && timeout 15 ./build/bin/worker-smoke-worker) >"$WORK/worker-fatal.log" 2>&1; code=$?
+chk "worker exits non-zero when a loop stops" "$code" "1"
 
 # --- server entry validation: a bad WORKER_CONCURRENCY fails before the
 # server binds a port or writes its startup record.
@@ -159,6 +175,7 @@ chk "sqlite database passes integrity_check after the worker pair" "$integrity" 
 echo "$pass passed, $fail failed"
 if ((fail > 0)); then
   echo "--- worker log ---" >&2; cat "$WORK/worker.log" >&2 2>/dev/null || true
+  echo "--- worker fatal log ---" >&2; cat "$WORK/worker-fatal.log" >&2 2>/dev/null || true
   echo "--- server log ---" >&2; cat "$WORK/server.log" >&2 2>/dev/null || true
   echo "--- server bad-env log ---" >&2; cat "$WORK/server-bad-env.log" >&2 2>/dev/null || true
   echo "--- dev log ---" >&2; cat "$WORK/dev.log" >&2 2>/dev/null || true
