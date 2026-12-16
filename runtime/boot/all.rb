@@ -1,11 +1,20 @@
-# Server profile — the shared boot head and app config tail around the
-# serving entry: the full tep stack, sqlx, and the snails umbrella (queue,
-# health controller, route DSL, dispatch, and server entry).
-require_relative "base"
+require "base64"
+require "json"
+
+require_relative "shared/base"
+
+require_relative "../action_dispatch"
+require_relative "../action_controller"
+require_relative "../active_job"
+require_relative "../action_mailer"
 
 require_relative "../tep/tep"
 
 require_relative "../sqlx"
 require_relative "../snails"
 
-require_relative "app_config"
+require_relative "../../config/database"
+require_relative "../../config/application"
+require_relative "../../config/routes"
+require_relative "../../config/codegen"
+require_relative "../../config/environment"

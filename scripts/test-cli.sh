@@ -142,13 +142,12 @@ compare_core() {
 }
 
 mk_contract_app() {
-  mkdir -p "$1/config" "$1/app" "$1/gen" "$1/$SNAILS_VENDOR_DIR" "$1/$SNAILS_VENDOR_DIR/snails" "$1/$SNAILS_VENDOR_DIR/boot"
+  mkdir -p "$1/config" "$1/app" "$1/gen" "$1/$SNAILS_VENDOR_DIR" "$1/$SNAILS_VENDOR_DIR/snails" "$1/$SNAILS_VENDOR_DIR/boot" "$1/$SNAILS_VENDOR_DIR/boot/shared"
   printf 'APP_NAME="contract"\nSPINEL_REV="%s"\n' "$SPINEL_REV" > "$1/pins.toml"
   cp "$MAIN" "$1/main.rb"
   cp "$BOOT" "$1/$SNAILS_VENDOR_DIR/boot.rb"
   cp "$BOOT_ALL" "$1/$SNAILS_VENDOR_DIR/boot/all.rb"
-  cp "$ROOT/runtime/boot/base.rb" "$1/$SNAILS_VENDOR_DIR/boot/base.rb"
-  cp "$ROOT/runtime/boot/app_config.rb" "$1/$SNAILS_VENDOR_DIR/boot/app_config.rb"
+  cp "$ROOT/runtime/boot/shared/base.rb" "$1/$SNAILS_VENDOR_DIR/boot/shared/base.rb"
   printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > "$1/config/database.rb"
   cp "$ROOT/runtime/snails/health_controller.rb" "$1/$SNAILS_VENDOR_DIR/snails/health_controller.rb"
   cp "$ROOT/scaffold/seed/config/application.rb" "$1/config/application.rb"
@@ -692,7 +691,7 @@ grep -q 'require_relative "../config/boot"' newapp/$SNAILS_VENDOR_DIR/boot.rb
 chk "the core boot entry requires the app profile" $? 0
 grep -Fq "require_relative \"../$SNAILS_VENDOR_DIR/boot/all\"" newapp/config/boot.rb
 chk "the new app selects the all profile" $? 0
-grep -q 'require_relative "../../config/environment"' newapp/$SNAILS_VENDOR_DIR/boot/app_config.rb
+grep -q 'require_relative "../../config/environment"' newapp/$SNAILS_VENDOR_DIR/boot/all.rb
 chk "the all profile requires the app environment last" $? 0
 grep -q 'get("/up"' newapp/config/routes.rb
 chk "new wires GET /up" $? 0
@@ -726,7 +725,7 @@ grep -q 'generators.sh' "$ROOT/cli/harness-test.sh" && grep -q 'run_generators' 
 chk "every build path refreshes gen/* through the shared generator step" $? 0
 grep -q 'run_generators' "$ROOT/cli/generators.sh"
 chk "the generator sequence has one source" $? 0
-grep -q 'require_relative "../../config/codegen"' newapp/$SNAILS_VENDOR_DIR/boot/app_config.rb && grep -q 'require_relative "../gen/route_helpers"' newapp/config/codegen.rb && grep -q 'def self.up_path' newapp/gen/route_helpers.rb
+grep -q 'require_relative "../../config/codegen"' newapp/$SNAILS_VENDOR_DIR/boot/all.rb && grep -q 'require_relative "../gen/route_helpers"' newapp/config/codegen.rb && grep -q 'def self.up_path' newapp/gen/route_helpers.rb
 chk "new generates the path helpers the core boot requires" $? 0
 grep -q 'require_relative "../gen/lib"' newapp/config/codegen.rb && [[ -f newapp/gen/lib.rb ]]
 chk "new seeds the shared lib require-all group" $? 0

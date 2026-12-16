@@ -12,7 +12,15 @@
 # override does not replace the worker entry. The worker entry file requires
 # this profile directly; it is not selected through the app-owned
 # `config/boot.rb`.
-require_relative "base"
+require "base64"
+require "json"
+
+require_relative "shared/base"
+
+require_relative "../action_dispatch"
+require_relative "../action_controller"
+require_relative "../active_job"
+require_relative "../action_mailer"
 
 require_relative "../tep/net"
 
@@ -25,4 +33,8 @@ require_relative "../snails/main/routes"
 require_relative "../snails/main/database"
 require_relative "../snails/main/worker"
 
-require_relative "app_config"
+require_relative "../../config/database"
+require_relative "../../config/application"
+require_relative "../../config/routes"
+require_relative "../../config/codegen"
+require_relative "../../config/environment"
