@@ -12,9 +12,6 @@
 # override does not replace the worker entry. The worker entry file requires
 # this profile directly; it is not selected through the app-owned
 # `config/boot.rb`.
-require "base64"
-require "json"
-
 require_relative "shared/base"
 
 require_relative "../action_dispatch"

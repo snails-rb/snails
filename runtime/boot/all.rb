@@ -1,6 +1,3 @@
-require "base64"
-require "json"
-
 require_relative "shared/base"
 
 require_relative "../action_dispatch"

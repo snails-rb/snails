@@ -6,9 +6,6 @@
 # as in the `all` profile). There is no web slice, no database adapter, and
 # no job queue in this profile; an app that needs the database selects a
 # profile that loads it.
-require "base64"
-require "json"
-
 require_relative "shared/base"
 
 require_relative "../snails/core"
