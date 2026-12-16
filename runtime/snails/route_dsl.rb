@@ -23,7 +23,9 @@ module Snails
     #   get("/servers", Api::ServersController)
     #   get("/servers/:id", Api::ServersController, :show, as: :server)
     def self.get(path, controller, action = :index, constraints: nil, as: nil)
-      ActionDispatch::Router::Route.new("GET", path, controller, action, constraints: constraints, as: as)
+      row = ActionDispatch::Router::Route.new("GET", path, controller, action, constraints: constraints, as: as)
+      @drawing << row unless @drawing.nil?
+      row
     end
 
     # a POST row, defaulting to the creation action.
@@ -40,7 +42,9 @@ module Snails
     # @example
     #   post("/login", Api::LoginController)
     def self.post(path, controller, action = :create, constraints: nil, as: nil)
-      ActionDispatch::Router::Route.new("POST", path, controller, action, constraints: constraints, as: as)
+      row = ActionDispatch::Router::Route.new("POST", path, controller, action, constraints: constraints, as: as)
+      @drawing << row unless @drawing.nil?
+      row
     end
 
     # a PUT row, defaulting to the update action.
@@ -57,7 +61,9 @@ module Snails
     # @example
     #   put("/account/password", Api::PasswordsController)
     def self.put(path, controller, action = :update, constraints: nil, as: nil)
-      ActionDispatch::Router::Route.new("PUT", path, controller, action, constraints: constraints, as: as)
+      row = ActionDispatch::Router::Route.new("PUT", path, controller, action, constraints: constraints, as: as)
+      @drawing << row unless @drawing.nil?
+      row
     end
 
     # a DELETE row, defaulting to the destruction action.
@@ -74,7 +80,40 @@ module Snails
     # @example
     #   delete("/me/account", Api::Me::AccountController)
     def self.delete(path, controller, action = :destroy, constraints: nil, as: nil)
-      ActionDispatch::Router::Route.new("DELETE", path, controller, action, constraints: constraints, as: as)
+      row = ActionDispatch::Router::Route.new("DELETE", path, controller, action, constraints: constraints, as: as)
+      @drawing << row unless @drawing.nil?
+      row
+    end
+
+    # draw the rows declared in the block, in declaration order.
+    # Inside the block the verb helpers and the expansions append their
+    # rows instead of only returning them, so an app's table is a bare
+    # sequence of declarations with no array literal to assemble. The
+    # drawing is reset even when the block raises, and a nested
+    # `draw` is refused rather than overwriting the outer rows.
+    #
+    # @raise [ArgumentError] `draw` is already running
+    # @return [Array<ActionDispatch::Router::Route>] the rows the block declared
+    # @example
+    #   def self.table
+    #     draw do
+    #       get "/up", Snails::HealthController, :show
+    #       resources "/posts", Api::PostsController, format: :json
+    #     end
+    #   end
+    def self.draw
+      if !@drawing.nil?
+        raise ArgumentError, "draw: already drawing routes"
+      end
+      @drawing = []
+      rows = []
+      begin
+        yield
+      ensure
+        rows = @drawing
+        @drawing = nil
+      end
+      rows
     end
 
     # the five RESTful rows of a resource as `Array[Route]`: index/create on the
@@ -145,6 +184,9 @@ module Snails
       rows << ActionDispatch::Router::Route.new("GET", member_path, controller, :show, effective_format, constraints: member_constraints, as: as) if on_show
       rows << ActionDispatch::Router::Route.new("PUT", member_path, controller, :update, effective_format, constraints: member_constraints, as: as) if on_update
       rows << ActionDispatch::Router::Route.new("DELETE", member_path, controller, :destroy, effective_format, constraints: member_constraints, as: as) if on_destroy
+      rows.each do |row|
+        @drawing << row unless @drawing.nil?
+      end
       rows
     end
 
@@ -207,6 +249,9 @@ module Snails
       rows << ActionDispatch::Router::Route.new("POST", path, controller, :create, effective_format, constraints: row_constraints, as: as) if on_create
       rows << ActionDispatch::Router::Route.new("PUT", path, controller, :update, effective_format, constraints: row_constraints, as: as) if on_update
       rows << ActionDispatch::Router::Route.new("DELETE", path, controller, :destroy, effective_format, constraints: row_constraints, as: as) if on_destroy
+      rows.each do |row|
+        @drawing << row unless @drawing.nil?
+      end
       rows
     end
 

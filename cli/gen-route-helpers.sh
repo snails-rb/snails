@@ -10,9 +10,11 @@
 #
 # What it reads: config/routes.rb, parsed by the pinned spinel
 # (`spinel --dump-ast`) — the same parser the app compiles with. The table is
-# the literal array returned by `def self.table`; its elements are verb-helper
-# calls, `Route.new` calls, and `resources`/`resource` calls (bare or
-# splatted). A row may carry one trailing `constraints:` keyword; its value is
+# either the literal array returned by `def self.table` (the deprecated
+# array form; its elements are verb-helper calls, `Route.new` calls, and
+# `resources`/`resource` calls, bare or splatted) or the bare statements
+# of the `draw` block `def self.table` calls (core helper calls only).
+# A row may carry one trailing `constraints:` keyword; its value is
 # runtime data and never changes a helper. An expansion row reads its
 # `format:`/`only:` keywords; the deprecated positional forms still parse
 # and print one deprecation notice per form to stderr. A row is a

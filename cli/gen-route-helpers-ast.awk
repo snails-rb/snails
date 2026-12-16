@@ -11,8 +11,10 @@
 # "-" marks an empty field. A row the reader cannot represent fails with exit 2
 # — the generator never guesses a path.
 #
-# Rows are the literal array elements of `def self.table`: a verb-helper call,
-# a Route.new call, or a `resources`/`resource` call (bare or splatted).
+# Rows are the literal array elements of `def self.table` (the deprecated
+# array form), or the bare statements of its `draw` block: a verb-helper
+# call, a Route.new call (array form only), or a `resources`/`resource`
+# call (bare or splatted in the array form).
 # Anything else — a computed path, a method call, a loop — cannot be resolved
 # statically and is refused. Local helper definitions are learned from their
 # parameters and the Route.new call in their body, so an `if` inside one no
@@ -242,6 +244,7 @@ function default_action(parameters,    n, parts, i, node) {
 function learn_helpers(def_id) {
   if (string[def_id, "name"] == "resources" || string[def_id, "name"] == "resource")
     fail("line " node_line(def_id) ": " string[def_id, "name"] " is a route DSL expansion; a local definition cannot replace it")
+  local_defs[string[def_id, "name"]] = 1
   printf "helper\t%s\t%s\t%s\n", string[def_id, "name"], route_verb_in(reference[def_id, "body"]),
          default_action(reference[def_id, "parameters"])
 }
@@ -352,6 +355,34 @@ function table_element(id,    name, receiver, inner) {
   fail("line " node_line(id) ": unsupported table row " receiver "." name " — a row is a literal declaration, not a method call")
 }
 
+# One statement of the draw block. Only bare core calls draw rows
+# at runtime, so anything else — Route.new, a local helper, a splat —
+# is refused here instead of being generated as a row that never lands
+# in the table.
+function draw_statement(id,    name, receiver) {
+  if (type[id] == "SplatNode")
+    fail("line " node_line(id) ": a splat is not a draw row — declare the bare resources/resource call")
+  if (type[id] != "CallNode")
+    fail("line " node_line(id) ": unsupported draw row (" type[id] ") — rows are bare get/post/put/delete, resources, or resource calls")
+  name = string[id, "name"]
+  receiver = receiver_text(id)
+  if (name == "new" && last_segment(receiver) == "Route")
+    fail("line " node_line(id) ": Route.new is not a draw row — use a verb helper (get/post/put/delete)")
+  if (receiver != "")
+    fail("line " node_line(id) ": unsupported draw row " receiver "." name " — a draw row is a bare core helper call")
+  if (name == "resources") { emit_resources(id); return }
+  if (name == "resource") { emit_resource(id); return }
+  if (name == "get" || name == "post" || name == "put" || name == "delete") {
+    if (name in local_defs)
+      fail("line " node_line(id) ": draw calls the core `" name "` helper — remove the local definition")
+    emit_call(id)
+    return
+  }
+  if (name in local_defs)
+    fail("line " node_line(id) ": local helper `" name "` is not a draw row — call a core verb helper (get/post/put/delete) instead")
+  fail("line " node_line(id) ": `" name "` is not a draw row — rows are bare get/post/put/delete, resources, or resource calls")
+}
+
 /^N / { type[$2] = $3; next }
 /^I / { integer[$2, $3] = $4; next }
 /^R / {
@@ -393,16 +424,40 @@ END {
     tables++
     table_id = id
   }
-  if (tables == 0) fail("no `def self.table` — the generator reads the table method's literal array")
+  if (tables == 0) fail("no `def self.table` — the generator reads the table method's literal array or its draw block")
   if (tables > 1) fail("more than one `def self.table` — the table has one declaration")
 
   body = reference[table_id, "body"]
   elements = first_statement(body)
-  if (type[elements] != "ArrayNode")
-    fail("`def self.table` must return a literal array — a computed table is not supported")
-  n = split(array[elements, "elements"], parts, ",")
-  for (i = 1; i <= n; i++) {
-    if (parts[i] == "") continue
-    table_element(parts[i])
+  if (type[elements] == "CallNode" && string[elements, "name"] == "draw" && receiver_text(elements) == "") {
+    statements = 0
+    n = split(array[body, "body"], parts, ",")
+    for (i = 1; i <= n; i++) if (parts[i] != "") statements++
+    if (statements != 1)
+      fail("`def self.table` must contain only the draw block")
+    if (reference[elements, "arguments"] + 0 > 0)
+      fail("`draw` takes no arguments — it draws the rows its block declares")
+    block = reference[elements, "block"]
+    if (type[block] != "BlockNode")
+      fail("`draw` takes a block of route declarations")
+    if (reference[block, "parameters"] + 0 > 0)
+      fail("the `draw` block takes no parameters")
+    stmts = reference[block, "body"]
+    if (type[stmts] != "StatementsNode")
+      fail("the `draw` block must contain route declarations")
+    n = split(array[stmts, "body"], parts, ",")
+    for (i = 1; i <= n; i++) {
+      if (parts[i] == "") continue
+      draw_statement(parts[i])
+    }
+  } else if (type[elements] == "ArrayNode") {
+    printf "deprecated\t[snails] `def self.table` array form is deprecated and will be removed in 1.8.0. Use the draw block form instead.\n"
+    n = split(array[elements, "elements"], parts, ",")
+    for (i = 1; i <= n; i++) {
+      if (parts[i] == "") continue
+      table_element(parts[i])
+    }
+  } else {
+    fail("`def self.table` must return a literal array or call `draw` — a computed table is not supported")
   }
 }
