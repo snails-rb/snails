@@ -143,14 +143,14 @@ class RouteDslTest < TestBase
     assert_equal :show, rows[19].action
   end
 
-  # A nested `collect` is refused instead of overwriting the outer
-  # collection, and the refusal leaves collection reset: a direct
+  # A nested `draw` is refused instead of overwriting the outer
+  # drawing, and the refusal leaves drawing reset: a direct
   # helper call afterwards still just returns its row.
-  def test_collect_rejects_nesting_and_resets
+  def test_draw_rejects_nesting_and_resets
     raised = false
     begin
-      Snails::RouteTable.collect do
-        Snails::RouteTable.collect {}
+      Snails::RouteTable.draw do
+        Snails::RouteTable.draw {}
       end
     rescue ArgumentError
       raised = true
@@ -177,5 +177,5 @@ FixtureRunner.run(RouteDslTest, [
   "test_helper_rows_carry_no_constraints",
   "test_fixture_table_row_is_built_by_the_helper",
   "test_fixture_bare_resources_flattens_in_order",
-  "test_collect_rejects_nesting_and_resets"
+  "test_draw_rejects_nesting_and_resets"
 ])

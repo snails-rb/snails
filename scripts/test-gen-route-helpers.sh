@@ -362,14 +362,14 @@ mk_app resfmt res-fmtstr.rb
 bash "$G" resfmt >/dev/null 2>&1
 chk "a string format keyword is refused" $? 2
 
-# 4e. The collect block form generates the same helpers as the array
+# 4e. The draw block form generates the same helpers as the array
 #     form; the array form prints its deprecation notice; Route.new, a
 #     local helper, and a splat are refused inside the block.
 cat > res-collect.rb <<'RB'
 module Snails
   module RouteTable
     def self.table
-      collect do
+      draw do
         get "/up", Snails::HealthController, :show
         resources "/posts", Api::PostsController, format: :json
         resources "/posts/:post_id/comments", Api::CommentsController, format: :json
@@ -380,9 +380,9 @@ end
 RB
 mk_app rescollect res-collect.rb
 bash "$G" rescollect >/dev/null 2>&1
-chk "the collect form generates" $? 0
+chk "the draw form generates" $? 0
 cmp -s rescollect/gen/route_helpers.rb resflat/gen/route_helpers.rb
-chk "the collect form emits the same helpers as the array form" $? 0
+chk "the draw form emits the same helpers as the array form" $? 0
 out="$(bash "$G" resflat 2>&1 >/dev/null)"
 chk "the array form still generates" $? 0
 grep -q 'array form is deprecated' <<<"$out"
@@ -391,7 +391,7 @@ cat > res-collect-route.rb <<'RB'
 module Snails
   module RouteTable
     def self.table
-      collect do
+      draw do
         ActionDispatch::Router::Route.new("GET", "/legacy", Api::LegacyController, :show)
       end
     end
@@ -400,7 +400,7 @@ end
 RB
 mk_app rescollectroute res-collect-route.rb
 bash "$G" rescollectroute >/dev/null 2>&1
-chk "Route.new inside collect is refused" $? 2
+chk "Route.new inside draw is refused" $? 2
 cat > res-collect-helper.rb <<'RB'
 module Snails
   module RouteTable
@@ -409,7 +409,7 @@ module Snails
     end
 
     def self.table
-      collect do
+      draw do
         fetch "/wrapped", Api::WrappedController
       end
     end
@@ -418,12 +418,12 @@ end
 RB
 mk_app rescollecthelper res-collect-helper.rb
 bash "$G" rescollecthelper >/dev/null 2>&1
-chk "a local helper inside collect is refused" $? 2
+chk "a local helper inside draw is refused" $? 2
 cat > res-collect-splat.rb <<'RB'
 module Snails
   module RouteTable
     def self.table
-      collect do
+      draw do
         *resources("/posts", Api::PostsController, format: :json)
       end
     end
@@ -432,7 +432,7 @@ end
 RB
 mk_app rescollectsplat res-collect-splat.rb
 bash "$G" rescollectsplat >/dev/null 2>&1
-chk "a splat inside collect is refused" $? 2
+chk "a splat inside draw is refused" $? 2
 
 # 4c. resource — four rows on one path, no :id; a nested path keeps its
 #     parent param; the expansion refuses a marker, a non-symbol only list,

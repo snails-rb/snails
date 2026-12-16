@@ -9,7 +9,7 @@
 module Snails
   module RouteTable
     def self.table
-      collect do
+      draw do
         get "/up", Snails::HealthController, :show
         resources "/posts", Api::PostsController, format: :json
         resources "/posts/:post_id/comments", Api::CommentsController, format: :json

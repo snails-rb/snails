@@ -60,7 +60,7 @@ I 9 node_file 0
 I 9 node_col 6
 A 9 body 10
 N 10 CallNode
-S 10 name collect
+S 10 name draw
 I 10 node_line 12
 I 10 node_file 0
 I 10 node_col 6
@@ -71,7 +71,7 @@ R 10 block 11
 N 11 BlockNode
 I 11 node_line 12
 I 11 node_file 0
-I 11 node_col 14
+I 11 node_col 11
 R 11 body 12
 N 12 StatementsNode
 I 12 node_line 13

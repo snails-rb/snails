@@ -14,9 +14,9 @@ require_relative "../app/controllers/constraint_probe_controller"
 module Snails
   module RouteTable
     def self.table
-      # The collect block form: `get` is core's (snails-core/snails/route_dsl.rb),
+      # The draw block form: `get` is core's (snails-core/snails/route_dsl.rb),
       # this file only reopens the module for its table.
-      collect do
+      draw do
         get "/up", Snails::HealthController, :show
         get "/boom", HarnessBoomController, :show
         get "/not-implemented", HarnessBoomController, :not_implemented

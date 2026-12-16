@@ -12,5 +12,5 @@ ok test_route_rejects_a_non_symbol_as_name
 ok test_helper_rows_carry_no_constraints
 ok test_fixture_table_row_is_built_by_the_helper
 ok test_fixture_bare_resources_flattens_in_order
-ok test_collect_rejects_nesting_and_resets
+ok test_draw_rejects_nesting_and_resets
 RouteDslTest: 15 tests passed

@@ -24,7 +24,7 @@ module Snails
     #   get("/servers/:id", Api::ServersController, :show, as: :server)
     def self.get(path, controller, action = :index, constraints: nil, as: nil)
       row = ActionDispatch::Router::Route.new("GET", path, controller, action, constraints: constraints, as: as)
-      @collecting << row unless @collecting.nil?
+      @drawing << row unless @drawing.nil?
       row
     end
 
@@ -43,7 +43,7 @@ module Snails
     #   post("/login", Api::LoginController)
     def self.post(path, controller, action = :create, constraints: nil, as: nil)
       row = ActionDispatch::Router::Route.new("POST", path, controller, action, constraints: constraints, as: as)
-      @collecting << row unless @collecting.nil?
+      @drawing << row unless @drawing.nil?
       row
     end
 
@@ -62,7 +62,7 @@ module Snails
     #   put("/account/password", Api::PasswordsController)
     def self.put(path, controller, action = :update, constraints: nil, as: nil)
       row = ActionDispatch::Router::Route.new("PUT", path, controller, action, constraints: constraints, as: as)
-      @collecting << row unless @collecting.nil?
+      @drawing << row unless @drawing.nil?
       row
     end
 
@@ -81,37 +81,37 @@ module Snails
     #   delete("/me/account", Api::Me::AccountController)
     def self.delete(path, controller, action = :destroy, constraints: nil, as: nil)
       row = ActionDispatch::Router::Route.new("DELETE", path, controller, action, constraints: constraints, as: as)
-      @collecting << row unless @collecting.nil?
+      @drawing << row unless @drawing.nil?
       row
     end
 
-    # collect the rows declared in the block, in declaration order.
+    # draw the rows declared in the block, in declaration order.
     # Inside the block the verb helpers and the expansions append their
     # rows instead of only returning them, so an app's table is a bare
     # sequence of declarations with no array literal to assemble. The
-    # collection is reset even when the block raises, and a nested
-    # `collect` is refused rather than overwriting the outer rows.
+    # drawing is reset even when the block raises, and a nested
+    # `draw` is refused rather than overwriting the outer rows.
     #
-    # @raise [ArgumentError] `collect` is already running
-    # @return [Array<ActionDispatch::Router::Route>] the collected rows
+    # @raise [ArgumentError] `draw` is already running
+    # @return [Array<ActionDispatch::Router::Route>] the rows the block declared
     # @example
     #   def self.table
-    #     collect do
-    #       get("/up", Snails::HealthController, :show)
-    #       resources("/posts", Api::PostsController, format: :json)
+    #     draw do
+    #       get "/up", Snails::HealthController, :show
+    #       resources "/posts", Api::PostsController, format: :json
     #     end
     #   end
-    def self.collect
-      if !@collecting.nil?
-        raise ArgumentError, "collect: already collecting routes"
+    def self.draw
+      if !@drawing.nil?
+        raise ArgumentError, "draw: already drawing routes"
       end
-      @collecting = []
+      @drawing = []
       rows = []
       begin
         yield
       ensure
-        rows = @collecting
-        @collecting = nil
+        rows = @drawing
+        @drawing = nil
       end
       rows
     end
@@ -185,7 +185,7 @@ module Snails
       rows << ActionDispatch::Router::Route.new("PUT", member_path, controller, :update, effective_format, constraints: member_constraints, as: as) if on_update
       rows << ActionDispatch::Router::Route.new("DELETE", member_path, controller, :destroy, effective_format, constraints: member_constraints, as: as) if on_destroy
       rows.each do |row|
-        @collecting << row unless @collecting.nil?
+        @drawing << row unless @drawing.nil?
       end
       rows
     end
@@ -250,7 +250,7 @@ module Snails
       rows << ActionDispatch::Router::Route.new("PUT", path, controller, :update, effective_format, constraints: row_constraints, as: as) if on_update
       rows << ActionDispatch::Router::Route.new("DELETE", path, controller, :destroy, effective_format, constraints: row_constraints, as: as) if on_destroy
       rows.each do |row|
-        @collecting << row unless @collecting.nil?
+        @drawing << row unless @drawing.nil?
       end
       rows
     end

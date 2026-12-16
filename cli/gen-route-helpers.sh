@@ -13,7 +13,7 @@
 # either the literal array returned by `def self.table` (the deprecated
 # array form; its elements are verb-helper calls, `Route.new` calls, and
 # `resources`/`resource` calls, bare or splatted) or the bare statements
-# of the `collect` block `def self.table` calls (core helper calls only).
+# of the `draw` block `def self.table` calls (core helper calls only).
 # A row may carry one trailing `constraints:` keyword; its value is
 # runtime data and never changes a helper. An expansion row reads its
 # `format:`/`only:` keywords; the deprecated positional forms still parse

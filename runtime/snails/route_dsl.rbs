@@ -1,6 +1,6 @@
 module Snails
   module RouteTable
-    def self.collect: () { () -> untyped } -> Array[ActionDispatch::Router::Route]
+    def self.draw: () { () -> untyped } -> Array[ActionDispatch::Router::Route]
     def self.get: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> ActionDispatch::Router::Route
     def self.post: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> ActionDispatch::Router::Route
     def self.put: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> ActionDispatch::Router::Route
