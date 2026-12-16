@@ -433,16 +433,16 @@ if ((HAS_WORKER)); then
     local code="$1"
     trap - INT TERM
     if [[ -n $worker_pid ]]; then
-      kill -TERM "$worker_pid" 2>/dev/null
+      kill -TERM "$worker_pid" 2>/dev/null || true
     fi
     if [[ -n $server_pid ]]; then
-      kill -TERM "$server_pid" 2>/dev/null
+      kill -TERM "$server_pid" 2>/dev/null || true
     fi
     if [[ -n $worker_pid ]]; then
-      wait "$worker_pid" 2>/dev/null
+      wait "$worker_pid" 2>/dev/null || true
     fi
     if [[ -n $server_pid ]]; then
-      wait "$server_pid" 2>/dev/null
+      wait "$server_pid" 2>/dev/null || true
     fi
     exit "$code"
   }
@@ -452,11 +452,15 @@ if ((HAS_WORKER)); then
   worker_pid=$!
   PORT="$PORT" WORKER_CONCURRENCY=0 "$BIN" "${BIN_ARGS[@]+"${BIN_ARGS[@]}"}" > >(tee -a "$LOG") 2>&1 &
   server_pid=$!
-  wait "$server_pid"
-  code=$?
+  # Signals sent to the process group (Ctrl-C, timeout) reach the children
+  # directly, so a child may already be gone when this cleanup runs; the
+  # cleanup must still exit with the intended status, not the first failed
+  # kill or wait.
+  code=0
+  wait "$server_pid" || code=$?
   trap - INT TERM
-  kill -TERM "$worker_pid" 2>/dev/null
-  wait "$worker_pid" 2>/dev/null
+  kill -TERM "$worker_pid" 2>/dev/null || true
+  wait "$worker_pid" 2>/dev/null || true
   exit "$code"
 fi
 # Hand the terminal to the binary: exec so Ctrl-C (and a caller's kill)
