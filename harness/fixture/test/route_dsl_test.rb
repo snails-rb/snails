@@ -142,6 +142,24 @@ class RouteDslTest < TestBase
     assert_equal "/fixture-posts/:id", rows[19].pattern
     assert_equal :show, rows[19].action
   end
+
+  # A nested `collect` is refused instead of overwriting the outer
+  # collection, and the refusal leaves collection reset: a direct
+  # helper call afterwards still just returns its row.
+  def test_collect_rejects_nesting_and_resets
+    raised = false
+    begin
+      Snails::RouteTable.collect do
+        Snails::RouteTable.collect {}
+      end
+    rescue ArgumentError
+      raised = true
+    end
+    assert_equal true, raised
+    row = Snails::RouteTable.get("/x", ApplicationController)
+    assert_equal "/x", row.pattern
+    assert_equal :index, row.action
+  end
 end
 
 FixtureRunner.run(RouteDslTest, [
@@ -158,5 +176,6 @@ FixtureRunner.run(RouteDslTest, [
   "test_route_rejects_a_non_symbol_as_name",
   "test_helper_rows_carry_no_constraints",
   "test_fixture_table_row_is_built_by_the_helper",
-  "test_fixture_bare_resources_flattens_in_order"
+  "test_fixture_bare_resources_flattens_in_order",
+  "test_collect_rejects_nesting_and_resets"
 ])

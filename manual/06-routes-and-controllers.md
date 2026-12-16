@@ -4,17 +4,17 @@ You declare routes in `config/routes.rb` and point them at controllers that subc
 
 ## Declare routes
 
-The route table is a list of route declarations. The demo app that `--scaffold` adds declares its routes like this:
+The route table is a sequence of route declarations collected in order. The demo app that `--scaffold` adds declares its routes like this:
 
 ```ruby
 module Snails
   module RouteTable
     def self.table
-      [
-        get("/up", Snails::HealthController, :show),
-        resources("/posts", Api::PostsController, format: :json),
-        resources("/posts/:post_id/comments", Api::CommentsController, format: :json)
-      ]
+      collect do
+        get "/up", Snails::HealthController, :show
+        resources "/posts", Api::PostsController, format: :json
+        resources "/posts/:post_id/comments", Api::CommentsController, format: :json
+      end
     end
   end
 end
@@ -22,11 +22,14 @@ end
 
 `resources` expands to five entries — `GET` and `POST` on the collection, `GET`, `PUT`, and `DELETE` on the member. A nested path such as `/posts/:post_id/comments` scopes the child to its parent.
 
-Entries in one list need commas between them. A newline isn't a separator. When two hand-written `get` entries derive the same path helper name (`/posts` and `/posts/:id` both want `posts`), give one an `as:` name:
+> [!WARNING]
+> Declaring the table as an array literal is deprecated and will be removed in 1.8.0. Use the collect block form above.
+
+When two hand-written `get` entries derive the same path helper name (`/posts` and `/posts/:id` both want `posts`), give one an `as:` name:
 
 ```ruby
-get("/posts", Api::PostsController, :index),
-get("/posts/:id", Api::PostsController, :show, as: :post)
+get "/posts", Api::PostsController, :index
+get "/posts/:id", Api::PostsController, :show, as: :post
 ```
 
 `resources` takes a `format:` keyword and an `only:` subset. The subset is an Array:
