@@ -10,4 +10,6 @@ ok test_only_rejects_non_singular_actions
 ok test_parent_constraint_lands_on_every_row
 ok test_as_names_every_row
 ok test_only_unknown_action_raises
-ResourceTest: 12 tests passed
+ok test_keywords_land_like_positional
+ok test_positional_and_keyword_only_raises
+ResourceTest: 14 tests passed

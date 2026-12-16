@@ -1,11 +1,12 @@
 # Read one `spinel --dump-ast` output for config/routes.rb and print the
 # items the path-helper generator needs, one tab-separated line each:
 #
-#   helper    <name> <verb> <default action>
-#   call      <helper> <pattern> <controller> <action> <as> <line>
-#   route     <verb> <pattern> <controller> <action> <as> <line>
-#   resources <pattern> <controller> <only> <as> <line>
-#   resource  <pattern> <controller> <only> <as> <line>
+#   helper      <name> <verb> <default action>
+#   call        <helper> <pattern> <controller> <action> <as> <line>
+#   route       <verb> <pattern> <controller> <action> <as> <line>
+#   resources   <pattern> <controller> <only> <as> <line>
+#   resource    <pattern> <controller> <only> <as> <line>
+#   deprecated  <full notice line> (positional format/only use)
 #
 # "-" marks an empty field. A row the reader cannot represent fails with exit 2
 # — the generator never guesses a path.
@@ -21,8 +22,9 @@
 # A row may carry one trailing keyword hash. `as:` is the declared helper
 # name (a literal Symbol; a single row's full name, or a resource's base); the
 # generator reads it. `constraints:` is runtime data and never reaches a
-# helper name. Any other keyword is refused so a misspelled option cannot
-# become dead configuration.
+# helper name. An expansion row also reads `format:`/`only:`; the positional
+# forms still parse but emit a `deprecated` item. Any other keyword is
+# refused so a misspelled option cannot become dead configuration.
 #
 # Invoked by cli/gen-route-helpers.sh; POSIX awk only.
 
@@ -58,7 +60,9 @@ function argument_at(arguments, position,    n, parts) {
 }
 
 # A trailing keyword hash is an argument node of its own. `as:` names the
-# helper; `constraints:` is runtime data and is not read here.
+# helper; `constraints:` is runtime data and is not read here. On an
+# expansion row, `format:`/`only:` are the keyword forms of the deprecated
+# positional arguments; a positional use emits a `deprecated` item.
 function keyword_count(arguments,    n, parts, i, count) {
   if (!(arguments in type)) return 0
   n = split(array[arguments, "arguments"], parts, ",")
@@ -74,7 +78,31 @@ function positional_count(arguments) {
   return argument_count(arguments) - keyword_count(arguments)
 }
 
-function check_row_keywords(arguments,    count, node, n, parts, i, assoc, key, value) {
+function symbol_list_or_empty(node,    n, parts, i, out) {
+  if (type[node] != "ArrayNode") return ""
+  n = split(array[node, "elements"], parts, ",")
+  out = ""
+  for (i = 1; i <= n; i++) {
+    if (parts[i] == "") continue
+    if (type[parts[i]] != "SymbolNode") return ""
+    out = out (out == "" ? "" : " ") string[parts[i], "value"]
+  }
+  return out
+}
+
+function check_only_value(value, where,    n, parts, i) {
+  if (type[value] == "NilNode") return
+  if (type[value] != "ArrayNode")
+    fail(where ": `only:` must be a literal symbol array or nil")
+  n = split(array[value, "elements"], parts, ",")
+  for (i = 1; i <= n; i++) {
+    if (parts[i] == "") continue
+    if (type[parts[i]] != "SymbolNode")
+      fail(where ": `only:` must be a literal symbol array or nil")
+  }
+}
+
+function check_row_keywords(arguments, kind,    count, node, n, parts, i, assoc, key, value) {
   count = keyword_count(arguments)
   if (count == 0) return
   if (count > 1)
@@ -95,8 +123,17 @@ function check_row_keywords(arguments,    count, node, n, parts, i, assoc, key, 
     if (string[key, "value"] == "as") {
       if (type[value] != "SymbolNode")
         fail("as: must be a literal symbol")
+    } else if (string[key, "value"] == "format" || string[key, "value"] == "only") {
+      if (kind != "resources" && kind != "resource")
+        fail("`" string[key, "value"] ":` is only accepted on a resources/resource row")
+      if (string[key, "value"] == "format") {
+        if (type[value] != "SymbolNode" && type[value] != "NilNode")
+          fail("format: must be a literal symbol or nil")
+      } else {
+        check_only_value(value, "line " node_line(value))
+      }
     } else if (string[key, "value"] != "constraints") {
-      fail("unknown row keyword — only `as:` and `constraints:` are accepted")
+      fail("unknown row keyword — only `as:`, `constraints:`, `format:`, and `only:` are accepted")
     }
   }
 }
@@ -111,6 +148,20 @@ function keyword_value(arguments, name,    node, n, parts, i, assoc, key) {
     key = reference[assoc, "key"]
     if (type[key] == "SymbolNode" && string[key, "value"] == name)
       return symbol_value(reference[assoc, "value"])
+  }
+  return ""
+}
+
+function keyword_assoc_value(arguments, name,    node, n, parts, i, assoc, key) {
+  node = argument_at(arguments, argument_count(arguments))
+  if (type[node] != "KeywordHashNode") return ""
+  n = split(array[node, "elements"], parts, ",")
+  for (i = 1; i <= n; i++) {
+    if (parts[i] == "") continue
+    assoc = parts[i]
+    key = reference[assoc, "key"]
+    if (type[key] == "SymbolNode" && string[key, "value"] == name)
+      return reference[assoc, "value"]
   }
   return ""
 }
@@ -197,7 +248,7 @@ function learn_helpers(def_id) {
 
 function emit_call(id,    local_args, count, as) {
   local_args = reference[id, "arguments"]
-  check_row_keywords(local_args)
+  check_row_keywords(local_args, "call")
   count = positional_count(local_args)
   if (count < 2 || count > 3)
     fail("line " node_line(id) ": " string[id, "name"] " takes path, controller, an optional action, and optional as/constraints keywords")
@@ -214,7 +265,7 @@ function emit_call(id,    local_args, count, as) {
 
 function emit_route(id,    local_args, as) {
   local_args = reference[id, "arguments"]
-  check_row_keywords(local_args)
+  check_row_keywords(local_args, "route")
   if (positional_count(local_args) != 4)
     fail("line " node_line(id) ": Route.new takes verb, path, controller, and action")
   if (type[argument_at(local_args, 4)] != "SymbolNode")
@@ -229,14 +280,27 @@ function emit_route(id,    local_args, as) {
          as, node_line(id)
 }
 
-function emit_expansion(kind, id,    local_args, count, only, as, local_only, i, n, parts) {
+function emit_expansion(kind, id,    local_args, count, only, as, local_only, i, n, parts, pos_format, pos_only, kw_format, kw_only) {
   local_args = reference[id, "arguments"]
-  check_row_keywords(local_args)
+  check_row_keywords(local_args, kind)
   count = positional_count(local_args)
   if (count < 2 || count > 4)
-    fail("line " node_line(id) ": " kind " takes path, controller, format, and only — a further positional argument cannot run")
+    fail("line " node_line(id) ": " kind " takes path, controller, and optional format/only — give them by keyword (`format:`/`only:`); a further positional argument cannot run")
+  pos_format = count >= 3 ? argument_at(local_args, 3) : ""
+  pos_only = count >= 4 ? argument_at(local_args, 4) : ""
+  kw_format = keyword_assoc_value(local_args, "format")
+  kw_only = keyword_assoc_value(local_args, "only")
+  if (type[pos_format] == "SymbolNode" && type[kw_format] == "SymbolNode")
+    fail("line " node_line(id) ": " kind ": give `format` by keyword or position, not both")
+  if (type[pos_only] == "ArrayNode" && type[kw_only] == "ArrayNode")
+    fail("line " node_line(id) ": " kind ": give `only` by keyword or position, not both")
+  if (type[pos_format] == "SymbolNode" || type[pos_only] == "ArrayNode")
+    printf "deprecated\t[snails] `%s` positional `format`/`only` arguments is deprecated and will be removed in 1.8.0. Use `format:`/`only:` keywords instead.\n", kind
   only = "-"
-  if (count == 4) {
+  if (type[kw_only] == "ArrayNode") {
+    only = symbol_list_or_empty(kw_only)
+    if (only == "") only = "-"
+  } else if (count == 4) {
     local_only = argument_at(local_args, 4)
     if (type[local_only] == "ArrayNode") {
       n = split(array[local_only, "elements"], parts, ",")

@@ -12,8 +12,8 @@ module Snails
     def self.table
       [
         get("/up", Snails::HealthController, :show),
-        resources("/posts", Api::PostsController, :json),
-        resources("/posts/:post_id/comments", Api::CommentsController, :json)
+        resources("/posts", Api::PostsController, format: :json),
+        resources("/posts/:post_id/comments", Api::CommentsController, format: :json)
       ]
     end
   end
@@ -29,16 +29,19 @@ get("/posts", Api::PostsController, :index),
 get("/posts/:id", Api::PostsController, :show, as: :post)
 ```
 
-`resources` takes two more positional arguments: a format and a subset of actions. The subset is an Array, not a keyword:
+`resources` takes a `format:` keyword and an `only:` subset. The subset is an Array:
 
 ```ruby
-resources("/devices", Api::DevicesController, :json, [:create, :show])
+resources("/devices", Api::DevicesController, format: :json, only: [:create, :show])
 # GET /devices, POST /devices, GET /devices/:id
 ```
 
 `resources` also takes a `constraints:` keyword; [Path constraints](#path-constraints) covers it.
 
-An action outside `:index`, `:create`, `:show`, `:update`, and `:destroy` is refused when the route table is built, so a typo can't silently remove a route. The format argument forces the request format for every entry. The common `:json` value matches the API default.
+An action outside `:index`, `:create`, `:show`, `:update`, and `:destroy` is refused when the route table is built, so a typo can't silently remove a route. The `format:` keyword forces the request format for every entry. The common `:json` value matches the API default.
+
+> [!WARNING]
+> The positional forms of these two arguments are deprecated and will be removed in 1.8.0.
 
 A route matches the GET entry for a HEAD request too. The action sees `request.head?` and the server sends the status and headers without the body. A known extension on the last path segment — `/posts.json` — matches the `/posts` entry and sets `params["format"]`.
 
@@ -47,14 +50,14 @@ A route matches the GET entry for a HEAD request too. The action sees `request.h
 A singular resource exists once per client — a profile, a current session, a cart. `resource` expands to four entries on one path, with no `:id`:
 
 ```ruby
-resource("/profile", Api::ProfileController, :json)
+resource("/profile", Api::ProfileController, format: :json)
 # GET /profile, POST /profile, PUT /profile, DELETE /profile
 ```
 
-The actions are `:show`, `:create`, `:update`, and `:destroy`. There is no `:index` because there is only one, and no `:new` or `:edit` because the framework is API-only. The fourth positional argument filters the actions, like `resources`:
+The actions are `:show`, `:create`, `:update`, and `:destroy`. There is no `:index` because there is only one, and no `:new` or `:edit` because the framework is API-only. The `only:` keyword filters the actions, like `resources`:
 
 ```ruby
-resource("/v1/session", Api::SessionsController, :json, [:show, :create, :destroy])
+resource("/v1/session", Api::SessionsController, format: :json, only: [:show, :create, :destroy])
 ```
 
 An action outside those four is refused when the route table is built, so a typo can't silently remove a route. A nested path keeps its parent segments: `resource("/users/:user_id/profile", ...)` generates `profile_path(user_id)`.
@@ -75,7 +78,7 @@ The captured value stays a String. A constraint changes which URLs reach the act
 `resources` and `resource` take the same keyword. A constraint applies to every entry that captures the parameter, including a nested resource's parent parameter:
 
 ```ruby
-resources("/posts/:post_id/comments", Api::CommentsController, :json,
+resources("/posts/:post_id/comments", Api::CommentsController, format: :json,
   constraints: { post_id: /\d+/, id: /\d+/ })
 ```
 

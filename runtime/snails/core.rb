@@ -39,6 +39,7 @@ require_relative "tracer/otlp_encoder"
 require_relative "tracer/otlp_transport"
 require_relative "tracer/trace_delivery_job"
 require_relative "version"
+require_relative "deprecation"
 require_relative "application"
 require_relative "cors"
 

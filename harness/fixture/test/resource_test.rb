@@ -116,6 +116,27 @@ class ResourceTest < TestBase
     end
     raise "expected ArgumentError from an unknown only action"
   end
+
+  # The keyword forms land exactly like the positional ones on a
+  # singular resource: format on every row, only keeping named actions.
+  def test_keywords_land_like_positional
+    rows = Snails::RouteTable.resource("/v1/session", ApplicationController, format: :json, only: [:show, :destroy])
+    assert_equal ["GET", "DELETE"], rows.map { |r| r.verb }
+    rows.each do |r|
+      assert_equal :json, r.req_format
+    end
+  end
+
+  # Giving `only` both positionally and by keyword is refused
+  # instead of one silently winning.
+  def test_positional_and_keyword_only_raises
+    begin
+      Snails::RouteTable.resource("/v1/session", ApplicationController, :json, [:show], only: [:destroy])
+    rescue ArgumentError
+      return
+    end
+    raise "expected ArgumentError for positional and keyword only"
+  end
 end
 
 FixtureRunner.run(ResourceTest, [
@@ -130,5 +151,7 @@ FixtureRunner.run(ResourceTest, [
   "test_only_rejects_non_singular_actions",
   "test_parent_constraint_lands_on_every_row",
   "test_as_names_every_row",
-  "test_only_unknown_action_raises"
+  "test_only_unknown_action_raises",
+  "test_keywords_land_like_positional",
+  "test_positional_and_keyword_only_raises"
 ])

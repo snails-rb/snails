@@ -13,10 +13,12 @@
 # the literal array returned by `def self.table`; its elements are verb-helper
 # calls, `Route.new` calls, and `resources`/`resource` calls (bare or
 # splatted). A row may carry one trailing `constraints:` keyword; its value is
-# runtime data and never changes a helper. A row is a declaration, so it may
-# be formatted freely across lines; a row whose arguments are not literals (a
-# variable, a computed path, a loop) is refused, because the helper would have
-# to guess.
+# runtime data and never changes a helper. An expansion row reads its
+# `format:`/`only:` keywords; the deprecated positional forms still parse
+# and print one deprecation notice per form to stderr. A row is a
+# declaration, so it may be formatted freely across lines; a row whose
+# arguments are not literals (a variable, a computed path, a loop) is
+# refused, because the helper would have to guess.
 #
 # Local helper definitions (`def self.posted(path, controller, action =
 # :create)`) are learned from their parameters and the `Route.new` in their
@@ -188,6 +190,20 @@ emit_row() {
   printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$ROWS"
 }
 
+# One deprecation notice per distinct message per run, on stderr. The
+# reader emits the full line; this helper only dedupes it, so a table
+# with ten positional rows prints the one actionable line once.
+DEPRECATED_SEEN=""
+deprecate() {
+  local message="$1" line
+  while IFS= read -r line; do
+    [[ $line == "$message" ]] && return 0
+  done <<<"$DEPRECATED_SEEN"
+  DEPRECATED_SEEN="${DEPRECATED_SEEN}${message}
+"
+  printf '%s\n' "$message" >&2
+}
+
 # The old build-time comment markers are retired. A route file that still
 # carries one fails here instead of being silently renamed; the `as:` keyword
 # is the single naming surface.
@@ -309,6 +325,7 @@ read_items() {
       route) emit_route_row "$a" "$b" "$c" "$d" "$e" "$f" ;;
       resources) emit_resources_row "$a" "$b" "$c" "$d" "$e" ;;
       resource) emit_resource_row "$a" "$b" "$c" "$d" "$e" ;;
+      deprecated) deprecate "$a" ;;
     esac
   done <"$ITEMS"
 }

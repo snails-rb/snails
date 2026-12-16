@@ -4,7 +4,7 @@ module Snails
     def self.post: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> ActionDispatch::Router::Route
     def self.put: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> ActionDispatch::Router::Route
     def self.delete: (String path, Class controller, ?Symbol action, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> ActionDispatch::Router::Route
-    def self.resources: (String path, Class controller, ?Symbol? format, ?Array[Symbol]? only, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> Array[ActionDispatch::Router::Route]
-    def self.resource: (String path, Class controller, ?Symbol? format, ?Array[Symbol]? only, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?) -> Array[ActionDispatch::Router::Route]
+    def self.resources: (String path, Class controller, ?Symbol? positional_format, ?Array[Symbol]? positional_only, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?, ?format: Symbol?, ?only: Array[Symbol]?) -> Array[ActionDispatch::Router::Route]
+    def self.resource: (String path, Class controller, ?Symbol? positional_format, ?Array[Symbol]? positional_only, ?constraints: Hash[Symbol, Regexp]?, ?as: Symbol?, ?format: Symbol?, ?only: Array[Symbol]?) -> Array[ActionDispatch::Router::Route]
   end
 end

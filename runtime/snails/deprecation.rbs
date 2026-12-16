@@ -1,0 +1,12 @@
+module Snails
+  module Deprecation
+    class Error < StandardError
+    end
+
+    BEHAVIORS: Array[Symbol]
+
+    def self.behavior: () -> Symbol
+    def self.behavior=: (Symbol value) -> Symbol
+    def self.warn: (String feature, removed_in: String, ?replacement: String?) -> nil
+  end
+end

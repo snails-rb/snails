@@ -1,0 +1,6 @@
+ok test_default_behavior_is_stderr_in_test_mode
+ok test_warn_raises_in_raise_mode
+ok test_warn_reports_each_feature_once
+ok test_warn_is_silent_in_silence_mode
+ok test_unknown_behavior_is_rejected
+DeprecationTest: 5 tests passed
