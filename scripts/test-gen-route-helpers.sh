@@ -228,7 +228,7 @@ RB
 mk_app constrained-unknown constraints-unknown.rb
 out="$(bash "$G" constrained-unknown 2>&1)"
 chk "an unknown row keyword is refused" $? 2
-if [[ $out == *"only \`as:\` and \`constraints:\` are accepted"* ]]; then match=0; else match=1; fi
+if [[ $out == *"only \`as:\`, \`constraints:\`, \`format:\`, and \`only:\` are accepted"* ]]; then match=0; else match=1; fi
 chk "the refusal names the accepted keywords" "$match" 0
 
 # 4. resources — five rows, collection/member names, only:, as:.
@@ -300,6 +300,67 @@ RB
 mk_app res3 res-extra.rb
 bash "$G" res3 >/dev/null 2>&1
 chk "a resources argument the runtime cannot take is refused" $? 2
+
+# 4d. Keyword format:/only: generate the same helpers as the positional
+#     forms; the positional forms still generate but print one
+#     deprecation notice; giving an option both ways is refused.
+cat > res-keyword.rb <<'RB'
+module Snails
+  module RouteTable
+    def self.table
+      [
+        resources("/replies", Api::RepliesController, format: :json, only: [:index, :show])
+      ]
+    end
+  end
+end
+RB
+mk_app reskw res-keyword.rb
+bash "$G" reskw >/dev/null 2>&1
+chk "keyword format/only generate" $? 0
+grep -q 'def self.replies_path$' reskw/gen/route_helpers.rb
+chk "keyword only keeps the collection action" $? 0
+grep -q 'def self.reply_path(id)' reskw/gen/route_helpers.rb
+chk "keyword only keeps the member action" $? 0
+cmp -s reskw/gen/route_helpers.rb res2/gen/route_helpers.rb
+chk "keyword and positional forms emit the same helpers" $? 0
+bash "$G" res2 >/dev/null 2>/dev/null
+out="$(bash "$G" res2 2>&1 >/dev/null)"
+chk "a positional row still generates" $? 0
+grep -q 'will be removed in 1.8.0' <<<"$out"
+chk "a positional row prints the deprecation notice" $? 0
+[[ "$(grep -c 'positional `format`/`only`' <<<"$out")" == 1 ]]
+chk "the deprecation notice prints once per run" $? 0
+cat > res-both.rb <<'RB'
+module Snails
+  module RouteTable
+    def self.table
+      [
+        resources("/replies", Api::RepliesController, :json, [:index], only: [:show])
+      ]
+    end
+  end
+end
+RB
+mk_app resboth res-both.rb
+out="$(bash "$G" resboth 2>&1 >/dev/null)"
+chk "positional and keyword only together are refused" $? 2
+if [[ $out == *"not both"* ]]; then match=0; else match=1; fi
+chk "the refusal names the conflict" "$match" 0
+cat > res-fmtstr.rb <<'RB'
+module Snails
+  module RouteTable
+    def self.table
+      [
+        resources("/replies", Api::RepliesController, format: "json")
+      ]
+    end
+  end
+end
+RB
+mk_app resfmt res-fmtstr.rb
+bash "$G" resfmt >/dev/null 2>&1
+chk "a string format keyword is refused" $? 2
 
 # 4c. resource — four rows on one path, no :id; a nested path keeps its
 #     parent param; the expansion refuses a marker, a non-symbol only list,

@@ -88,6 +88,10 @@ module Snails
     #   comments"); member rows append "/:id"
     # @param controller [Class] the controller class every row
     #   dispatches to — `matched.controller.new`
+    # @param positional_format [Symbol, nil] deprecated positional form of
+    #   `format:`; passing it reports a deprecation
+    # @param positional_only [Array[Symbol], nil] deprecated positional form
+    #   of `only:`; passing it reports a deprecation
     # @param format [Symbol, nil] the route-forced format on every row
     #   (nil = infer from path)
     # @param only [Array[Symbol], nil] the actions to keep, e.g.
@@ -101,20 +105,34 @@ module Snails
     # @return [Array<ActionDispatch::Router::Route>] the selected rows
     # @raise [ArgumentError] `only` names something outside the five
     #   RESTful actions, `constraints` names a parameter the selected rows
-    #   do not capture / is not a valid constraint, or `as` is not a Symbol
+    #   do not capture / is not a valid constraint, `as` is not a Symbol, or
+    #   an option is given both positionally and by keyword
     # @example
-    #   resources("/posts", Api::PostsController, :json)
-    #   resources("/devices", Api::DevicesController, :json, [:create, :show])
-    #   resources("/conversations", Api::ConversationsController, :json,
+    #   resources("/posts", Api::PostsController, format: :json)
+    #   resources("/devices", Api::DevicesController, format: :json, only: [:create, :show])
+    #   resources("/conversations", Api::ConversationsController, format: :json,
     #     constraints: { id: /c_[0-9a-f]{8,32}/ }, as: :conversations)
-    def self.resources(path, controller, format = nil, only = nil, constraints: nil, as: nil)
-      check_actions(only, [:index, :create, :show, :update, :destroy], "resources")
+    def self.resources(path, controller, positional_format = nil, positional_only = nil, constraints: nil, as: nil, format: nil, only: nil)
+      # RemovedInSnails18. Positional format/only resolve here until the
+      # shim goes; the keyword forms are the surface from 1.7.0 on.
+      if !positional_format.nil? && !format.nil?
+        raise ArgumentError, "resources: give `format` by keyword or position, not both"
+      end
+      if !positional_only.nil? && !only.nil?
+        raise ArgumentError, "resources: give `only` by keyword or position, not both"
+      end
+      effective_format = positional_format.nil? ? format : positional_format
+      effective_only = positional_only.nil? ? only : positional_only
+      if !positional_format.nil? || !positional_only.nil?
+        Snails::Deprecation.warn("`resources` positional `format`/`only` arguments", removed_in: "1.8.0", replacement: "`format:`/`only:` keywords")
+      end
+      check_actions(effective_only, [:index, :create, :show, :update, :destroy], "resources")
       member_path = path + "/:id"
-      on_index = action_selected?(only, :index)
-      on_create = action_selected?(only, :create)
-      on_show = action_selected?(only, :show)
-      on_update = action_selected?(only, :update)
-      on_destroy = action_selected?(only, :destroy)
+      on_index = action_selected?(effective_only, :index)
+      on_create = action_selected?(effective_only, :create)
+      on_show = action_selected?(effective_only, :show)
+      on_update = action_selected?(effective_only, :update)
+      on_destroy = action_selected?(effective_only, :destroy)
       paths = []
       paths << path if on_index || on_create
       paths << member_path if on_show || on_update || on_destroy
@@ -122,11 +140,11 @@ module Snails
       collection_constraints = constraints_in_path(constraints, path)
       member_constraints = constraints_in_path(constraints, member_path)
       rows = []
-      rows << ActionDispatch::Router::Route.new("GET", path, controller, :index, format, constraints: collection_constraints, as: as) if on_index
-      rows << ActionDispatch::Router::Route.new("POST", path, controller, :create, format, constraints: collection_constraints, as: as) if on_create
-      rows << ActionDispatch::Router::Route.new("GET", member_path, controller, :show, format, constraints: member_constraints, as: as) if on_show
-      rows << ActionDispatch::Router::Route.new("PUT", member_path, controller, :update, format, constraints: member_constraints, as: as) if on_update
-      rows << ActionDispatch::Router::Route.new("DELETE", member_path, controller, :destroy, format, constraints: member_constraints, as: as) if on_destroy
+      rows << ActionDispatch::Router::Route.new("GET", path, controller, :index, effective_format, constraints: collection_constraints, as: as) if on_index
+      rows << ActionDispatch::Router::Route.new("POST", path, controller, :create, effective_format, constraints: collection_constraints, as: as) if on_create
+      rows << ActionDispatch::Router::Route.new("GET", member_path, controller, :show, effective_format, constraints: member_constraints, as: as) if on_show
+      rows << ActionDispatch::Router::Route.new("PUT", member_path, controller, :update, effective_format, constraints: member_constraints, as: as) if on_update
+      rows << ActionDispatch::Router::Route.new("DELETE", member_path, controller, :destroy, effective_format, constraints: member_constraints, as: as) if on_destroy
       rows
     end
 
@@ -139,6 +157,10 @@ module Snails
     # @param path [String] the singular path as written — a nested resource's
     #   parent segments are path text ("/users/:user_id/profile")
     # @param controller [Class] the controller class every row dispatches to
+    # @param positional_format [Symbol, nil] deprecated positional form of
+    #   `format:`; passing it reports a deprecation
+    # @param positional_only [Array[Symbol], nil] deprecated positional form
+    #   of `only:`; passing it reports a deprecation
     # @param format [Symbol, nil] the route-forced format on every row
     #   (nil = infer from path)
     # @param only [Array[Symbol], nil] the actions to keep, e.g.
@@ -152,25 +174,39 @@ module Snails
     # @return [Array<ActionDispatch::Router::Route>] the selected rows
     # @raise [ArgumentError] `only` names something outside the four singular
     #   actions, `constraints` names a parameter the selected rows do not
-    #   capture / is not a valid constraint, or `as` is not a Symbol
+    #   capture / is not a valid constraint, `as` is not a Symbol, or an
+    #   option is given both positionally and by keyword
     # @example
-    #   resource("/profile", Api::ProfileController, :json)
-    #   resource("/v1/session", Api::SessionsController, :json, [:show, :create, :destroy])
-    def self.resource(path, controller, format = nil, only = nil, constraints: nil, as: nil)
-      check_actions(only, [:show, :create, :update, :destroy], "resource")
-      on_show = action_selected?(only, :show)
-      on_create = action_selected?(only, :create)
-      on_update = action_selected?(only, :update)
-      on_destroy = action_selected?(only, :destroy)
+    #   resource("/profile", Api::ProfileController, format: :json)
+    #   resource("/v1/session", Api::SessionsController, format: :json, only: [:show, :create, :destroy])
+    def self.resource(path, controller, positional_format = nil, positional_only = nil, constraints: nil, as: nil, format: nil, only: nil)
+      # RemovedInSnails18. Positional format/only resolve here until the
+      # shim goes; the keyword forms are the surface from 1.7.0 on.
+      if !positional_format.nil? && !format.nil?
+        raise ArgumentError, "resource: give `format` by keyword or position, not both"
+      end
+      if !positional_only.nil? && !only.nil?
+        raise ArgumentError, "resource: give `only` by keyword or position, not both"
+      end
+      effective_format = positional_format.nil? ? format : positional_format
+      effective_only = positional_only.nil? ? only : positional_only
+      if !positional_format.nil? || !positional_only.nil?
+        Snails::Deprecation.warn("`resource` positional `format`/`only` arguments", removed_in: "1.8.0", replacement: "`format:`/`only:` keywords")
+      end
+      check_actions(effective_only, [:show, :create, :update, :destroy], "resource")
+      on_show = action_selected?(effective_only, :show)
+      on_create = action_selected?(effective_only, :create)
+      on_update = action_selected?(effective_only, :update)
+      on_destroy = action_selected?(effective_only, :destroy)
       paths = []
       paths << path if on_show || on_create || on_update || on_destroy
       check_constraints(constraints, paths, "resource")
       row_constraints = constraints_in_path(constraints, path)
       rows = []
-      rows << ActionDispatch::Router::Route.new("GET", path, controller, :show, format, constraints: row_constraints, as: as) if on_show
-      rows << ActionDispatch::Router::Route.new("POST", path, controller, :create, format, constraints: row_constraints, as: as) if on_create
-      rows << ActionDispatch::Router::Route.new("PUT", path, controller, :update, format, constraints: row_constraints, as: as) if on_update
-      rows << ActionDispatch::Router::Route.new("DELETE", path, controller, :destroy, format, constraints: row_constraints, as: as) if on_destroy
+      rows << ActionDispatch::Router::Route.new("GET", path, controller, :show, effective_format, constraints: row_constraints, as: as) if on_show
+      rows << ActionDispatch::Router::Route.new("POST", path, controller, :create, effective_format, constraints: row_constraints, as: as) if on_create
+      rows << ActionDispatch::Router::Route.new("PUT", path, controller, :update, effective_format, constraints: row_constraints, as: as) if on_update
+      rows << ActionDispatch::Router::Route.new("DELETE", path, controller, :destroy, effective_format, constraints: row_constraints, as: as) if on_destroy
       rows
     end
 

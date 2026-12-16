@@ -53,7 +53,7 @@ I 8 node_file 0
 I 8 node_col 4
 R 8 parameters -1
 R 8 body 9
-R 8 receiver 29
+R 8 receiver 35
 N 9 StatementsNode
 I 9 node_line 12
 I 9 node_file 0
@@ -63,7 +63,7 @@ N 10 ArrayNode
 I 10 node_line 12
 I 10 node_file 0
 I 10 node_col 6
-A 10 elements 11,17,23
+A 10 elements 11,17,26
 N 11 CallNode
 S 11 name get
 I 11 node_line 13
@@ -131,48 +131,80 @@ S 21 name Api
 I 21 node_line 14
 I 21 node_file 0
 I 21 node_col 28
-N 22 SymbolNode
-S 22 value json
+N 22 KeywordHashNode
 I 22 node_line 14
 I 22 node_file 0
 I 22 node_col 50
-N 23 CallNode
-S 23 name resources
-I 23 node_line 15
+A 22 elements 23
+N 23 AssocNode
+I 23 node_line 14
 I 23 node_file 0
-I 23 node_col 8
-I 23 ignore_visibility 1
-R 23 receiver -1
-R 23 arguments 24
-R 23 block -1
-N 24 ArgumentsNode
-I 24 node_line 15
+I 23 node_col 50
+R 23 key 24
+R 23 value 25
+N 24 SymbolNode
+S 24 value format
+I 24 node_line 14
 I 24 node_file 0
-I 24 node_col 18
-A 24 arguments 25,26,28
-N 25 StringNode
-S 25 content /posts/:post_id/comments
-I 25 node_line 15
+I 24 node_col 50
+N 25 SymbolNode
+S 25 value json
+I 25 node_line 14
 I 25 node_file 0
-I 25 node_col 18
-I 25 fzl 1
-N 26 ConstantPathNode
-S 26 name CommentsController
+I 25 node_col 58
+N 26 CallNode
+S 26 name resources
 I 26 node_line 15
 I 26 node_file 0
-I 26 node_col 46
-R 26 parent 27
-N 27 ConstantReadNode
-S 27 name Api
+I 26 node_col 8
+I 26 ignore_visibility 1
+R 26 receiver -1
+R 26 arguments 27
+R 26 block -1
+N 27 ArgumentsNode
 I 27 node_line 15
 I 27 node_file 0
-I 27 node_col 46
-N 28 SymbolNode
-S 28 value json
+I 27 node_col 18
+A 27 arguments 28,29,31
+N 28 StringNode
+S 28 content /posts/:post_id/comments
 I 28 node_line 15
 I 28 node_file 0
-I 28 node_col 71
-N 29 SelfNode
-I 29 node_line 11
+I 28 node_col 18
+I 28 fzl 1
+N 29 ConstantPathNode
+S 29 name CommentsController
+I 29 node_line 15
 I 29 node_file 0
-I 29 node_col 8
+I 29 node_col 46
+R 29 parent 30
+N 30 ConstantReadNode
+S 30 name Api
+I 30 node_line 15
+I 30 node_file 0
+I 30 node_col 46
+N 31 KeywordHashNode
+I 31 node_line 15
+I 31 node_file 0
+I 31 node_col 71
+A 31 elements 32
+N 32 AssocNode
+I 32 node_line 15
+I 32 node_file 0
+I 32 node_col 71
+R 32 key 33
+R 32 value 34
+N 33 SymbolNode
+S 33 value format
+I 33 node_line 15
+I 33 node_file 0
+I 33 node_col 71
+N 34 SymbolNode
+S 34 value json
+I 34 node_line 15
+I 34 node_file 0
+I 34 node_col 79
+N 35 SelfNode
+I 35 node_line 11
+I 35 node_file 0
+I 35 node_col 8

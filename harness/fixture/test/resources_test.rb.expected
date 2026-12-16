@@ -11,4 +11,7 @@ ok test_constraint_without_a_selected_row_raises
 ok test_unknown_constraint_name_raises
 ok test_as_names_the_resource_base
 ok test_only_unknown_action_raises
-ResourcesTest: 13 tests passed
+ok test_keywords_land_like_positional
+ok test_positional_and_keyword_only_raises
+ok test_positional_and_keyword_format_raises
+ResourcesTest: 16 tests passed

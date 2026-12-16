@@ -115,6 +115,37 @@ class ResourcesTest < TestBase
     end
     raise "expected ArgumentError from an unknown only action"
   end
+
+  # The keyword forms land exactly like the positional ones: format on
+  # every kept row, only keeping the named actions in REST order.
+  def test_keywords_land_like_positional
+    rows = Snails::RouteTable.resources("/devices", ApplicationController, format: :json, only: [:show, :create])
+    assert_equal ["POST", "GET"], rows.map { |r| r.verb }
+    rows.each do |r|
+      assert_equal :json, r.req_format
+    end
+  end
+
+  # Giving an option both positionally and by keyword is refused
+  # instead of one silently winning.
+  def test_positional_and_keyword_only_raises
+    begin
+      Snails::RouteTable.resources("/posts", ApplicationController, :json, [:index], only: [:show])
+    rescue ArgumentError
+      return
+    end
+    raise "expected ArgumentError for positional and keyword only"
+  end
+
+  # The same refusal covers the format option.
+  def test_positional_and_keyword_format_raises
+    begin
+      Snails::RouteTable.resources("/posts", ApplicationController, :json, nil, format: :json)
+    rescue ArgumentError
+      return
+    end
+    raise "expected ArgumentError for positional and keyword format"
+  end
 end
 
 FixtureRunner.run(ResourcesTest, [
@@ -130,5 +161,8 @@ FixtureRunner.run(ResourcesTest, [
   "test_constraint_without_a_selected_row_raises",
   "test_unknown_constraint_name_raises",
   "test_as_names_the_resource_base",
-  "test_only_unknown_action_raises"
+  "test_only_unknown_action_raises",
+  "test_keywords_land_like_positional",
+  "test_positional_and_keyword_only_raises",
+  "test_positional_and_keyword_format_raises"
 ])
