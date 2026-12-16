@@ -23,7 +23,9 @@ COPY . .
 RUN --mount=type=cache,target=/root/.cache \
     test "$APP_NAME" != "unset" || { echo "APP_NAME build arg is required — run bin/build-image" >&2; exit 1; } \
  && spin build \
- && test -x "build/bin/${APP_NAME}"
+ && mkdir -p /out \
+ && cp "build/bin/${APP_NAME}" /out/app \
+ && if test -x "build/bin/${APP_NAME}-worker"; then cp "build/bin/${APP_NAME}-worker" /out/app-worker; fi
 
 FROM debian:bookworm-slim AS runtime
 
@@ -56,7 +58,10 @@ WORKDIR /app
 
 __DB_VOLUME__
 
-COPY --chown=app:app --from=app-build "/app/build/bin/${APP_NAME}" /usr/local/bin/app
+# /out holds the server binary as `app` and, when the app has a worker
+# target, the worker binary as `app-worker` — copying the directory keeps
+# the image build working for apps without a worker target.
+COPY --chown=app:app --from=app-build /out/ /usr/local/bin/
 
 # The in-container migration runner (docker compose run app snails migrate …):
 # the snails CLI that bin/build-image/bin/compose stage into the context (the

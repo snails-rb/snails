@@ -128,7 +128,7 @@ if [[ $generator == worker ]]; then
   fi
 
   echo "[snails] worker target added: $worker_bin_rel + $main_worker_rel"
-  echo "next steps — put the worker binary in the image (Dockerfile, after the server binary copy):"
+  echo "next steps — put the worker binary in the image if it is not there yet (Dockerfile, after the server binary copy):"
   echo "  COPY --from=app-build \"/app/build/bin/${app_name}-worker\" /usr/local/bin/app-worker"
   echo "then add a worker service to compose: command /usr/local/bin/app-worker, no ports,"
   echo "  and disable the image's /up healthcheck on it with healthcheck: disable: true"

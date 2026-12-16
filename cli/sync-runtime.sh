@@ -24,6 +24,8 @@ SNAILS_ROOT="$(cd "$ENGINE_DIR/.." && pwd)"
 source "$ENGINE_DIR/vendor-dir.sh"
 # shellcheck source=boot-profile.sh
 source "$ENGINE_DIR/boot-profile.sh"
+# shellcheck source=targets.sh
+source "$ENGINE_DIR/targets.sh"
 CORE="$SNAILS_ROOT/runtime"
 
 APP_ROOT=""
@@ -212,6 +214,21 @@ if [[ -d $APP_ROOT/config || -d $APP_ROOT/app ]]; then
     content="$(<"$SNAILS_ROOT/scaffold/new/config/database.rb")"
     printf '%s\n' "${content//__DB_BACKEND__/$backend}" > "$dst"
     echo "[snails] config/database.rb seeded: require_relative \"../$SNAILS_VENDOR_DIR/database/$backend\" — app-owned; edit it to switch adapters" >&2
+  fi
+
+  # The worker entry — seeded once when a worker bin stub already exists
+  # (the stub declares the target; the canonical entry it requires is a
+  # core default). Without a stub there is no worker target to complete,
+  # and sync never creates one.
+  dst="$APP_ROOT/main_worker.rb"
+  if [[ ! -f $dst ]]; then
+    for candidate in "$APP_ROOT"/bin/*.rb; do
+      if is_worker_target "$candidate"; then
+        cp "$SNAILS_ROOT/scaffold/main_worker.rb" "$dst"
+        created_from_scaffold "$dst"
+        break
+      fi
+    done
   fi
 
   # Test target (the test program that shares the core boot chain) — a core
