@@ -21,7 +21,7 @@ module Snails
         fields["deployment.environment.name"] = Snails.env.name
         fields["snails.version"] = Snails.version
         fields["snails.rev"] = Snails.rev
-        fields
+        fields.merge(Protocol.fields)
       end
     end
   end

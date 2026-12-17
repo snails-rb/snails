@@ -1,0 +1,6 @@
+ok test_resource_announces_protocol_by_default
+ok test_configure_wires_transports_and_capabilities
+ok test_configure_wraps_the_logger_transport
+ok test_capabilities_reject_malformed_names
+ok test_capabilities_dedupe_and_reset
+ProtocolReportingTest: 5 tests passed

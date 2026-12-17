@@ -1,0 +1,15 @@
+module Snails
+  module OTLP
+    module Protocol
+      VERSION: String
+      CORE_CAPABILITIES: Array[String]
+
+      @app_capabilities: Array[String]?
+
+      def self.version: () -> String
+      def self.capabilities: () -> Array[String]
+      def self.capabilities=: (Array[String] names) -> Array[String]
+      def self.fields: () -> Hash[String, String]
+    end
+  end
+end

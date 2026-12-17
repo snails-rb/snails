@@ -56,7 +56,7 @@ module Snails
             "snails.queue_adapter" => ActiveJob.queue_adapter.to_s,
             "snails.worker_concurrency" => worker_concurrency,
             "snails.db_adapter" => Sqlx.adapter_name
-          }
+          }.merge(Snails::OTLP::Protocol.fields)
         )
         while true
           if Tep::Sock.sphttp_shutdown_requested != 0

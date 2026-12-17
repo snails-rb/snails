@@ -80,9 +80,9 @@ module Tep
   end
 
   # the one `process.started` record each server process leaves after any
-  # prefork. The record carries the listener and backend fields; the app,
-  # environment, pid, and core version ride as resource attributes, so the local
-  # line stays short.
+  # prefork. The record carries the listener and backend fields plus the
+  # protocol announcement; the app, environment, pid, and core version
+  # ride as resource attributes, so the local line stays short.
   #
   # @param port [Integer] the listening port
   # @param workers [Integer] the prefork process count
@@ -99,7 +99,7 @@ module Tep
         "snails.queue_adapter" => ActiveJob.queue_adapter.to_s,
         "snails.worker_concurrency" => worker_concurrency,
         "snails.db_adapter" => Sqlx.adapter_name
-      }
+      }.merge(Snails::OTLP::Protocol.fields)
     )
   end
 end
