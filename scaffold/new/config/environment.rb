@@ -45,15 +45,18 @@ Snails.time_zone = "UTC"
 # Snails.logger.record_formatter = MyRecordFormatter.new
 # Snails.logger.progname         = "myapp"
 #
-# Remote delivery stays off until a transport is set. Snails ships an
-# OTLP/HTTP transport. The endpoint is the receiver's base address. The
-# transport appends the logs path. Declare the endpoint and token as readers
-# in `config/application.rb`, then pass them here:
+# Remote delivery stays off until observability is configured. The standard
+# declaration wires the OTLP log and trace transports to one receiver and
+# announces the app's protocol capabilities. The endpoint is the
+# receiver's base address; each transport appends its own OTLP path.
+# Declare the endpoint and token as readers in `config/application.rb`,
+# then pass them here:
 #
-#   Snails.logger.host_name = "api-1"
-#   Snails.logger.transport = Snails::Logger::OTLPTransport.new(
+#   Snails::Observability.configure(
 #     endpoint: Snails.app.otlp_endpoint!,
-#     token: Snails.app.otlp_token!
+#     token: Snails.app.otlp_token!,
+#     host_name: "api-1",
+#     capabilities: %w[mail.failed]
 #   )
 
 # Job queue — in-process by default. Any class with the adapter interface can

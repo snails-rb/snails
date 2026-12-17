@@ -1,0 +1,5 @@
+module Snails
+  module Observability
+    def self.configure: (endpoint: String, token: String, ?host_name: String?, ?capabilities: Array[String], ?logger_transport: untyped) -> void
+  end
+end
