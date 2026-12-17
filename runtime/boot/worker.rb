@@ -12,13 +12,7 @@
 # override does not replace the worker entry. The worker entry file requires
 # this profile directly; it is not selected through the app-owned
 # `config/boot.rb`.
-require "base64"
-require "json"
-
-require_relative "../snails/duration"
-require_relative "../snails/date_and_time/calculations"
-require_relative "../snails/time_zone"
-require_relative "../ext"
+require_relative "shared/base"
 
 require_relative "../action_dispatch"
 require_relative "../action_controller"

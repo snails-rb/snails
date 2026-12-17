@@ -3,6 +3,8 @@
 # `encodable?` rejects values JSON cannot represent — Time, non-finite Float, or any
 # object the json gem would stringify — because the gem's `strict: true` is accepted
 # and ignored by the bundled native package.
+require "json"
+
 module Sqlx
   module Json
     # whether JSON can represent this value on its own terms: nil, true/false, a

@@ -3,6 +3,8 @@
 # header is absent), and the `or_request` forms answer 401 and mark the
 # response performed, halting the filter chain. Token options are String-keyed;
 # a pair with no value maps to "".
+require "base64"
+
 module ActionController
   class API
     # yield the presented token and its options to the block. No challenge goes

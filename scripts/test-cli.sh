@@ -142,11 +142,12 @@ compare_core() {
 }
 
 mk_contract_app() {
-  mkdir -p "$1/config" "$1/app" "$1/gen" "$1/$SNAILS_VENDOR_DIR" "$1/$SNAILS_VENDOR_DIR/snails" "$1/$SNAILS_VENDOR_DIR/boot"
+  mkdir -p "$1/config" "$1/app" "$1/gen" "$1/$SNAILS_VENDOR_DIR" "$1/$SNAILS_VENDOR_DIR/snails" "$1/$SNAILS_VENDOR_DIR/boot" "$1/$SNAILS_VENDOR_DIR/boot/shared"
   printf 'APP_NAME="contract"\nSPINEL_REV="%s"\n' "$SPINEL_REV" > "$1/pins.toml"
   cp "$MAIN" "$1/main.rb"
   cp "$BOOT" "$1/$SNAILS_VENDOR_DIR/boot.rb"
   cp "$BOOT_ALL" "$1/$SNAILS_VENDOR_DIR/boot/all.rb"
+  cp "$ROOT/runtime/boot/shared/base.rb" "$1/$SNAILS_VENDOR_DIR/boot/shared/base.rb"
   printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > "$1/config/database.rb"
   cp "$ROOT/runtime/snails/health_controller.rb" "$1/$SNAILS_VENDOR_DIR/snails/health_controller.rb"
   cp "$ROOT/scaffold/seed/config/application.rb" "$1/config/application.rb"

@@ -94,9 +94,10 @@ seed_toolchain 1d26ef6
 seed_toolchain "$SPINEL_REV"
 
 mk_contract_app() {
-  mkdir -p "$1/config" "$1/app" "$1/gen" "$1/$SNAILS_VENDOR_DIR" "$1/$SNAILS_VENDOR_DIR/snails" "$1/$SNAILS_VENDOR_DIR/boot"
+  mkdir -p "$1/config" "$1/app" "$1/gen" "$1/$SNAILS_VENDOR_DIR" "$1/$SNAILS_VENDOR_DIR/snails" "$1/$SNAILS_VENDOR_DIR/boot" "$1/$SNAILS_VENDOR_DIR/boot/shared"
   cp "$ROOT/runtime/boot.rb" "$1/$SNAILS_VENDOR_DIR/boot.rb"
   cp "$ROOT/runtime/boot/all.rb" "$1/$SNAILS_VENDOR_DIR/boot/all.rb"
+  cp "$ROOT/runtime/boot/shared/base.rb" "$1/$SNAILS_VENDOR_DIR/boot/shared/base.rb"
   printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > "$1/config/database.rb"
   cp "$MAIN" "$1/main.rb"
   cp "$ROOT/runtime/snails/health_controller.rb" "$1/$SNAILS_VENDOR_DIR/snails/health_controller.rb"

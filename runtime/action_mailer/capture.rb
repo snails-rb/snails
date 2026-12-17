@@ -1,3 +1,5 @@
+require "json"
+
 module ActionMailer
   # Collect deliveries in memory instead of transmitting them.
   module CaptureMethod

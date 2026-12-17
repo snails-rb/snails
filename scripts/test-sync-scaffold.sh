@@ -12,6 +12,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/cli/vendor-dir.sh"
 BOOT="$ROOT/runtime/boot.rb"
 BOOT_ALL="$ROOT/runtime/boot/all.rb"
+BOOT_BASE="$ROOT/runtime/boot/shared/base.rb"
 MAIN="$ROOT/scaffold/main.rb"
 SR="$ROOT/cli/sync-runtime.sh"
 V="$ROOT/cli/verify-scaffold.sh"
@@ -76,10 +77,11 @@ mk_contract_app() {
   # controllers seed loads the controllers, and the routes table declares
   # GET /up and nothing else. The health controller is vendored core
   # (snails-core/); the app carries no copy and no app-level boot.rb.
-  mkdir -p "$1/config" "$1/gen" "$1/$SNAILS_VENDOR_DIR" "$1/$SNAILS_VENDOR_DIR/snails" "$1/$SNAILS_VENDOR_DIR/boot"
+  mkdir -p "$1/config" "$1/gen" "$1/$SNAILS_VENDOR_DIR" "$1/$SNAILS_VENDOR_DIR/snails" "$1/$SNAILS_VENDOR_DIR/boot" "$1/$SNAILS_VENDOR_DIR/boot/shared"
   cp "$MAIN" "$1/main.rb"
   cp "$BOOT" "$1/$SNAILS_VENDOR_DIR/boot.rb"
   cp "$BOOT_ALL" "$1/$SNAILS_VENDOR_DIR/boot/all.rb"
+  cp "$BOOT_BASE" "$1/$SNAILS_VENDOR_DIR/boot/shared/base.rb"
   printf 'require_relative "../%s/database/sqlite"\n' "$SNAILS_VENDOR_DIR" > "$1/config/database.rb"
   cp "$ROOT/runtime/snails/health_controller.rb" "$1/$SNAILS_VENDOR_DIR/snails/health_controller.rb"
   cp "$CONFIG_SEED" "$1/config/application.rb"

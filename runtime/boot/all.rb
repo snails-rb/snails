@@ -1,10 +1,4 @@
-require "base64"
-require "json"
-
-require_relative "../snails/duration"
-require_relative "../snails/date_and_time/calculations"
-require_relative "../snails/time_zone"
-require_relative "../ext"
+require_relative "shared/base"
 
 require_relative "../action_dispatch"
 require_relative "../action_controller"
