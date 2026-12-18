@@ -1,0 +1,25 @@
+module ActiveJob
+  module Health
+    KIND_SCHEDULER: String
+    KIND_WORKER: String
+    STATE_IDLE: String
+    STATE_BUSY: String
+    STATE_STUCK: String
+    STATE_STOPPED: String
+    DEFAULT_STUCK_AFTER: Float
+    LOOPS: Array[Hash[String, untyped]]
+
+    def self.process_token: () -> String
+    def self.now: () -> Float
+    def self.register_loop: (String kind, Integer index) -> void
+    def self.run_loop: (String kind, Integer index) { () -> void } -> void
+    def self.beat: (?(Float | Integer) now) -> void
+    def self.begin_job: (String name, Integer? id, ?(Float | Integer) now) -> void
+    def self.end_job: (?(Float | Integer) now) -> void
+    def self.snapshot: (?(Float | Integer) now, ?(Float | Integer) stuck_after) -> Hash[String, untyped]
+    private def self.validate_loop_key: (String kind, Integer index) -> void
+    private def self.loop_name: (String kind, Integer index) -> String
+    private def self.find_loop: (String kind, Integer index) -> Hash[String, untyped]?
+    private def self.snapshot_loop: (Hash[String, untyped] entry, Float | Integer now, Float | Integer stuck_after) -> Hash[String, untyped]
+  end
+end

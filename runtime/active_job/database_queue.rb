@@ -200,37 +200,36 @@ module ActiveJob
     # per-job window.
     def self.perform_claimed(job)
       name = job.name
-      Snails::Logger::Context.begin_job(name, job.id, job.attempts)
-      started = Time.now
-      wait_ms = Trace.queue_wait_ms(job.scheduled_at, job.created_at, started)
-      handler = nil
-      begin
-        Trace.perform(name, job.id, job.attempts, wait_ms, job.metadata) do |span|
-          begin
-            handler = Object.const_get(name)
-          rescue NameError => failure
-            Trace.record_failure(span, failure)
-            record_delivery_failure(job.id, name, job.attempts,
-                                    handler_not_found_error(name), started, failure)
+      ActiveJob::Execution.run(name, job.id, job.attempts) do
+        started = Time.now
+        wait_ms = Trace.queue_wait_ms(job.scheduled_at, job.created_at, started)
+        handler = nil
+        begin
+          Trace.perform(name, job.id, job.attempts, wait_ms, job.metadata) do |span|
+            begin
+              handler = Object.const_get(name)
+            rescue NameError => failure
+              Trace.record_failure(span, failure)
+              record_delivery_failure(job.id, name, job.attempts,
+                                      handler_not_found_error(name), started, failure)
+            end
+            if !handler.nil?
+              Snails.logger.debug("job " + name + " started", event: "job.started")
+              handler.perform(job.payload)
+            end
           end
           if !handler.nil?
-            Snails.logger.debug("job " + name + " started", event: "job.started")
-            handler.perform(job.payload)
+            Snails::Queue::Job.mark_succeeded!(job.id, Time.now.utc)
+            log_job_finished(name, started)
+          end
+        rescue Exception => failure
+          raise if Snails::ErrorBoundary.fatal?(failure)
+          begin
+            Snails::Queue::Job.mark_failed!(job.id, failure.class.to_s + ": " + failure.message, Time.now.utc)
+          ensure
+            log_job_failed(name, started, failure)
           end
         end
-        if !handler.nil?
-          Snails::Queue::Job.mark_succeeded!(job.id, Time.now.utc)
-          log_job_finished(name, started)
-        end
-      rescue Exception => failure
-        raise if Snails::ErrorBoundary.fatal?(failure)
-        begin
-          Snails::Queue::Job.mark_failed!(job.id, failure.class.to_s + ": " + failure.message, Time.now.utc)
-        ensure
-          log_job_failed(name, started, failure)
-        end
-      ensure
-        Snails::Logger::Context.end_job
       end
     end
 
@@ -260,16 +259,13 @@ module ActiveJob
         Sqlx::Json.decode(payload.to_s) unless payload.nil?
       rescue ArgumentError => failure
         name = row["name"].to_s
-        Snails::Logger::Context.begin_job(name, row["id"], row["attempts"])
-        begin
+        ActiveJob::Execution.run(name, row["id"], row["attempts"]) do
           Trace.perform(name, row["id"], row["attempts"], nil, metadata_from_row(row)) do |span|
             Trace.record_failure(span, failure)
             record_delivery_failure(row["id"], name, row["attempts"],
                                     payload_unreadable_error(failure), Time.now, failure)
             nil
           end
-        ensure
-          Snails::Logger::Context.end_job
         end
         return nil
       end

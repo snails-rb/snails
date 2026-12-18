@@ -130,20 +130,19 @@ module ActiveJob
         while i < due.length
           entry = due[i]
           name = entry["name"]
-          Snails::Logger::Context.begin_job(name, entry["job_id"], entry["attempt"])
-          started = Time.now
-          begin
-            Snails.logger.debug("job " + name + " started", event: "job.started")
-            Trace.perform(name, entry["job_id"], entry["attempt"], nil, entry["metadata"]) do
-              entry["work"].call
+          ActiveJob::Execution.run(name, entry["job_id"], entry["attempt"]) do
+            started = Time.now
+            begin
+              Snails.logger.debug("job " + name + " started", event: "job.started")
+              Trace.perform(name, entry["job_id"], entry["attempt"], nil, entry["metadata"]) do
+                entry["work"].call
+              end
+              ran = ran + 1
+              log_job_finished(name, started)
+            rescue Exception => failure
+              raise if Snails::ErrorBoundary.fatal?(failure)
+              log_job_failed(name, started, failure)
             end
-            ran = ran + 1
-            log_job_finished(name, started)
-          rescue Exception => failure
-            raise if Snails::ErrorBoundary.fatal?(failure)
-            log_job_failed(name, started, failure)
-          ensure
-            Snails::Logger::Context.end_job
           end
           i = i + 1
         end
