@@ -45,10 +45,12 @@ module ActiveJob
     #
     # @return [void]
     def self.run
+      ActiveJob::Health.beat
       while !STOP_REQUESTED[0]
         sleep(POLL_INTERVAL)
         break if STOP_REQUESTED[0]
         drain_once
+        ActiveJob::Health.beat
       end
     rescue Exception => failure
       Snails.logger.error(

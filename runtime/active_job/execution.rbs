@@ -1,0 +1,5 @@
+module ActiveJob
+  module Execution
+    def self.run: (String name, Integer? id, Integer? attempt) { () -> void } -> void
+  end
+end

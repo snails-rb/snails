@@ -32,14 +32,24 @@ module ActiveJob
       n = concurrency
       Snails.logger.register_flush
       Snails.tracer.register_flush
+      Health.register_loop(Health::KIND_SCHEDULER, 0)
+      i = 0
+      while i < n
+        Health.register_loop(Health::KIND_WORKER, i)
+        i = i + 1
+      end
       threads = []
       threads << Thread.new do
-        Scheduler.run
+        Health.run_loop(Health::KIND_SCHEDULER, 0) do
+          Scheduler.run
+        end
       end
       i = 0
       while i < n
-        threads << Thread.new do
-          Worker.run
+        threads << Thread.new(i) do |index|
+          Health.run_loop(Health::KIND_WORKER, index) do
+            Worker.run
+          end
         end
         i = i + 1
       end

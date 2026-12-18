@@ -1,8 +1,9 @@
 # The job API: class-oriented enqueue and schedule, the queue adapter
 # setting, and `recurring`. `perform` runs on the job class, never an instance;
 # a stored name must resolve through `Object.const_get`. Adapter names must
-# stay unique program-wide, and adapters must serialize their own mutable
-# state.
+# stay unique program-wide, adapters must serialize their own mutable state,
+# and each job body runs inside `ActiveJob::Execution.run` so the logger
+# context and process health track it.
 
 module ActiveJob
   # the enqueue entry: the job class is the argument (its `job_name` keys the
