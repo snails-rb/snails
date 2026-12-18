@@ -1,0 +1,25 @@
+module Snails
+  module ProcessHealth
+    module Recorder
+      THREAD_STEP_SECONDS: Float
+      ROLE: Array[String?]
+      HOSTNAME: Array[String?]
+      STATUS: Array[String]
+      THREAD: Array[Thread?]
+      STOP_REQUESTED: Array[bool]
+      WRITE_LOCK: Mutex
+
+      def self.register: (role: String, ?hostname: String?, ?now: Time) -> void
+      def self.start: (role: String, ?hostname: String?, ?interval: Float | Integer) -> void
+      def self.heartbeat: (?Time now) -> void
+      def self.mark_stopping: (?Time now) -> void
+      def self.stop: (?Time now) -> void
+      private def self.validate_role: (String role) -> void
+      private def self.validate_hostname: (String? hostname) -> void
+      private def self.validate_now: (Time now) -> void
+      private def self.validate_interval: (Float | Integer interval) -> void
+      private def self.check_schema!: () -> void
+      private def self.write_snapshot: (String status, Time now, Hash[String, untyped] snapshot, Time? stopped_at) -> void
+    end
+  end
+end

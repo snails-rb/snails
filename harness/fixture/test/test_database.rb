@@ -58,6 +58,15 @@ module TestDatabase
     exec(File.read(path + ".sql"))
   end
 
+  # Load the process health DDL for the selected adapter, after clearing the
+  # two shared process health tables.
+  def self.load_process_health_schema!
+    drop_tables!("snails_process_loops", "snails_processes")
+    path = "../scaffold/process_health/create_snails_process_health"
+    path += ".pg" if pg?
+    exec(File.read(path + ".sql"))
+  end
+
   # Translate the SQLite DDL types the common cases spell. The pg adapter
   # gets a real sequence for the id and native timestamp/float columns.
   def self.translate_ddl(sql)

@@ -9,6 +9,7 @@
 require_relative "snails/core"
 
 require_relative "snails/queue"
+require_relative "snails/process_health"
 require_relative "snails/health_controller"
 require_relative "snails/route_dsl"
 require_relative "snails/main"
