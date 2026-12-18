@@ -29,14 +29,25 @@ module ActionMailer
       @body
     end
 
-    # deliver through the registered method and return the message.
+    # deliver through the registered method, record the standard mail event
+    # when the result is a failure or disabled state, and return the message.
+    # A delivery failure is data, not an exception: the caller does not catch
+    # it, and both sync and queued deliveries report it the same way.
     #
     # The seam name is `deliver`: every same-name method in the program must
     # fit this signature.
     #
     # @return [Message] the delivered message
+    # @raise [TypeError] the provider returned something other than a DeliveryResult
+    # @raise [RuntimeError] no delivery method is registered
     def deliver_now
-      ActionMailer::Base.delivery_method.deliver(self)
+      result = ActionMailer::Base.delivery_method.deliver(self)
+      if !result.is_a?(ActionMailer::DeliveryResult)
+        raise TypeError, "delivery method deliver must return an ActionMailer::DeliveryResult, got " + result.class.name
+      end
+
+      report_delivery_result(result)
+      self
     end
 
     # queue the delivery outside test mode and return the message. Test mode
@@ -64,6 +75,42 @@ module ActionMailer
       }
     end
 
-    private :delivery_payload
+    # Turn the provider's failure or disabled outcome into the one standard
+    # event for it. The provider owns classification; the framework owns the
+    # record, its fields, and the rule that the provider does not log it.
+    def report_delivery_result(result)
+      if result.rejected?
+        Snails.logger.error(
+          "mail delivery rejected by provider",
+          event: "mail.failed",
+          fields: {
+            "mail.provider" => result.provider,
+            "mail.reason" => result.reason,
+            "mail.status" => result.status
+          }
+        )
+      elsif result.failed?
+        Snails.logger.error(
+          "mail delivery failed",
+          event: "mail.failed",
+          fields: {
+            "mail.provider" => result.provider,
+            "mail.reason" => result.reason
+          },
+          exception: result.exception
+        )
+      elsif result.disabled?
+        Snails.logger.error(
+          "mail delivery disabled: credentials are missing",
+          event: "mail.disabled",
+          fields: {
+            "mail.provider" => result.provider,
+            "mail.reason" => result.reason
+          }
+        )
+      end
+    end
+
+    private :delivery_payload, :report_delivery_result
   end
 end

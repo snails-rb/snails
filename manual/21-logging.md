@@ -35,10 +35,14 @@ The five level methods take a plain message, and a named event with fields when 
 
 ```ruby
 Snails.logger.info("reconciled posts", event: "posts.reconciled", fields: { count: 12 })
-Snails.logger.error("provider refused", event: "mail.failed", exception: failure)
+Snails.logger.error("webhook refused", event: "webhook.failed", exception: failure)
 ```
 
 A call without `event:` writes a plain line and an `app.log` record. A call with `event:` is a named record rendered by the record formatter. Both reach the transport, so choosing a formatter never decides whether something is delivered. `fields:` and `exception:` require `event:`. Supplying either without it raises instead of silently falling back to a plain line. Field values are strings, numbers, booleans, or nil. Nested structures don't have a defined field mapping.
+
+## Mail events
+
+Mail deliveries record `mail.failed` when a provider rejects a send or delivery raises, and `mail.disabled` when sending is enabled without credentials. The record carries `mail.provider` and `mail.reason`, plus `mail.status` on a rejection or the exception on a delivery error. A delivery class returns an `ActionMailer::DeliveryResult` instead of logging these events itself; [Email](14-email.md) covers the contract.
 
 ## Configure it
 

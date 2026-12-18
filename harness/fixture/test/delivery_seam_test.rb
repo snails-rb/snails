@@ -73,7 +73,7 @@ module SeamProviderOne
 
   def self.deliver(message)
     calls << message
-    message
+    ActionMailer::DeliveryResult.success
   end
 end
 
@@ -84,7 +84,7 @@ module SeamProviderTwo
 
   def self.deliver(message)
     calls << message
-    message
+    ActionMailer::DeliveryResult.success
   end
 end
 

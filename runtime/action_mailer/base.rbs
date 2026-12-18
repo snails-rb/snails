@@ -1,6 +1,6 @@
 module ActionMailer
   interface _DeliveryMethod
-    def deliver: (Message message) -> Message
+    def deliver: (Message message) -> DeliveryResult
   end
 
   class Base

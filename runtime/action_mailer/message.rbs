@@ -14,5 +14,7 @@ module ActionMailer
     def body: () -> untyped
     def deliver_now: () -> Message
     def deliver_later: () -> Message
+
+    private def report_delivery_result: (DeliveryResult result) -> void
   end
 end
