@@ -3,7 +3,7 @@
 # an app tree. The generator names the feature, and the written files belong
 # to the app tree.
 #
-# Two generators ship today:
+# Three generators ship today:
 #
 #   worker — the out-of-process job runner target. Writes the worker entry
 #           (bin/<app>-worker.rb from scaffold/worker_bin.rb, with the app
@@ -25,13 +25,19 @@
 #           scaffold/queue/ — the same file the core harness contract
 #           cases read, so an app receives exactly the file under test.
 #
+#   process_health — the process health registry tables. Writes the
+#           migration file (db/migrate/<UTC version>_create_snails_process_health[.pg].sql)
+#           and regenerates db/schema.sql. The DDL template lives in
+#           scaffold/process_health/. It prints only the apply step; no app
+#           configuration line is needed.
+#
 # The schema dump and the migration are written together (a schema dump is
 # provisioning, a migration is history). The run is idempotent either way: an
 # existing migration stops it, and queue tables already in the schema dump
 # mean the app owns its own history.
 #
 # Usage:
-#   bash cli/generate.sh job_queue|worker [<app_root>]
+#   bash cli/generate.sh job_queue|worker|process_health [<app_root>]
 #   <app_root> omitted resolves through cli/app-root.sh (nearest
 #   database configuration at or above $PWD; outside the app, pass it).
 #
@@ -54,6 +60,8 @@ source "$GEN_SCRIPTS/pins.sh"
 
 QUEUE_TEMPLATE_SQLITE="create_snails_queue.sql"
 QUEUE_TEMPLATE_PG="create_snails_queue.pg.sql"
+PROCESS_HEALTH_TEMPLATE_SQLITE="create_snails_process_health.sql"
+PROCESS_HEALTH_TEMPLATE_PG="create_snails_process_health.pg.sql"
 
 die() {
   local code="$1"
@@ -64,9 +72,9 @@ die() {
 
 generator="${1:-}"
 case "$generator" in
-  "")  die 2 "usage: snails generate <generator> [<app_root>] — generators: job_queue, worker" ;;
-  job_queue|worker) shift ;;
-  *)   die 2 "unknown generator: $generator — generators: job_queue, worker" ;;
+  "")  die 2 "usage: snails generate <generator> [<app_root>] — generators: job_queue, worker, process_health" ;;
+  job_queue|worker|process_health) shift ;;
+  *)   die 2 "unknown generator: $generator — generators: job_queue, worker, process_health" ;;
 esac
 
 app_root="${1:-}"
@@ -133,6 +141,45 @@ if [[ $generator == worker ]]; then
   echo "then add a worker service to compose: command /usr/local/bin/app-worker, no ports,"
   echo "  and disable the image's /up healthcheck on it with healthcheck: disable: true"
   echo "the server service runs producer-only: WORKER_CONCURRENCY=0 (needs a serializing queue adapter in config/environment.rb)"
+  exit 0
+fi
+
+if [[ $generator == process_health ]]; then
+  adapter="$(database_adapter_for "$app_root")" || exit 2
+  template="$GEN_SCRIPTS/../scaffold/process_health/$PROCESS_HEALTH_TEMPLATE_SQLITE"
+  migration_name="$PROCESS_HEALTH_TEMPLATE_SQLITE"
+  if [[ $adapter == pg ]]; then
+    template="$GEN_SCRIPTS/../scaffold/process_health/$PROCESS_HEALTH_TEMPLATE_PG"
+    migration_name="$PROCESS_HEALTH_TEMPLATE_PG"
+  fi
+  [[ -f $template ]] || die 1 "the installed CLI is missing its process health migration template (scaffold/process_health/$migration_name) — reinstall or upgrade snails"
+  existing_migration=""
+  for candidate in "$app_root"/db/migrate/*_create_snails_process_health*.sql; do
+    [[ -f $candidate ]] || continue
+    existing_migration="$candidate"
+    break
+  done
+  if [[ -n $existing_migration ]]; then
+    echo "[snails] process_health migration already present: ${existing_migration#"$app_root"/} — nothing to do"
+    exit 0
+  fi
+  if [[ -f $app_root/db/schema.sql ]] && grep -q 'CREATE TABLE.*snails_processes' "$app_root/db/schema.sql"; then
+    echo "[snails] process health tables already exist in db/schema.sql — no files written"
+    exit 0
+  fi
+  version="$(date -u +%Y%m%d%H%M%S)"
+  mkdir -p "$app_root/db/migrate"
+  migration_rel="db/migrate/${version}_${migration_name}"
+  cp "$template" "$app_root/$migration_rel"
+  if [[ $adapter == pg && -z ${PG_URL:-} ]]; then
+    die 2 "no pg target: set PG_URL — generate rebuilds the schema dump by replaying the migrations"
+  fi
+  bash "$GEN_SCRIPTS/migrate.sh" dump --app "$app_root"
+  echo "[snails] process_health added: ${migration_rel} + db/schema.sql"
+  repair_arg="$(app_root_argument "$app_root")"
+  migrate_command="snails migrate apply"
+  [[ -n $repair_arg ]] && migrate_command+=" --app $(shell_quote "$repair_arg")"
+  echo "then apply the migration: $migrate_command"
   exit 0
 fi
 

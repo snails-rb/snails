@@ -58,6 +58,8 @@ jobs:
         run: bash scripts/test-gen-form-readers.sh
       - name: queue generator (generate job_queue)
         run: bash scripts/test-generate-job-queue.sh
+      - name: process health generator (generate process_health)
+        run: bash scripts/test-generate-process-health.sh
       - name: Worker target contract
         run: bash scripts/test-worker.sh
       - name: Migration runner regression

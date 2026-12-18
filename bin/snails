@@ -109,6 +109,13 @@
 #       producer-only WORKER_CONCURRENCY=0). Already-stamped files are a
 #       no-op; drifted canonical files are an error, never an overwrite.
 #
+#   bin/snails generate process_health [<app_root>]  (alias: g)
+#       Stamp the process health registry tables into an app tree: the
+#       migration file (db/migrate/<UTC version>_create_snails_process_health[.pg].sql
+#       — the app's database configuration picks the variant) plus the
+#       regenerated schema dump (db/schema.sql). Already-present tables
+#       print one line and write nothing.
+#
 #   bin/snails verify-scaffold [<app_root>]
 #       Scaffold contract check (cli/verify-scaffold.sh).
 #
@@ -312,12 +319,14 @@ Usage: snails generate <generator> [<app_root>]
 Generate code into an app tree.
 
 Generators:
-  job_queue  Add the DB-backed job queue migration and wiring
-  worker     Add the out-of-process worker target (bin/<app>-worker.rb)
+  job_queue       Add the DB-backed job queue migration and wiring
+  worker          Add the out-of-process worker target (bin/<app>-worker.rb)
+  process_health  Add the process health tables migration
 
 Examples:
   snails generate job_queue
   snails generate worker
+  snails generate process_health
   snails g job_queue
 HELP
 }
@@ -340,6 +349,16 @@ Usage: snails generate job_queue [<app_root>]
 Add the DB-backed job queue migration and its schema dump (`db/schema.sql`).
 The command prints the config/environment.rb wiring; applying the
 migration is a separate `snails migrate apply` step.
+HELP
+}
+
+help_generate_process_health() {
+  cat <<'HELP'
+Usage: snails generate process_health [<app_root>]
+
+Add the process health registry tables migration and refresh the schema dump
+(`db/schema.sql`). Applying the migration is a separate `snails migrate apply`
+step.
 HELP
 }
 
@@ -667,7 +686,7 @@ help_for() {
   local topic="${1:-}" sub="${2:-}"
   case "$topic" in
     new) help_new ;;
-    generate|g) if [[ $sub == job_queue ]]; then help_generate_job_queue; elif [[ $sub == worker ]]; then help_generate_worker; else help_generate; fi ;;
+    generate|g) if [[ $sub == job_queue ]]; then help_generate_job_queue; elif [[ $sub == worker ]]; then help_generate_worker; elif [[ $sub == process_health ]]; then help_generate_process_health; else help_generate; fi ;;
     migrate) if [[ -n $sub ]]; then help_migrate_sub "$sub" || return 1; else help_migrate; fi ;;
     sync) help_sync ;;
     pins) if [[ $sub == check ]]; then help_pins_check; elif [[ $sub == path ]]; then help_pins_path; elif [[ $sub == cli ]]; then help_pins_cli; else help_pins; fi ;;
@@ -2685,6 +2704,10 @@ cmd_generate() {
   fi
   if [[ ${1:-} == worker && ( ${2:-} == -h || ${2:-} == --help ) ]]; then
     help_generate_worker
+    exit 0
+  fi
+  if [[ ${1:-} == process_health && ( ${2:-} == -h || ${2:-} == --help ) ]]; then
+    help_generate_process_health
     exit 0
   fi
   require_cli_file "$SNAILS_ROOT/cli/generate.sh" "the generator engine"

@@ -150,12 +150,13 @@ copy_fixture() {
   fi
 }
 
-# scaffold/queue is the shipped DDL template: the queue contract cases
-# read it at run time (case processes run with the workspace as their
-# cwd), so those tests exercise the exact bytes `generate job_queue` stamps
-# into an app instead of a copy of them.
+# scaffold/queue and scaffold/process_health are the shipped DDL templates:
+# the queue and process health contract cases read them at run time (case
+# processes run with the workspace as their cwd), so those tests exercise the
+# exact bytes the generators stamp into an app instead of a copy of them.
 mkdir -p "$WORK/scaffold"
 cp -a "$ROOT/scaffold/queue" "$WORK/scaffold/"
+cp -a "$ROOT/scaffold/process_health" "$WORK/scaffold/"
 
 # gen/ holds the generator's output (spin-test.sh refreshes it). The seed
 # is the template for the first run and is re-seeded only when the seed

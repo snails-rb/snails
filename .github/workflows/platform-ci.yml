@@ -185,6 +185,7 @@ jobs:
           PG_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
         run: |
           /bin/bash scripts/test-generate-job-queue.sh
+          /bin/bash scripts/test-generate-process-health.sh
           /bin/bash scripts/test-migrate.sh
           /bin/bash scripts/test-runtime.sh --pg
 
@@ -300,6 +301,7 @@ jobs:
           /bin/bash scripts/test-gen-route-helpers.sh
           /bin/bash scripts/test-gen-model-columns.sh
           /bin/bash scripts/test-generate-job-queue.sh
+          /bin/bash scripts/test-generate-process-health.sh
           /bin/bash scripts/test-migrate.sh
           /bin/bash scripts/test-cli.sh
           /bin/bash scripts/test-dist.sh
@@ -350,6 +352,7 @@ jobs:
           PG_URL: postgres://postgres@127.0.0.1:5432/snails_test
         run: |
           /bin/bash scripts/test-generate-job-queue.sh
+          /bin/bash scripts/test-generate-process-health.sh
           /bin/bash scripts/test-migrate.sh
           /bin/bash scripts/test-runtime.sh --pg
 
