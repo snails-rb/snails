@@ -37,7 +37,9 @@ module ActionMailer
       @deliveries ||= []
     end
 
-    # the registered class answering `deliver(message) -> message`.
+    # the registered class answering `deliver(message) -> DeliveryResult`.
+    # The provider returns a DeliveryResult instead of logging mail events;
+    # a nil assignment unregisters it and the next delivery raises.
     #
     # @return [_DeliveryMethod] the registered method
     # @raise [RuntimeError] no method was registered

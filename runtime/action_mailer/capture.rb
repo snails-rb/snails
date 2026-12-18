@@ -5,7 +5,7 @@ module ActionMailer
   module CaptureMethod
     def self.deliver(message)
       ActionMailer::Base.deliveries.push(message)
-      message
+      ActionMailer::DeliveryResult.success
     end
   end
 
@@ -15,10 +15,10 @@ module ActionMailer
     # Spin-root relative; the harness reads the same file as `../tmp/...`.
     PATH = "tmp/mail-capture.jsonl"
 
-    # append one JSON line and return the message.
+    # append one JSON line and return a successful delivery result.
     #
     # @param message [Message] the built mail
-    # @return [Message] the same message
+    # @return [DeliveryResult] a successful result
     # @example one recorded line
     #   {"to":["user@example.com"],"from":null,"subject":"Welcome"}
     def self.deliver(message)
@@ -30,7 +30,7 @@ module ActionMailer
         "subject" => message.subject.to_s
       }
       File.open(PATH, "a") { |f| f.puts(JSON.generate(line)) }
-      message
+      ActionMailer::DeliveryResult.success
     end
   end
 end

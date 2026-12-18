@@ -47,25 +47,27 @@ Snails.time_zone = "UTC"
 #
 # Remote delivery stays off until observability is configured. The standard
 # declaration wires the OTLP log and trace transports to one receiver and
-# announces the app's protocol capabilities. The endpoint is the
-# receiver's base address; each transport appends its own OTLP path.
-# Declare the endpoint and token as readers in `config/application.rb`,
-# then pass them here:
+# announces the app's protocol capabilities. The framework's own events are
+# announced automatically; `capabilities:` adds app-specific domain events.
+# The endpoint is the receiver's base address; each transport appends its own
+# OTLP path. Declare the endpoint and token as readers in
+# `config/application.rb`, then pass them here:
 #
 #   Snails::Observability.configure(
 #     endpoint: Snails.app.otlp_endpoint!,
 #     token: Snails.app.otlp_token!,
 #     host_name: "api-1",
-#     capabilities: %w[mail.failed]
+#     capabilities: %w[posts.published]
 #   )
 
 # Job queue — in-process by default. Any class with the adapter interface can
 # be selected here (`snails-core/active_job/base.rb`).
 ActiveJob.queue_adapter = ActiveJob::ProcessQueue
 
-# Mail delivery — register a provider here, or CaptureMethod to collect
-# without sending. A delivery with nothing registered raises.
-# In test mode, deliveries are captured into `tmp/mail-capture.jsonl` instead
-# of sent.
+# Mail delivery — register a provider here (a class implementing
+# `deliver(message)` and returning an `ActionMailer::DeliveryResult`), or
+# CaptureMethod to collect without sending. A delivery with nothing registered
+# raises. In test mode, deliveries are captured into `tmp/mail-capture.jsonl`
+# instead of sent.
 # ActionMailer::Base.delivery_method = MyProvider
 ActionMailer::Base.delivery_method = ActionMailer::DeliveryLog if Snails.env.test?

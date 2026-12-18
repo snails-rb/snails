@@ -1,9 +1,10 @@
 module ActionMailer
   # The queue half of deliver_later: rebuilds the message and delivers it.
   class DeliveryJob < ActiveJob::Base
-    # rebuild the message from the serialized payload and deliver it. The
-    # provider's failure reaches the job boundary, which records it as
-    # `job.failed`.
+    # rebuild the message from the serialized payload and deliver it through
+    # `deliver_now`, so a queued send records the same `mail.failed` or
+    # `mail.disabled` event as an inline send. A failed delivery result does
+    # not fail the job; the mail event is its record.
     #
     # @param data [Hash{String => untyped}] the delivery payload
     # @return [void]
@@ -16,7 +17,7 @@ module ActionMailer
         subject: data["subject"],
         body: data["body"]
       })
-      ActionMailer::Base.delivery_method.deliver(message)
+      message.deliver_now
     end
   end
 end

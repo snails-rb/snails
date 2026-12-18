@@ -1,0 +1,27 @@
+module ActionMailer
+  class DeliveryResult
+    @outcome: Symbol
+    @provider: String?
+    @reason: String?
+    @status: Integer?
+    @exception: Exception?
+
+    def self.success: () -> DeliveryResult
+    def self.rejected: (provider: String, status: Integer) -> DeliveryResult
+    def self.failed: (provider: String, exception: Exception) -> DeliveryResult
+    def self.disabled: (provider: String) -> DeliveryResult
+
+    def outcome: () -> Symbol
+    def provider: () -> String?
+    def reason: () -> String?
+    def status: () -> Integer?
+    def exception: () -> Exception?
+    def success?: () -> bool
+    def rejected?: () -> bool
+    def failed?: () -> bool
+    def disabled?: () -> bool
+
+    private def self.validate_provider: (untyped provider) -> void
+    private def self.validate_exception: (untyped exception) -> void
+  end
+end
