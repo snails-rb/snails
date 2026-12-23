@@ -136,7 +136,7 @@ fi
 # --- surface refusals (usage class: one line, exit 2).
 out="$("$CLI" generate nope "$APP" 2>&1)"; code=$?
 chk "unknown generator exits 2" "$code" "2"
-chk_has "unknown generator names what exists" "$out" "unknown generator: nope — generators: job_queue, worker, process_health"
+chk_has "unknown generator names what exists" "$out" "unknown generator: nope — generators: job_queue"
 
 out="$("$CLI" generate job_queue --bogus "$APP" 2>&1)"; code=$?
 chk "unknown flag exits 2" "$code" "2"

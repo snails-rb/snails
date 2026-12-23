@@ -61,20 +61,16 @@ Usage: snails generate <generator> [<app_root>]
 Generate code into an app tree.
 
 Generators:
-  job_queue       Add the DB-backed job queue migration and wiring
-  worker          Add the out-of-process worker target (bin/<app>-worker.rb)
-  process_health  Add the process health tables migration
+  job_queue  Add the DB-backed job queue migration and wiring
+  worker     Add the out-of-process worker target (bin/<app>-worker.rb)
 
 Examples:
   snails generate job_queue
   snails generate worker
-  snails generate process_health
   snails g job_queue
 ```
 
 `worker` stamps the worker entry (`bin/<app>-worker.rb` and `main_worker.rb`) into a server app and prints the wiring that stays yours: the Dockerfile copy line, the compose service, and the server's producer-only setting. [Background Jobs](15-background-jobs.md) and [Deploying](25-deploying.md) cover the split.
-
-`process_health` adds the migration that creates the process health tables (`snails_processes` and `snails_process_loops`) and refreshes the schema dump. Apply it with `snails migrate apply`.
 
 `snails migrate status` shows where the database stands:
 

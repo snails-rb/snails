@@ -3,8 +3,8 @@
 # registry on a schedule. One recorder per process keeps the write cadence
 # independent of the job loops and gives the deployment a single writer
 # owner for the process row.
-module Snails
-  module ProcessHealth
+module ActiveJob
+  module Health
     module Recorder
       # wall-clock poll step when the recorder sleeps between heartbeats
       THREAD_STEP_SECONDS = 0.2
@@ -18,16 +18,16 @@ module Snails
       STOP_REQUESTED = [ false ]
       WRITE_LOCK = Mutex.new
 
-      # register the process row and its first loop snapshot without starting
-      # the background thread. The caller keeps the returned state in this
-      # process; a second registration in the same process is rejected.
+      # register the process row without starting the background thread. The
+      # caller keeps the returned state in this process; a second registration
+      # in the same process is rejected.
       #
       # @param role [String] the process role — `worker` today
       # @param hostname [String, nil] the host name when known
       # @param now [Time] the stored registration time
       # @return [void]
       # @raise [ArgumentError] a bad role/hostname/time, or a second registration
-      # @raise [RuntimeError] the process health tables are missing or unreadable
+      # @raise [RuntimeError] the process health table is missing or unreadable
       def self.register(role:, hostname: nil, now: Time.now.utc)
         validate_role(role)
         validate_hostname(hostname)
@@ -61,7 +61,7 @@ module Snails
       # @param interval [Float | Integer] positive seconds between heartbeats
       # @return [void]
       # @raise [ArgumentError] a bad role/hostname/interval, or a second recorder
-      # @raise [RuntimeError] the process health tables are missing or unreadable
+      # @raise [RuntimeError] the process health table is missing or unreadable
       def self.start(role:, hostname: nil, interval: DEFAULT_HEARTBEAT_INTERVAL)
         validate_interval(interval)
         register(role: role, hostname: hostname)
@@ -180,10 +180,9 @@ module Snails
         Sqlx::Database.with_connection do
           begin
             Sqlx::Base.rows_by_sql("SELECT 1 AS one FROM " + ProcessRecord.table_name + " WHERE 1 = 0")
-            Sqlx::Base.rows_by_sql("SELECT 1 AS one FROM " + LoopRecord.table_name + " WHERE 1 = 0")
           rescue Exception => failure
             raise if Snails::ErrorBoundary.fatal?(failure)
-            raise RuntimeError, "process health tables are missing or unreadable — run snails generate process_health (if not generated) and snails migrate apply: " +
+            raise RuntimeError, "process health table is missing or unreadable — run snails generate worker (if not generated) and snails migrate apply: " +
                                 failure.class.to_s + ": " + failure.message
           end
         end
@@ -193,10 +192,7 @@ module Snails
         token = snapshot["process_token"]
         loops = snapshot["loops"]
         Sqlx::Database.with_connection do
-          Sqlx::Base.transaction do
-            ProcessRecord.upsert!(token, ROLE[0], Process.pid, HOSTNAME[0], status, now, stopped_at)
-            LoopRecord.replace_for_process!(token, loops, now)
-          end
+          ProcessRecord.upsert!(token, ROLE[0], Process.pid, HOSTNAME[0], status, now, loops, stopped_at)
         end
       end
 

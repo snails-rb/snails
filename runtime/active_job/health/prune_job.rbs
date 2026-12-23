@@ -1,5 +1,5 @@
-module Snails
-  module ProcessHealth
+module ActiveJob
+  module Health
     class PruneJob < ActiveJob::Base
       def self.perform: (untyped? data) -> void
     end

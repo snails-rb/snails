@@ -1,5 +1,5 @@
-module Snails
-  module ProcessHealth
+module ActiveJob
+  module Health
     module Recorder
       THREAD_STEP_SECONDS: Float
       ROLE: Array[String?]

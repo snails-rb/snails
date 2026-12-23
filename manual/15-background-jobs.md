@@ -100,7 +100,7 @@ Give the app a worker target:
 snails generate worker
 ```
 
-That stamps `bin/<app>-worker.rb` and `main_worker.rb`. `spin build` then produces both binaries into `build/bin/`, and `bin/build-binary` copies both into `build/`. Worker-specific overrides go in `config/environment.rb` as `Snails::Main::Worker`; server-entry `Snails::Main` overrides don't replace the worker entry. Put the worker binary in the image with the line the generator prints:
+That stamps `bin/<app>-worker.rb` and `main_worker.rb`, and adds the process health table migration (`snails_processes`) to `db/migrate/` while refreshing `db/schema.sql`. `spin build` then produces both binaries into `build/bin/`, and `bin/build-binary` copies both into `build/`. Worker-specific overrides go in `config/environment.rb` as `Snails::Main::Worker`; server-entry `Snails::Main` overrides don't replace the worker entry. Put the worker binary in the image with the line the generator prints:
 
 ```dockerfile
 COPY --from=app-build "/app/build/bin/<app>-worker" /usr/local/bin/app-worker

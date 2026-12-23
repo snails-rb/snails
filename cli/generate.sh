@@ -3,15 +3,18 @@
 # an app tree. The generator names the feature, and the written files belong
 # to the app tree.
 #
-# Three generators ship today:
+# Two generators ship today:
 #
 #   worker — the out-of-process job runner target. Writes the worker entry
 #           (bin/<app>-worker.rb from scaffold/worker_bin.rb, with the app
-#           name substituted) and the canonical main_worker.rb. Then prints
-#           the wiring that stays app-owned: the Dockerfile copy line, the
-#           compose service, and the server's producer-only setting. The
-#           entry files belong to the app tree once written; verify-scaffold
-#           holds main_worker.rb byte-for-byte against scaffold/.
+#           name substituted) and the canonical main_worker.rb, and stamps
+#           the process health table migration
+#           (db/migrate/<UTC version>_create_snails_process_health[.pg].sql)
+#           when it is not present. Then prints the wiring that stays
+#           app-owned: the Dockerfile copy line, the compose service, and the
+#           server's producer-only setting. The entry files belong to the app
+#           tree once written; verify-scaffold holds main_worker.rb
+#           byte-for-byte against scaffold/.
 #
 #   job_queue — the database-backed job queue. Writes the migration file
 #           (db/migrate/<UTC version>_create_snails_queue[.pg].sql) and
@@ -24,20 +27,14 @@
 #           out — retention is opt-in). The DDL template lives in
 #           scaffold/queue/ — the same file the core harness contract
 #           cases read, so an app receives exactly the file under test.
-#
-#   process_health — the process health registry tables. Writes the
-#           migration file (db/migrate/<UTC version>_create_snails_process_health[.pg].sql)
-#           and regenerates db/schema.sql. The DDL template lives in
-#           scaffold/process_health/. It prints only the apply step; no app
-#           configuration line is needed.
-#
+
 # The schema dump and the migration are written together (a schema dump is
 # provisioning, a migration is history). The run is idempotent either way: an
 # existing migration stops it, and queue tables already in the schema dump
 # mean the app owns its own history.
 #
 # Usage:
-#   bash cli/generate.sh job_queue|worker|process_health [<app_root>]
+#   bash cli/generate.sh job_queue|worker [<app_root>]
 #   <app_root> omitted resolves through cli/app-root.sh (nearest
 #   database configuration at or above $PWD; outside the app, pass it).
 #
@@ -72,9 +69,9 @@ die() {
 
 generator="${1:-}"
 case "$generator" in
-  "")  die 2 "usage: snails generate <generator> [<app_root>] — generators: job_queue, worker, process_health" ;;
-  job_queue|worker|process_health) shift ;;
-  *)   die 2 "unknown generator: $generator — generators: job_queue, worker, process_health" ;;
+  "")  die 2 "usage: snails generate <generator> [<app_root>] — generators: job_queue, worker" ;;
+  job_queue|worker) shift ;;
+  *)   die 2 "unknown generator: $generator — generators: job_queue, worker" ;;
 esac
 
 app_root="${1:-}"
@@ -89,6 +86,55 @@ else
   app_root="$(app_root_for "$app_root")"
 fi
 [[ -d $app_root ]] || die 2 "no such app root: $app_root — pass the app root (the directory with pins.toml)"
+
+next_migration_version() {
+  local version
+  version="$(date -u +%Y%m%d%H%M%S)"
+  while compgen -G "$app_root/db/migrate/${version}_*.sql" >/dev/null; do
+    version="$((10#$version + 1))"
+  done
+  printf '%s' "$version"
+}
+
+stamp_process_health_migration() {
+  local adapter template migration_name existing_migration version migration_rel repair_arg migrate_command candidate
+  adapter="$(database_adapter_for "$app_root")" || return 2
+  template="$GEN_SCRIPTS/../scaffold/process_health/$PROCESS_HEALTH_TEMPLATE_SQLITE"
+  migration_name="$PROCESS_HEALTH_TEMPLATE_SQLITE"
+  if [[ $adapter == pg ]]; then
+    template="$GEN_SCRIPTS/../scaffold/process_health/$PROCESS_HEALTH_TEMPLATE_PG"
+    migration_name="$PROCESS_HEALTH_TEMPLATE_PG"
+  fi
+  [[ -f $template ]] || die 1 "the installed CLI is missing its process health migration template (scaffold/process_health/$migration_name) — reinstall or upgrade snails"
+  existing_migration=""
+  for candidate in "$app_root"/db/migrate/*_create_snails_process_health*.sql; do
+    [[ -f $candidate ]] || continue
+    existing_migration="$candidate"
+    break
+  done
+  if [[ -n $existing_migration ]]; then
+    echo "[snails] process_health migration already present: ${existing_migration#"$app_root"/} — nothing to do"
+    return 0
+  fi
+  if [[ -f $app_root/db/schema.sql ]] && grep -q 'CREATE TABLE.*snails_processes' "$app_root/db/schema.sql"; then
+    echo "[snails] process health table already exists in db/schema.sql — no files written"
+    return 0
+  fi
+  if [[ $adapter == pg && -z ${PG_URL:-} ]]; then
+    die 2 "no pg target: set PG_URL — generate rebuilds the schema dump by replaying the migrations"
+  fi
+  version="$(next_migration_version)"
+  mkdir -p "$app_root/db/migrate"
+  migration_rel="db/migrate/${version}_${migration_name}"
+  cp "$template" "$app_root/$migration_rel"
+  bash "$GEN_SCRIPTS/migrate.sh" dump --app "$app_root"
+  echo "[snails] process_health added: ${migration_rel} + db/schema.sql"
+  repair_arg="$(app_root_argument "$app_root")"
+  migrate_command="snails migrate apply"
+  [[ -n $repair_arg ]] && migrate_command+=" --app $(shell_quote "$repair_arg")"
+  echo "then apply the migration: $migrate_command"
+  return 0
+}
 
 if [[ $generator == worker ]]; then
   boot_profile="$(boot_profile_for "$app_root" 2>/dev/null || true)"
@@ -122,64 +168,30 @@ if [[ $generator == worker ]]; then
     die 1 "$worker_bin_rel differs from the scaffold stub — restore it (run: snails generate worker on a tree without the file)"
   fi
 
+  worker_files_existed=0
   if [[ -f $app_root/$worker_bin_rel && -f $app_root/$main_worker_rel ]]; then
-    echo "[snails] worker target already present: $worker_bin_rel + $main_worker_rel — nothing to do"
-    exit 0
+    worker_files_existed=1
   fi
 
-  mkdir -p "$app_root/bin"
-  if [[ ! -f $app_root/$main_worker_rel ]]; then
-    cp "$main_worker_template" "$app_root/$main_worker_rel"
+  if (( worker_files_existed == 0 )); then
+    mkdir -p "$app_root/bin"
+    if [[ ! -f $app_root/$main_worker_rel ]]; then
+      cp "$main_worker_template" "$app_root/$main_worker_rel"
+    fi
+    if [[ ! -f $app_root/$worker_bin_rel ]]; then
+      printf '%s\n' "$expected_bin" > "$app_root/$worker_bin_rel"
+    fi
+    echo "[snails] worker target added: $worker_bin_rel + $main_worker_rel"
+    echo "next steps — put the worker binary in the image if it is not there yet (Dockerfile, after the server binary copy):"
+    echo "  COPY --from=app-build \"/app/build/bin/${app_name}-worker\" /usr/local/bin/app-worker"
+    echo "then add a worker service to compose: command /usr/local/bin/app-worker, no ports,"
+    echo "  and disable the image's /up healthcheck on it with healthcheck: disable: true"
+    echo "the server service runs producer-only: WORKER_CONCURRENCY=0 (needs a serializing queue adapter in config/environment.rb)"
   fi
-  if [[ ! -f $app_root/$worker_bin_rel ]]; then
-    printf '%s\n' "$expected_bin" > "$app_root/$worker_bin_rel"
+  stamp_process_health_migration
+  if (( worker_files_existed == 1 )); then
+    echo "[snails] worker target already present: $worker_bin_rel + $main_worker_rel"
   fi
-
-  echo "[snails] worker target added: $worker_bin_rel + $main_worker_rel"
-  echo "next steps — put the worker binary in the image if it is not there yet (Dockerfile, after the server binary copy):"
-  echo "  COPY --from=app-build \"/app/build/bin/${app_name}-worker\" /usr/local/bin/app-worker"
-  echo "then add a worker service to compose: command /usr/local/bin/app-worker, no ports,"
-  echo "  and disable the image's /up healthcheck on it with healthcheck: disable: true"
-  echo "the server service runs producer-only: WORKER_CONCURRENCY=0 (needs a serializing queue adapter in config/environment.rb)"
-  exit 0
-fi
-
-if [[ $generator == process_health ]]; then
-  adapter="$(database_adapter_for "$app_root")" || exit 2
-  template="$GEN_SCRIPTS/../scaffold/process_health/$PROCESS_HEALTH_TEMPLATE_SQLITE"
-  migration_name="$PROCESS_HEALTH_TEMPLATE_SQLITE"
-  if [[ $adapter == pg ]]; then
-    template="$GEN_SCRIPTS/../scaffold/process_health/$PROCESS_HEALTH_TEMPLATE_PG"
-    migration_name="$PROCESS_HEALTH_TEMPLATE_PG"
-  fi
-  [[ -f $template ]] || die 1 "the installed CLI is missing its process health migration template (scaffold/process_health/$migration_name) — reinstall or upgrade snails"
-  existing_migration=""
-  for candidate in "$app_root"/db/migrate/*_create_snails_process_health*.sql; do
-    [[ -f $candidate ]] || continue
-    existing_migration="$candidate"
-    break
-  done
-  if [[ -n $existing_migration ]]; then
-    echo "[snails] process_health migration already present: ${existing_migration#"$app_root"/} — nothing to do"
-    exit 0
-  fi
-  if [[ -f $app_root/db/schema.sql ]] && grep -q 'CREATE TABLE.*snails_processes' "$app_root/db/schema.sql"; then
-    echo "[snails] process health tables already exist in db/schema.sql — no files written"
-    exit 0
-  fi
-  version="$(date -u +%Y%m%d%H%M%S)"
-  mkdir -p "$app_root/db/migrate"
-  migration_rel="db/migrate/${version}_${migration_name}"
-  cp "$template" "$app_root/$migration_rel"
-  if [[ $adapter == pg && -z ${PG_URL:-} ]]; then
-    die 2 "no pg target: set PG_URL — generate rebuilds the schema dump by replaying the migrations"
-  fi
-  bash "$GEN_SCRIPTS/migrate.sh" dump --app "$app_root"
-  echo "[snails] process_health added: ${migration_rel} + db/schema.sql"
-  repair_arg="$(app_root_argument "$app_root")"
-  migrate_command="snails migrate apply"
-  [[ -n $repair_arg ]] && migrate_command+=" --app $(shell_quote "$repair_arg")"
-  echo "then apply the migration: $migrate_command"
   exit 0
 fi
 
@@ -214,7 +226,7 @@ if [[ -f $app_root/db/schema.sql ]] && grep -q 'CREATE TABLE.*snails_queue_jobs'
   exit 0
 fi
 
-version="$(date -u +%Y%m%d%H%M%S)"
+version="$(next_migration_version)"
 mkdir -p "$app_root/db/migrate"
 migration_rel="db/migrate/${version}_${migration_name}"
 cp "$template" "$app_root/$migration_rel"

@@ -11,14 +11,26 @@ module ActiveJob
     KIND_SCHEDULER = "scheduler"
     KIND_WORKER = "worker"
 
-    # loop states a snapshot reports
+    # loop and process states a snapshot or report carries
     STATE_IDLE = "idle"
     STATE_BUSY = "busy"
     STATE_STUCK = "stuck"
     STATE_STOPPED = "stopped"
+    STATE_STALE = "stale"
+
+    # lifecycle status stored on a persisted process row
+    STATUS_RUNNING = "running"
+    STATUS_STOPPING = "stopping"
+    STATUS_STOPPED = "stopped"
 
     # seconds without a beat or running job before a live loop is stuck
     DEFAULT_STUCK_AFTER = 60.0
+
+    # seconds between persisted heartbeats
+    DEFAULT_HEARTBEAT_INTERVAL = 10.0
+
+    # seconds without a heartbeat before a non-stopped process is stale
+    DEFAULT_STALE_AFTER = 60.0
 
     # registered loop entries; tests clear the array between cases
     LOOPS = []

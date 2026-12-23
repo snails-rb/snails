@@ -2,21 +2,21 @@ require_relative "test_helper"
 require_relative "harness_runner"
 require_relative "test_database"
 
-# Snails::ProcessHealth (core) — the process registry, heartbeat recorder,
-# clock-injected report, and retention job. The setup rebuilds both process
-# health tables from the shipped DDL template each case; rows are inserted
-# directly where a case tests the reader judgment, and through the recorder
-# where a case tests the write path.
-class ProcessHealthTest < TestBase
+# ActiveJob::Health persistence (core) — the process registry row, heartbeat
+# recorder, clock-injected report, and retention job. The setup rebuilds the
+# process health table from the shipped DDL template each case; rows are
+# inserted directly where a case tests the reader judgment, and through the
+# recorder where a case tests the write path.
+class JobHealthPersistenceTest < TestBase
   def setup
-    TestDatabase.configure!("snails_process_health")
+    TestDatabase.configure!("active_job_health_persistence")
     TestDatabase.load_process_health_schema!
     ActiveJob::Health::LOOPS.clear
-    Snails::ProcessHealth::Recorder::ROLE[0] = nil
-    Snails::ProcessHealth::Recorder::HOSTNAME[0] = nil
-    Snails::ProcessHealth::Recorder::STATUS[0] = Snails::ProcessHealth::STATUS_RUNNING
-    Snails::ProcessHealth::Recorder::THREAD[0] = nil
-    Snails::ProcessHealth::Recorder::STOP_REQUESTED[0] = false
+    ActiveJob::Health::Recorder::ROLE[0] = nil
+    ActiveJob::Health::Recorder::HOSTNAME[0] = nil
+    ActiveJob::Health::Recorder::STATUS[0] = ActiveJob::Health::STATUS_RUNNING
+    ActiveJob::Health::Recorder::THREAD[0] = nil
+    ActiveJob::Health::Recorder::STOP_REQUESTED[0] = false
   end
 
   def scalar(sql, values = nil)
@@ -46,26 +46,25 @@ class ProcessHealthTest < TestBase
     end
   end
 
-  def insert_process(token, status, heartbeat_at, started_at = nil, stopped_at = nil, role = "worker", pid = 100)
+  def insert_process(token, status, heartbeat_at, loops, started_at = nil, stopped_at = nil, role = "worker", pid = 100)
     start = started_at.nil? ? heartbeat_at : started_at
     Sqlx::Base.write(
-      "INSERT INTO snails_processes (process_token, role, pid, hostname, status, started_at, heartbeat_at, stopped_at)" +
-      " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      [ token, role, pid, "node-a", status, start, heartbeat_at, stopped_at ]
+      "INSERT INTO snails_processes (process_token, role, pid, hostname, status, started_at, heartbeat_at, stopped_at, loops)" +
+      " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [ token, role, pid, "node-a", status, start, heartbeat_at, stopped_at, Sqlx::Json.encode(loops) ]
     )
   end
 
-  def insert_loop(token, name, kind, loop_index, alive, last_beat_at, job_name = nil, job_id = nil, job_started_at = nil, restarts = 0)
-    Sqlx::Base.write(
-      "INSERT INTO snails_process_loops (process_token, name, kind, loop_index, alive, last_beat_at, job_name, job_id, job_started_at, restarts)" +
-      " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [ token, name, kind, loop_index, alive ? 1 : 0, last_beat_at, job_name, job_id, job_started_at, restarts ]
-    )
+  def loop_entry(alive, last_beat_age, job = nil)
+    {
+      "name" => "worker_0", "kind" => "worker", "index" => 0, "alive" => alive,
+      "last_beat_age" => last_beat_age, "state" => "idle", "job" => job, "restarts" => 0
+    }
   end
 
   def find_process(token)
-    rows = Snails::ProcessHealth::ProcessRecord.find_by_sql(
-      "SELECT " + Snails::ProcessHealth::ProcessRecord.projection + " FROM " + Snails::ProcessHealth::ProcessRecord.table_name +
+    rows = ActiveJob::Health::ProcessRecord.find_by_sql(
+      "SELECT " + ActiveJob::Health::ProcessRecord.projection + " FROM " + ActiveJob::Health::ProcessRecord.table_name +
       " WHERE process_token = ?", [ token ]
     )
     rows[0]
@@ -81,29 +80,22 @@ class ProcessHealthTest < TestBase
     found
   end
 
-  # The shipped DDL templates and the model declarations describe the same
-  # columns, time/boolean columns are declared, and the retention indexes ship.
-  def test_the_templates_and_models_declare_the_same_columns
-    assert_equal Snails::ProcessHealth::ProcessRecord.only_columns.map { |c| c.to_s }.sort, table_columns("snails_processes").sort
-    assert_equal Snails::ProcessHealth::LoopRecord.only_columns.map { |c| c.to_s }.sort, table_columns("snails_process_loops").sort
-    declared = Snails::ProcessHealth::LoopRecord.only_columns.map { |c| c.to_s }
-    Snails::ProcessHealth::LoopRecord.datetime_columns.each do |name|
-      assert_equal true, declared.include?(name)
-    end
-    Snails::ProcessHealth::LoopRecord.boolean_columns.each do |name|
-      assert_equal true, declared.include?(name)
-    end
+  # The shipped DDL template and the model declaration describe the same
+  # columns, the loops column is declared JSON, and the retention indexes ship.
+  def test_the_template_and_model_declare_the_same_columns
+    assert_equal ActiveJob::Health::ProcessRecord.only_columns.map { |c| c.to_s }.sort, table_columns("snails_processes").sort
+    assert_equal true, ActiveJob::Health::ProcessRecord.json_columns.include?("loops")
     assert_equal true, index_names("snails_processes").include?("index_snails_processes_on_status_and_heartbeat_at")
     assert_equal true, index_names("snails_processes").include?("index_snails_processes_on_status_and_stopped_at")
   end
 
   # Registration writes the process row and its live loop snapshot under the
-  # in-memory process token, and the stored row builds through the model.
+  # in-memory process token; the loop snapshot reads back as a decoded array.
   def test_register_writes_the_process_row_and_its_loop_snapshot
     ActiveJob::Health.register_loop(ActiveJob::Health::KIND_WORKER, 0)
     now = Time.utc(2026, 12, 1, 0, 0, 0)
     ActiveJob::Health.run_loop(ActiveJob::Health::KIND_WORKER, 0) do
-      Snails::ProcessHealth::Recorder.register(role: "worker", hostname: "node-a", now: now)
+      ActiveJob::Health::Recorder.register(role: "worker", hostname: "node-a", now: now)
     end
     token = ActiveJob::Health.process_token
     process = find_process(token)
@@ -115,16 +107,15 @@ class ProcessHealthTest < TestBase
     assert_equal now.to_i, process.started_at.to_i
     assert_equal now.to_i, process.heartbeat_at.to_i
     assert_equal nil, process.stopped_at
-    loop_row = Snails::ProcessHealth::LoopRecord.find_by_sql(
-      "SELECT " + Snails::ProcessHealth::LoopRecord.projection + " FROM " + Snails::ProcessHealth::LoopRecord.table_name
-    )[0]
-    assert_equal token, loop_row.process_token
-    assert_equal "worker_0", loop_row.name
-    assert_equal "worker", loop_row.kind
-    assert_equal 0, loop_row.loop_index
-    assert_equal true, loop_row.alive
-    assert_equal nil, loop_row.job_name
-    assert_equal 0, loop_row.restarts
+    loops = process.loops
+    assert_equal 1, loops.length
+    entry = loops[0]
+    assert_equal "worker_0", entry["name"]
+    assert_equal "worker", entry["kind"]
+    assert_equal 0, entry["index"]
+    assert_equal true, entry["alive"]
+    assert_equal nil, entry["job"]
+    assert_equal 0, entry["restarts"]
   end
 
   # The heartbeat advances the timestamp; stopping keeps heartbeating under
@@ -135,98 +126,93 @@ class ProcessHealthTest < TestBase
     t2 = Time.utc(2026, 12, 1, 0, 0, 10)
     t3 = Time.utc(2026, 12, 1, 0, 0, 20)
     t4 = Time.utc(2026, 12, 1, 0, 0, 30)
-    Snails::ProcessHealth::Recorder.register(role: "worker", now: t1)
+    ActiveJob::Health::Recorder.register(role: "worker", now: t1)
     token = ActiveJob::Health.process_token
-    Snails::ProcessHealth::Recorder.heartbeat(t2)
+    ActiveJob::Health::Recorder.heartbeat(t2)
     process = find_process(token)
     assert_equal "running", process.status
     assert_equal t2.to_i, process.heartbeat_at.to_i
     assert_equal t1.to_i, process.started_at.to_i
-    Snails::ProcessHealth::Recorder.mark_stopping(t3)
+    ActiveJob::Health::Recorder.mark_stopping(t3)
     process = find_process(token)
     assert_equal "stopping", process.status
     assert_equal nil, process.stopped_at
     assert_equal t3.to_i, process.heartbeat_at.to_i
-    Snails::ProcessHealth::Recorder.stop(t4)
+    ActiveJob::Health::Recorder.stop(t4)
     process = find_process(token)
     assert_equal "stopped", process.status
     assert_equal t4.to_i, process.stopped_at.to_i
     assert_equal t4.to_i, process.heartbeat_at.to_i
     refused = false
     begin
-      Snails::ProcessHealth::Recorder.heartbeat(t4)
+      ActiveJob::Health::Recorder.heartbeat(t4)
     rescue ArgumentError
       refused = true
     end
     assert_equal true, refused
   end
 
-  # A second registration, a bad role/hostname/time, and heartbeat before
+  # A second registration, a bad role/hostname, and heartbeat before
   # registration fail at the entry instead of writing a partial row.
   def test_recorder_validation_failures
     bad = 0
     begin
-      Snails::ProcessHealth::Recorder.register(role: "", now: Time.utc(2026, 12, 1))
+      ActiveJob::Health::Recorder.register(role: "", now: Time.utc(2026, 12, 1))
     rescue ArgumentError
       bad += 1
     end
     begin
-      Snails::ProcessHealth::Recorder.register(role: "worker", hostname: "", now: Time.utc(2026, 12, 1))
+      ActiveJob::Health::Recorder.register(role: "worker", hostname: "", now: Time.utc(2026, 12, 1))
     rescue ArgumentError
       bad += 1
     end
     begin
-      Snails::ProcessHealth::Recorder.heartbeat(Time.utc(2026, 12, 1))
+      ActiveJob::Health::Recorder.heartbeat(Time.utc(2026, 12, 1))
     rescue ArgumentError
       bad += 1
     end
-    Snails::ProcessHealth::Recorder.register(role: "worker", now: Time.utc(2026, 12, 1))
+    ActiveJob::Health::Recorder.register(role: "worker", now: Time.utc(2026, 12, 1))
     begin
-      Snails::ProcessHealth::Recorder.register(role: "worker", now: Time.utc(2026, 12, 1))
+      ActiveJob::Health::Recorder.register(role: "worker", now: Time.utc(2026, 12, 1))
     rescue ArgumentError
       bad += 1
     end
     assert_equal 4, bad
   end
 
-  # Missing process health tables fail registration with a message naming the
-  # generator and the migrate step, and leave the recorder unregistered.
-  def test_register_without_tables_fails_with_the_apply_guide
-    TestDatabase.drop_tables!("snails_process_loops", "snails_processes")
+  # Missing process health table fails registration with a message naming the
+  # worker generator and the migrate step, and leaves the recorder unregistered.
+  def test_register_without_table_fails_with_the_apply_guide
+    TestDatabase.drop_tables!("snails_processes")
     message = ""
     raised = false
     begin
-      Snails::ProcessHealth::Recorder.register(role: "worker", now: Time.utc(2026, 12, 1))
+      ActiveJob::Health::Recorder.register(role: "worker", now: Time.utc(2026, 12, 1))
     rescue RuntimeError => failure
       raised = true
       message = failure.message
     end
     assert_equal true, raised
-    assert_equal true, message.include?("snails generate process_health")
+    assert_equal true, message.include?("snails generate worker")
     assert_equal true, message.include?("snails migrate apply")
-    assert_equal nil, Snails::ProcessHealth::Recorder::ROLE[0]
+    assert_equal nil, ActiveJob::Health::Recorder::ROLE[0]
   end
 
   # The report judges each process against the injected clock: a stopped row
   # is stopped, an old heartbeat is stale, a fresh loop with a running job is
   # busy even past the threshold, a fresh loop without a job or beat is stuck,
-  # and fresh idle loops leave the process idle.
+  # and fresh idle loops leave the process idle. Stored loop ages are shifted
+  # by the time since the row's heartbeat.
   def test_report_classifies_processes_and_loops_at_the_injected_clock
     now = Time.utc(2026, 12, 1, 12, 0, 0)
-    insert_process("tok-idle", "running", now - 5, now - 100)
-    insert_loop("tok-idle", "worker_0", "worker", 0, true, now - 5)
-    insert_process("tok-busy", "running", now - 5, now - 100)
-    insert_loop("tok-busy", "worker_0", "worker", 0, true, now - 600, "LongJob", 7, now - 600)
-    insert_process("tok-stuck", "running", now - 5, now - 100)
-    insert_loop("tok-stuck", "worker_0", "worker", 0, true, now - 600)
-    insert_process("tok-stale", "running", now - 120, now - 200)
-    insert_loop("tok-stale", "worker_0", "worker", 0, true, now - 120)
-    insert_process("tok-stopped", "stopped", now - 30, now - 200, now - 30)
-    insert_loop("tok-stopped", "worker_0", "worker", 0, false, now - 30)
-    insert_process("tok-stopping", "stopping", now - 2, now - 100)
-    insert_loop("tok-stopping", "worker_0", "worker", 0, true, now - 2)
+    insert_process("tok-idle", "running", now - 5, [ loop_entry(true, 2.0) ], now - 100)
+    insert_process("tok-busy", "running", now - 5, [ loop_entry(true, 2.0, { "name" => "LongJob", "id" => 7, "started_age" => 590.0 }) ], now - 100)
+    insert_process("tok-stuck", "running", now - 5, [ loop_entry(true, 55.0) ], now - 100)
+    insert_process("tok-stale", "running", now - 120, [ loop_entry(true, 1.0) ], now - 200)
+    insert_process("tok-stopped", "stopped", now - 30, [ loop_entry(false, 1.0) ], now - 200, now - 30)
+    insert_process("tok-stopping", "stopping", now - 2, [ loop_entry(true, 1.0) ], now - 100)
 
-    report = Snails::ProcessHealth.report(now, stale_after: 60, loop_stuck_after: 60)
+    report = ActiveJob::Health.report(now, stale_after: 60, loop_stuck_after: 60)
     assert_equal 6, report.length
 
     idle = find_entry(report, "tok-idle")
@@ -261,12 +247,12 @@ class ProcessHealthTest < TestBase
 
     bad = 0
     begin
-      Snails::ProcessHealth.report(now, stale_after: 0)
+      ActiveJob::Health.report(now, stale_after: 0)
     rescue ArgumentError
       bad += 1
     end
     begin
-      Snails::ProcessHealth.report(now, loop_stuck_after: 0)
+      ActiveJob::Health.report(now, loop_stuck_after: 0)
     rescue ArgumentError
       bad += 1
     end
@@ -274,22 +260,17 @@ class ProcessHealthTest < TestBase
   end
 
   # Prune deletes stopped rows past `stopped_at` and stale rows past
-  # `heartbeat_at`, and removes their loop rows with them; recent rows stay.
-  def test_prune_removes_old_processes_and_their_loops
+  # `heartbeat_at`; recent rows stay.
+  def test_prune_removes_old_processes
     now = Time.now.utc
     old = 8.days.ago(now)
-    insert_process("tok-old-stopped", "stopped", old, old - 10, old)
-    insert_loop("tok-old-stopped", "worker_0", "worker", 0, false, old)
-    insert_process("tok-old-stale", "running", old, old - 10)
-    insert_loop("tok-old-stale", "worker_0", "worker", 0, true, old)
-    insert_process("tok-recent-stopped", "stopped", now - 10, now - 100, now - 10)
-    insert_loop("tok-recent-stopped", "worker_0", "worker", 0, false, now - 10)
-    insert_process("tok-recent-running", "running", now - 5, now - 100)
-    insert_loop("tok-recent-running", "worker_0", "worker", 0, true, now - 5)
+    insert_process("tok-old-stopped", "stopped", old, [ loop_entry(false, 1.0) ], old - 10, old)
+    insert_process("tok-old-stale", "running", old, [ loop_entry(true, 1.0) ], old - 10)
+    insert_process("tok-recent-stopped", "stopped", now - 10, [ loop_entry(false, 1.0) ], now - 100, now - 10)
+    insert_process("tok-recent-running", "running", now - 5, [ loop_entry(true, 1.0) ], now - 100)
 
-    Snails::ProcessHealth::PruneJob.perform(nil)
+    ActiveJob::Health::PruneJob.perform(nil)
     assert_equal 2, scalar("SELECT COUNT(*) FROM snails_processes")
-    assert_equal 2, scalar("SELECT COUNT(*) FROM snails_process_loops")
     assert_equal 0, scalar("SELECT COUNT(*) FROM snails_processes WHERE process_token = 'tok-old-stale'")
   end
 
@@ -298,25 +279,21 @@ class ProcessHealthTest < TestBase
   def test_prune_respects_the_batch_limit_and_the_job_repeats
     now = Time.now.utc
     old = 8.days.ago(now)
-    insert_process("tok-a", "stopped", old, old, old)
-    insert_loop("tok-a", "worker_0", "worker", 0, false, old)
-    insert_process("tok-b", "stopped", old, old, old)
-    insert_loop("tok-b", "worker_0", "worker", 0, false, old)
+    insert_process("tok-a", "stopped", old, [ loop_entry(false, 1.0) ], old, old)
+    insert_process("tok-b", "stopped", old, [ loop_entry(false, 1.0) ], old, old)
 
-    deleted = Snails::ProcessHealth::ProcessRecord.prune_before!(now, limit: 1)
+    deleted = ActiveJob::Health::ProcessRecord.prune_before!(now, limit: 1)
     assert_equal 1, deleted
     assert_equal 1, scalar("SELECT COUNT(*) FROM snails_processes")
-    assert_equal 1, scalar("SELECT COUNT(*) FROM snails_process_loops")
-    Snails::ProcessHealth::PruneJob.perform(nil)
+    ActiveJob::Health::PruneJob.perform(nil)
     assert_equal 0, scalar("SELECT COUNT(*) FROM snails_processes")
-    assert_equal 0, scalar("SELECT COUNT(*) FROM snails_process_loops")
   end
 
   # The background recorder writes an initial row, advances its heartbeat on
   # the interval, and stop joins the thread and writes the stopped row.
   def test_started_recorder_heartbeats_and_stops
     interval = 0.05
-    Snails::ProcessHealth::Recorder.start(role: "worker", hostname: "node-a", interval: interval)
+    ActiveJob::Health::Recorder.start(role: "worker", hostname: "node-a", interval: interval)
     token = ActiveJob::Health.process_token
     initial = Sqlx::Database.with_connection { find_process(token).heartbeat_at }
     changed = false
@@ -331,21 +308,21 @@ class ProcessHealthTest < TestBase
       attempts = attempts + 1
     end
     assert_equal true, changed
-    Snails::ProcessHealth::Recorder.stop(Time.utc(2026, 12, 1, 12, 0, 0))
+    ActiveJob::Health::Recorder.stop(Time.utc(2026, 12, 1, 12, 0, 0))
     process = Sqlx::Database.with_connection { find_process(token) }
     assert_equal "stopped", process.status
-    assert_equal nil, Snails::ProcessHealth::Recorder::THREAD[0]
+    assert_equal nil, ActiveJob::Health::Recorder::THREAD[0]
   end
 end
 
-FixtureRunner.run(ProcessHealthTest, [
-  "test_the_templates_and_models_declare_the_same_columns",
+FixtureRunner.run(JobHealthPersistenceTest, [
+  "test_the_template_and_model_declare_the_same_columns",
   "test_register_writes_the_process_row_and_its_loop_snapshot",
   "test_heartbeat_stopping_and_stop_lifecycle",
   "test_recorder_validation_failures",
-  "test_register_without_tables_fails_with_the_apply_guide",
+  "test_register_without_table_fails_with_the_apply_guide",
   "test_report_classifies_processes_and_loops_at_the_injected_clock",
-  "test_prune_removes_old_processes_and_their_loops",
+  "test_prune_removes_old_processes",
   "test_prune_respects_the_batch_limit_and_the_job_repeats",
   "test_started_recorder_heartbeats_and_stops"
 ])

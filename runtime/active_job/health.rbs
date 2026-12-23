@@ -6,7 +6,13 @@ module ActiveJob
     STATE_BUSY: String
     STATE_STUCK: String
     STATE_STOPPED: String
+    STATE_STALE: String
+    STATUS_RUNNING: String
+    STATUS_STOPPING: String
+    STATUS_STOPPED: String
     DEFAULT_STUCK_AFTER: Float
+    DEFAULT_HEARTBEAT_INTERVAL: Float
+    DEFAULT_STALE_AFTER: Float
     LOOPS: Array[Hash[String, untyped]]
 
     def self.process_token: () -> String
