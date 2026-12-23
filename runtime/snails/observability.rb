@@ -1,11 +1,12 @@
 # frozen_string_literal: true
 
 # The standard observability wiring for an app: one declaration in
-# `config/environment.rb` turns on OTLP log and trace delivery with the
-# common identity fields and the protocol announcement attached. The
-# endpoint and token still come from the deployment, announcements still
-# ride the shared resource attributes, and an app that needs its own
-# transport behavior wraps the default instead of rebuilding the wiring.
+# `config/environment.rb` turns on OTLP log, trace, and worker metrics
+# delivery with the common identity fields and the protocol announcement
+# attached. The endpoint and token still come from the deployment,
+# announcements still ride the shared resource attributes, and an app that
+# needs its own transport behavior wraps the default instead of rebuilding
+# the wiring.
 module Snails
   module Observability
     # turn on OTLP log and trace delivery to one receiver. Both transports
@@ -33,10 +34,12 @@ module Snails
 
       log_transport = Snails::Logger::OTLPTransport.new(endpoint: endpoint, token: token)
       tracer_transport = Snails::Tracer::OTLPTransport.new(endpoint: endpoint, token: token)
+      metrics_transport = Snails::Metrics::OTLPTransport.new(endpoint: endpoint, token: token)
       log_transport = logger_transport.new(log_transport) unless logger_transport.nil?
 
       Snails.logger.transport = log_transport
       Snails.tracer.transport = tracer_transport
+      Snails.metrics.transport = metrics_transport
       Snails.logger.host_name = host_name unless host_name.nil?
       OTLP::Protocol.capabilities = capabilities
     end

@@ -26,6 +26,7 @@ class ProtocolReportingTest < TestBase
     Snails::OTLP::Protocol.capabilities = []
     Snails.logger.transport = nil
     Snails.tracer.transport = nil
+    Snails.metrics.transport = nil
     Snails.logger.host_name = ""
   end
 
@@ -44,7 +45,7 @@ class ProtocolReportingTest < TestBase
   def test_resource_announces_protocol_by_default
     fields = Snails::OTLP::Resource.attributes
     assert_equal "v0", fields["snails.protocol.version"]
-    assert_equal "request.completed,request.failed,job.finished,job.failed,process.started,mail.failed,mail.disabled", fields["snails.protocol.capabilities"]
+    assert_equal "request.completed,request.failed,job.finished,job.failed,process.started,mail.failed,mail.disabled,snails.job.loop.alive,snails.job.loop.last_beat.age,snails.job.loop.busy,snails.job.loop.active_job.age", fields["snails.protocol.capabilities"]
   end
 
   # One configure call wires the log and trace transports to the receiver,
@@ -59,8 +60,9 @@ class ProtocolReportingTest < TestBase
     )
     assert_equal "http://127.0.0.1:4318/v1/logs", Snails.logger.transport.url.to_s
     assert_equal "http://127.0.0.1:4318/v1/traces", Snails.tracer.transport.url.to_s
+    assert_equal "http://127.0.0.1:4318/v1/metrics", Snails.metrics.transport.url.to_s
     assert_equal "api-1", Snails.logger.host_name
-    assert_equal "request.completed,request.failed,job.finished,job.failed,process.started,mail.failed,mail.disabled,posts.published", Snails::OTLP::Protocol.fields["snails.protocol.capabilities"]
+    assert_equal "request.completed,request.failed,job.finished,job.failed,process.started,mail.failed,mail.disabled,snails.job.loop.alive,snails.job.loop.last_beat.age,snails.job.loop.busy,snails.job.loop.active_job.age,posts.published", Snails::OTLP::Protocol.fields["snails.protocol.capabilities"]
   end
 
   # A wrapper class receives the default log transport as its inner sender;
@@ -93,9 +95,9 @@ class ProtocolReportingTest < TestBase
   # duplicate the announcement.
   def test_capabilities_dedupe_and_reset
     Snails::OTLP::Protocol.capabilities = %w[job.failed posts.published posts.published]
-    assert_equal %w[request.completed request.failed job.finished job.failed process.started mail.failed mail.disabled posts.published], Snails::OTLP::Protocol.capabilities
+    assert_equal %w[request.completed request.failed job.finished job.failed process.started mail.failed mail.disabled snails.job.loop.alive snails.job.loop.last_beat.age snails.job.loop.busy snails.job.loop.active_job.age posts.published], Snails::OTLP::Protocol.capabilities
     Snails::OTLP::Protocol.capabilities = []
-    assert_equal %w[request.completed request.failed job.finished job.failed process.started mail.failed mail.disabled], Snails::OTLP::Protocol.capabilities
+    assert_equal %w[request.completed request.failed job.finished job.failed process.started mail.failed mail.disabled snails.job.loop.alive snails.job.loop.last_beat.age snails.job.loop.busy snails.job.loop.active_job.age], Snails::OTLP::Protocol.capabilities
   end
 end
 
