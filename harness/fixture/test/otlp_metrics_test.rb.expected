@@ -1,0 +1,6 @@
+ok test_gauge_entry_and_point_encoding
+ok test_sum_entry_encodes_temporality_and_monotonic
+ok test_body_wraps_resource_and_scope_metrics
+ok test_point_time_inputs
+ok test_invalid_inputs_fail_at_entry
+OtlpMetricsTest: 5 tests passed
