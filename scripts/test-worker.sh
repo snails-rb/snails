@@ -60,6 +60,11 @@ if grep -q "healthcheck: disable: true" "$WORK/generate-worker.log"; then
 else
   chk "worker generator prints the healthcheck disable step" "missing" "printed"
 fi
+if grep -q 'CREATE TABLE.*snails_processes' "$APP/db/schema.sql" 2>/dev/null; then
+  chk "worker generator stamps the process health table" "present" "present"
+else
+  chk "worker generator stamps the process health table" "missing" "present"
+fi
 "$CLI" generate job_queue "$APP" >"$WORK/generate-job-queue.log" 2>&1 || { cat "$WORK/generate-job-queue.log" >&2; exit 1; }
 "$CLI" verify-scaffold "$APP" >"$WORK/verify.log" 2>&1; code=$?
 chk "verify-scaffold accepts the worker target" "$code" "0"

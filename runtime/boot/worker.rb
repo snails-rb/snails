@@ -23,6 +23,7 @@ require_relative "../tep/net"
 
 require_relative "../sqlx"
 require_relative "../snails/core"
+require_relative "../active_job/health_persistence"
 require_relative "../snails/queue"
 require_relative "../snails/health_controller"
 require_relative "../snails/route_dsl"

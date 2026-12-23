@@ -7,6 +7,7 @@
 # process entry load last: they open `Sqlx::Base`, `ActiveJob::Base`, and
 # `ActionController::API`, which boot loads before this file.
 require_relative "snails/core"
+require_relative "active_job/health_persistence"
 
 require_relative "snails/queue"
 require_relative "snails/health_controller"

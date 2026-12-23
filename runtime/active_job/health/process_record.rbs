@@ -1,0 +1,23 @@
+module ActiveJob
+  module Health
+    class ProcessRecord < Sqlx::Base
+      COLUMNS: Array[String]
+
+      attr_reader process_token: String
+      attr_reader role: String
+      attr_reader pid: Integer
+      attr_reader hostname: String?
+      attr_reader status: String
+      attr_reader started_at: Time?
+      attr_reader heartbeat_at: Time?
+      attr_reader stopped_at: Time?
+      attr_reader loops: Array[Hash[String, untyped]]?
+
+      def self.datetime_columns: () -> Array[String]
+      def self.json_columns: () -> Array[String]
+
+      def self.upsert!: (String process_token, String role, Integer pid, String? hostname, String status, Time now, Array[Hash[String, untyped]] loops, ?Time? stopped_at) -> void
+      def self.prune_before!: (Time before, limit: Integer) -> Integer
+    end
+  end
+end

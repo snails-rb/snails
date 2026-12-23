@@ -327,9 +327,10 @@ help_generate_worker() {
 Usage: snails generate worker [<app_root>]
 
 Add the out-of-process worker target: bin/<app>-worker.rb and the canonical
-main_worker.rb. The command prints the app-owned wiring that follows — the
-Dockerfile copy line for the worker binary, the compose worker service, and
-the server's producer-only setting (WORKER_CONCURRENCY=0).
+main_worker.rb, plus the process health table migration and schema dump when
+they are not present. The command prints the app-owned wiring that follows —
+the Dockerfile copy line for the worker binary, the compose worker service,
+and the server's producer-only setting (WORKER_CONCURRENCY=0).
 HELP
 }
 

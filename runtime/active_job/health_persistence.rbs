@@ -1,0 +1,6 @@
+module ActiveJob
+  module Health
+    def self.report: (?Time now, ?stale_after: Float | Integer, ?loop_stuck_after: Float | Integer) -> Array[Hash[String, untyped]]
+    private def self.loop_view: (Hash[String, untyped] entry, Float | Integer elapsed, Float | Integer loop_stuck_after) -> Hash[String, untyped]
+  end
+end
