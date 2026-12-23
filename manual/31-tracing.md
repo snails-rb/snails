@@ -15,6 +15,8 @@ Snails.tracer.transport = Snails::Tracer::OTLPTransport.new(
 
 The endpoint is the collector's base URL. The transport appends `v1/traces` to it. The token goes in the `Authorization: Bearer` header. Both values belong in the environment, never in the committed configuration.
 
+To wire traces with logs and worker metrics to one receiver in one call, use `Snails::Observability.configure`. [Observability](33-observability.md) covers the shared setup and worker metrics.
+
 Without a transport, Snails creates no spans and keeps no trace data. A configured transport turns on automatic request, database, and job spans. If span delivery fails, Snails writes a local log line; the request or job that produced the spans still succeeds.
 
 ## Spans Snails creates
