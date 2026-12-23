@@ -1,0 +1,4 @@
+ok test_worker_metrics_body_encodes_loop_states
+ok test_worker_metrics_body_and_transport_validation
+ok test_worker_metrics_reporter_pushes_and_stops
+WorkerMetricsTest: 3 tests passed

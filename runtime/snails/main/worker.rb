@@ -48,6 +48,7 @@ module Snails
         ActiveJob.register_executor
         Tep::Sock.sphttp_install_term_handlers
         threads = ActiveJob::Launcher.start
+        Snails.metrics.start_worker_reporter(role: "worker")
         Snails.logger.info(
           "worker process started",
           event: "process.started",
@@ -64,6 +65,7 @@ module Snails
             threads.each do |thread|
               thread.join
             end
+            Snails.metrics.stop_worker_reporter
             flush_outputs
             exit(0)
           end

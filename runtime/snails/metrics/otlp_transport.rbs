@@ -1,0 +1,13 @@
+module Snails
+  class Metrics
+    class OTLPTransport
+      class DeliveryError < Snails::OTLP::DeliveryError
+      end
+
+      def initialize: (endpoint: String, token: String) -> void
+      def url: () -> URI
+      def after_fork: () -> void
+      def send_encoded: (Hash[String, untyped] body) -> bool
+    end
+  end
+end

@@ -46,9 +46,10 @@ Snails.time_zone = "UTC"
 # Snails.logger.progname         = "myapp"
 #
 # Remote delivery stays off until observability is configured. The standard
-# declaration wires the OTLP log and trace transports to one receiver and
-# announces the app's protocol capabilities. The framework's own events are
-# announced automatically; `capabilities:` adds app-specific domain events.
+# declaration wires the OTLP log, trace, and worker metrics transports to one
+# receiver and announces the app's protocol capabilities. The framework's own
+# events and worker loop metrics are announced automatically; `capabilities:`
+# adds app-specific domain events.
 # The endpoint is the receiver's base address; each transport appends its own
 # OTLP path. Declare the endpoint and token as readers in
 # `config/application.rb`, then pass them here:

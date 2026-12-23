@@ -12,7 +12,7 @@ module Snails
     module Protocol
       VERSION = "v0"
 
-      CORE_CAPABILITIES = %w[request.completed request.failed job.finished job.failed process.started mail.failed mail.disabled]
+      CORE_CAPABILITIES = %w[request.completed request.failed job.finished job.failed process.started mail.failed mail.disabled snails.job.loop.alive snails.job.loop.last_beat.age snails.job.loop.busy snails.job.loop.active_job.age]
 
       EVENT_PATTERN = /\A[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+\z/
 
