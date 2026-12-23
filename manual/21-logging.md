@@ -67,6 +67,8 @@ Snails ships an OTLP/HTTP transport. Its endpoint is the receiver's base address
 
 Remote delivery is off until a transport is set. A delivery failure is reported locally and doesn't stop the app.
 
+To wire logs, traces, and worker metrics to one receiver in one call, use `Snails::Observability.configure`. [Observability](33-observability.md) covers the shared setup and worker metrics.
+
 ## Job and scheduler events
 
 Jobs write `job.started`, `job.finished`, `job.deferred`, and `job.failed` with the job name, run id, attempt count, and duration. `job.deferred` is a warning for a row the running binary can't execute. The row waits in pending for another process to pick it up. The worker and scheduler loops write `worker.drain_failed`, `worker.loop_stopped`, `scheduler.callback_failed`, `scheduler.run_failed`, and `scheduler.loop_stopped` when their units fail. Those events include the pid and the exception, so a bad job or callback is visible without a request. A standalone worker process (see [Background Jobs](15-background-jobs.md)) logs its `process.started` record with `snails.role=worker` and no port fields; when one of its loops stops, the loop's own `worker.loop_stopped` or `scheduler.loop_stopped` record comes first, then a `process.stopped` record naming `snails.loop_role`, and the process exits non-zero.

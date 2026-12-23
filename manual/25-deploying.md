@@ -89,7 +89,7 @@ services:
         condition: service_healthy   # postgresql only
 ```
 
-The worker service has no ports and disables the image's `/up` healthcheck: it never listens. Its liveness is the process itself — a stopped job loop exits the process non-zero and the restart policy brings it back. On a stop signal it lets the claimed job finish before exiting, so give long jobs a stop grace longer than the longest job (`stop_grace_period` in compose, `TimeoutStopSec` under systemd).
+The worker service has no ports and disables the image's `/up` healthcheck: it never listens. Its liveness is the process itself — a stopped job loop exits the process non-zero and the restart policy brings it back. On a stop signal it lets the claimed job finish before exiting, so give long jobs a stop grace longer than the longest job (`stop_grace_period` in compose, `TimeoutStopSec` under systemd). When observability is configured, the worker also sends loop health metrics over OTLP `/v1/metrics` (see [Observability](33-observability.md)). A missing series is the signal that the worker stopped reporting.
 
 The release order does not change: build, apply migrations with the app service, then start both services. Producer-only mode needs the DB-backed queue — with `ActiveJob::ProcessQueue` the server refuses to boot rather than strand jobs. On SQLite both containers share one file on one host; do not put that file on shared storage across hosts. [Background Jobs](15-background-jobs.md) covers the settings.
 
