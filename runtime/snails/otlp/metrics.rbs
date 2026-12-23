@@ -1,0 +1,20 @@
+module Snails
+  module OTLP
+    module Metrics
+      TEMPORALITY_DELTA: Integer
+      TEMPORALITY_CUMULATIVE: Integer
+
+      def self.body: (Hash[String, untyped] resource_attributes, Array[Hash[String, untyped]] scope_metrics) -> Hash[String, untyped]
+      def self.gauge_entry: (String name, String unit, String? description, Array[Hash[String, untyped]] data_points) -> Hash[String, untyped]
+      def self.sum_entry: (String name, String unit, String? description, Array[Hash[String, untyped]] data_points, temporality: Symbol, monotonic: bool) -> Hash[String, untyped]
+      def self.point: (Integer | Float value, Time | String | Integer time, ?Hash[String, untyped]? attributes) -> Hash[String, untyped]
+      private def self.validate_entry: (String name, String unit, String? description, Array[Hash[String, untyped]] data_points) -> void
+      private def self.base_entry: (String name, String unit, String? description) -> Hash[String, untyped]
+      private def self.temporality_code: (Symbol temporality) -> Integer
+      private def self.time_unix_nano: (Time | String | Integer time) -> String
+      private def self.attributes_value: (Hash[String, untyped] fields) -> Array[Hash[String, untyped]]
+      private def self.attributes: (Hash[String, untyped] fields) -> Array[Hash[String, untyped]]
+      private def self.any_value: (untyped value, String key) -> Hash[String, untyped]
+    end
+  end
+end
