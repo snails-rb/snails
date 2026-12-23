@@ -1,0 +1,21 @@
+module Snails
+  def self.metrics: () -> Metrics
+
+  class Metrics
+    WORKER_INTERVAL_SECONDS: Float
+    THREAD_STEP_SECONDS: Float
+    SCOPE_NAME: String
+
+    @transport: untyped
+    @thread: Thread?
+    @stop_requested: Array[bool]?
+
+    def initialize: () -> void
+    def transport: () -> untyped
+    def transport=: (untyped value) -> untyped
+    def start_worker_reporter: (?role: String, ?interval: Float | Integer) -> void
+    def stop_worker_reporter: () -> void
+    def push_worker_snapshot: (?String role, ?Time now) -> void
+    def self.worker_metrics_body: (Hash[String, untyped] snapshot, ?String role, ?Time time) -> Hash[String, untyped]?
+  end
+end
