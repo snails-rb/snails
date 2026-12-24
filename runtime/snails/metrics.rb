@@ -2,7 +2,7 @@
 
 # The process-wide metrics surface: one transport slot plus the worker-loop
 # reporter that turns `ActiveJob::Health.snapshot` into the protocol catalog's
-# `snails.job.loop.*` gauges every ten seconds. The reporter runs on its own
+# `snails.job.loop.*` gauges every sixty seconds. The reporter runs on its own
 # thread, independent of the job loops, so a long job or a stuck loop keeps
 # reporting.
 module Snails
@@ -16,7 +16,7 @@ module Snails
 
   class Metrics
     # default seconds between worker loop metric batches
-    WORKER_INTERVAL_SECONDS = 10.0
+    WORKER_INTERVAL_SECONDS = 60.0
 
     # wall-clock poll step while waiting for the next batch or stop request
     THREAD_STEP_SECONDS = 0.2
