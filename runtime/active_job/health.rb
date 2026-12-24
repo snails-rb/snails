@@ -1,49 +1,17 @@
 # Process-local health state for the job loops and the running job recorded by
 # the common execution scope. The state lives in this process's memory; a
-# heartbeat writer or HTTP surface reads it from another layer.
+# heartbeat writer or HTTP surface reads the raw loop facts from another layer.
 #
 # @api internal
-require "securerandom"
-
 module ActiveJob
   module Health
     # loop roles the launcher registers
     KIND_SCHEDULER = "scheduler"
     KIND_WORKER = "worker"
 
-    # loop states a snapshot reports
-    STATE_IDLE = "idle"
-    STATE_BUSY = "busy"
-    STATE_STUCK = "stuck"
-    STATE_STOPPED = "stopped"
-
-    # seconds without a beat or running job before a live loop is stuck
-    DEFAULT_STUCK_AFTER = 60.0
-
     # registered loop entries; tests clear the array between cases
     LOOPS = []
     LOCK = Mutex.new
-
-    # the process identity starts empty and is minted once on first read
-    TOKEN = [ "" ]
-    TOKEN_LOCK = Mutex.new
-
-    # the identity token minted for this process, stable for its lifetime.
-    #
-    # @api internal
-    # @return [String] the process token
-    def self.process_token
-      token = TOKEN[0]
-      if token != ""
-        return token
-      end
-      TOKEN_LOCK.synchronize do
-        if TOKEN[0] == ""
-          TOKEN[0] = SecureRandom.hex(16)
-        end
-      end
-      TOKEN[0]
-    end
 
     # the process's monotonic clock in seconds — the time base for loop beats
     # and elapsed checks. Callers may pass another clock reading to keep
@@ -73,16 +41,15 @@ module ActiveJob
         end
         LOOPS << {
           "name" => name, "kind" => kind, "index" => index,
-          "alive" => false, "last_beat_at" => nil,
-          "job" => nil, "restarts" => 0
+          "alive" => false, "last_beat_at" => nil, "job" => nil
         }
       end
     end
 
     # run a registered loop on the current thread, binding the thread's health
-    # updates to that slot. The slot turns alive for the run and stopped when
-    # the loop returns or raises. Running the same slot on two threads at once
-    # is rejected before either starts.
+    # updates to that slot. The slot turns alive for the run and clears alive
+    # when the loop returns or raises. Running the same slot on two threads at
+    # once is rejected before either starts.
     #
     # @api internal
     # @param kind [String] the loop kind — `scheduler` or `worker`
@@ -170,34 +137,27 @@ module ActiveJob
       end
     end
 
-    # copy the process token and every loop state at `now`. The result is a
-    # detached copy: callers cannot mutate live state. A live loop with a
-    # running job reports busy even when its last beat is older than
-    # `stuck_after`; a live loop with no job and no beat within the threshold
-    # reports stuck.
+    # copy every loop's raw facts at `now`. The result is a detached copy:
+    # callers cannot mutate live state. A live loop with a running job reports
+    # the job with its started age; `last_beat_age` is the raw age so callers
+    # can apply their own liveness threshold.
     #
     # @api internal
     # @param now [Float | Integer] the clock reading the elapsed ages are
     #   measured against
-    # @param stuck_after [Float | Integer] positive seconds without a beat or
-    #   running job before a live loop reports stuck
     # @return [Hash{String => Object}] the detached process health snapshot
-    # @raise [ArgumentError] a non-numeric clock, or a non-positive threshold
-    def self.snapshot(now = self.now, stuck_after = DEFAULT_STUCK_AFTER)
+    # @raise [ArgumentError] a non-numeric clock
+    def self.snapshot(now = self.now)
       if !now.is_a?(Numeric)
         raise ArgumentError, "job health snapshot now must be numeric seconds, got " + now.inspect
       end
-      if !stuck_after.is_a?(Numeric) || stuck_after <= 0
-        raise ArgumentError, "job health stuck_after must be positive seconds, got " + stuck_after.inspect
-      end
-      token = process_token
       loops = []
       LOCK.synchronize do
         LOOPS.each do |entry|
-          loops << snapshot_loop(entry, now, stuck_after)
+          loops << snapshot_loop(entry, now)
         end
       end
-      { "process_token" => token, "loops" => loops }
+      { "loops" => loops }
     end
 
     # private on purpose: these serve the registry and snapshot contracts.
@@ -229,7 +189,7 @@ module ActiveJob
       nil
     end
 
-    def self.snapshot_loop(entry, now, stuck_after)
+    def self.snapshot_loop(entry, now)
       last_beat_at = entry["last_beat_at"]
       last_beat_age = nil
       if last_beat_at != nil
@@ -245,20 +205,9 @@ module ActiveJob
           "started_age" => now - job["started_at"]
         }
       end
-      state = STATE_STOPPED
-      if alive
-        if job != nil
-          state = STATE_BUSY
-        elsif last_beat_age != nil && last_beat_age >= stuck_after
-          state = STATE_STUCK
-        else
-          state = STATE_IDLE
-        end
-      end
       {
         "name" => entry["name"], "kind" => entry["kind"], "index" => entry["index"],
-        "alive" => alive, "last_beat_age" => last_beat_age, "state" => state,
-        "job" => job_view, "restarts" => entry["restarts"]
+        "alive" => alive, "last_beat_age" => last_beat_age, "job" => job_view
       }
     end
 
@@ -266,6 +215,6 @@ module ActiveJob
 
     # Advisory on this runtime: spinel accepts `private_constant` but does not
     # block an outside read. It marks these as core-internal, not app API.
-    private_constant :LOCK, :TOKEN, :TOKEN_LOCK
+    private_constant :LOCK
   end
 end

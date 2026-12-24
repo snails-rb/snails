@@ -31,7 +31,7 @@ Every signal's batch records the shared resource attributes. They hold the servi
 
 ## Worker loop metrics
 
-A worker process started from the worker target reports its job loops over OTLP `v1/metrics` when a metrics transport is configured. It sends a batch when it starts, then one every 10 seconds. Each metric is a gauge with the labels `snails.role` (`worker`), `snails.loop.kind` (`scheduler` or `worker`), and `snails.loop.index` (the zero-based loop number):
+A worker process started from the worker target reports its job loops over OTLP `v1/metrics` when a metrics transport is configured. It sends a batch when it starts, then one every 60 seconds. Each metric is a gauge with the labels `snails.role` (`worker`), `snails.loop.kind` (`scheduler` or `worker`), and `snails.loop.index` (the zero-based loop number):
 
 | Metric | Unit | Meaning |
 |---|---|---|

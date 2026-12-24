@@ -46,20 +46,19 @@ class WorkerMetricsTest < TestBase
 
   def snapshot
     {
-      "process_token" => "tok-1",
       "loops" => [
         {
           "name" => "scheduler", "kind" => "scheduler", "index" => 0, "alive" => true,
-          "last_beat_age" => 0.5, "state" => "idle", "job" => nil, "restarts" => 0
+          "last_beat_age" => 0.5, "job" => nil
         },
         {
           "name" => "worker_0", "kind" => "worker", "index" => 0, "alive" => true,
-          "last_beat_age" => 30.0, "state" => "busy",
-          "job" => { "name" => "LongJob", "id" => 7, "started_age" => 30.0 }, "restarts" => 0
+          "last_beat_age" => 30.0,
+          "job" => { "name" => "LongJob", "id" => 7, "started_age" => 30.0 }
         },
         {
           "name" => "worker_1", "kind" => "worker", "index" => 1, "alive" => false,
-          "last_beat_age" => 120.0, "state" => "stopped", "job" => nil, "restarts" => 2
+          "last_beat_age" => 120.0, "job" => nil
         }
       ]
     }
