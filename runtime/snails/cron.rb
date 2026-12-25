@@ -108,6 +108,16 @@ module Snails
       @wdays_restricted = wdays_restricted
     end
 
+    # The canonical schedule text this expression runs: the five UTC fields
+    # with whitespace runs collapsed and calendar aliases expanded.
+    #
+    # @return [String] the canonical five-field expression
+    # @example
+    #   Snails::Cron.parse("@daily").expression  # => "0 0 * * *"
+    def expression
+      @expression.split(" ").join(" ")
+    end
+
     # The latest occurrence at or before `now`, as epoch seconds. A process
     # that starts after an occurrence's time still runs it once, and the unique
     # (job_name, scheduled_at) key keeps another process from enqueueing it

@@ -8,8 +8,9 @@ module ActiveJob
     # run the scheduler and the drain loops on new threads of this process,
     # registering the logger's and tracer's periodic flushes on that scheduler
     # first (`Snails.logger.register_flush` and
-    # `Snails.tracer.register_flush`), so the callbacks exist before the loop
-    # iterates the registry. The servers
+    # `Snails.tracer.register_flush`), then records the recurring job
+    # declarations and spawns the loops, so the callbacks exist before the
+    # loop iterates the registry. The servers
     # call it once per server process, from their connection loop — after any
     # prefork, so every child drains the queue its requests enqueue to. A thread
     # started before the fork would not exist in the children: fork carries
@@ -32,6 +33,7 @@ module ActiveJob
       n = concurrency
       Snails.logger.register_flush
       Snails.tracer.register_flush
+      ActiveJob.log_recurring_declarations
       Health.register_loop(Health::KIND_SCHEDULER, 0)
       i = 0
       while i < n
