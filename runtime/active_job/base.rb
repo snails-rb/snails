@@ -4,6 +4,7 @@
 # stay unique program-wide, adapters must serialize their own mutable state,
 # and each job body runs inside `ActiveJob::Execution.run` so the logger
 # context and process health track it.
+require "json"
 
 module ActiveJob
   # the enqueue entry: the job class is the argument (its `job_name` keys the
@@ -204,6 +205,30 @@ module ActiveJob
       Scheduler.register_interval(interval, ->(occurrence) { enqueue_recurring(entry, occurrence) })
     end
     RECURRING << entry
+  end
+
+  # Emit the registered recurring schedules as one `job.declared` record.
+  # The job loops call this once when they start; an app does not call it.
+  # The record is the process's complete declaration: an empty list means
+  # the process declared no recurring jobs. Interval values are seconds and
+  # cron values are canonical five-field UTC expressions.
+  #
+  # @api internal
+  # @return [void]
+  def self.log_recurring_declarations
+    schedules = []
+    RECURRING.each do |entry|
+      if entry["interval"] != nil
+        schedules << { "name" => entry["name"], "interval" => entry["interval"] }
+      else
+        schedules << { "name" => entry["name"], "cron" => entry["cron"].expression }
+      end
+    end
+    Snails.logger.info(
+      "recurring jobs declared: " + schedules.length.to_s,
+      event: "job.declared",
+      fields: { "snails.job.schedules" => JSON.generate(schedules) }
+    )
   end
 
   # the occurrence time of the interval form: `now` floored to the interval, as

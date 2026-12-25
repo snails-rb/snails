@@ -1,0 +1,4 @@
+ok test_declarations_are_one_snapshot
+ok test_an_empty_snapshot_is_recorded
+ok test_launcher_records_the_declaration
+JobDeclarationTest: 3 tests passed

@@ -26,6 +26,14 @@ class CronTest < TestBase
     end
   end
 
+  # Canonical expression text: aliases expand and whitespace runs collapse
+  # to single spaces, so a declared schedule has one readable spelling for
+  # the declaration record.
+  def test_expression_is_canonical
+    assert_equal "0 0 * * *", Snails::Cron.parse("@daily").expression
+    assert_equal "0 6 * * MON", Snails::Cron.parse("  0\t6  * *   MON  ").expression
+  end
+
   # A daily 06:00 schedule: before the minute the latest occurrence is
   # yesterday's, at the minute it is today's, and the next one moves to
   # tomorrow only after the minute has passed.
@@ -178,6 +186,7 @@ class CronTest < TestBase
 end
 
 FixtureRunner.run(CronTest, [
+  "test_expression_is_canonical",
   "test_daily_occurrence",
   "test_stepped_minutes",
   "test_multiple_hours",

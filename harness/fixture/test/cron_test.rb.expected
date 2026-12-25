@@ -1,3 +1,4 @@
+ok test_expression_is_canonical
 ok test_daily_occurrence
 ok test_stepped_minutes
 ok test_multiple_hours
@@ -12,4 +13,4 @@ ok test_parse_rejects_nil
 ok test_impossible_day_is_rejected
 ok test_field_helpers_are_private
 ok test_day_steps_are_private
-CronTest: 14 tests passed
+CronTest: 15 tests passed

@@ -11,6 +11,7 @@ module Snails
 
     def self.parse: (String expression) -> Cron
 
+    def expression: () -> String
     def occurrence_at_or_before: (Integer now) -> Integer
     def occurrence_after: (Integer now) -> Integer
   end
