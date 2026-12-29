@@ -52,8 +52,12 @@ module Snails
       # @raise [ArgumentError] a bad name, unit, description, or empty/non-array points
       def self.gauge_entry(name, unit, description, data_points)
         validate_entry(name, unit, description, data_points)
-        entry = base_entry(name, unit, description)
-        entry["gauge"] = { "dataPoints" => data_points }
+        entry = {
+          "name" => name,
+          "unit" => unit,
+          "gauge" => { "dataPoints" => data_points }
+        }
+        entry["description"] = description unless description.nil?
         entry
       end
 
@@ -76,12 +80,16 @@ module Snails
         if monotonic != true && monotonic != false
           raise ArgumentError, "OTLP metrics sum monotonic must be true or false, got " + monotonic.inspect
         end
-        entry = base_entry(name, unit, description)
-        entry["sum"] = {
-          "aggregationTemporality" => code,
-          "isMonotonic" => monotonic,
-          "dataPoints" => data_points
+        entry = {
+          "name" => name,
+          "unit" => unit,
+          "sum" => {
+            "aggregationTemporality" => code,
+            "isMonotonic" => monotonic,
+            "dataPoints" => data_points
+          }
         }
+        entry["description"] = description unless description.nil?
         entry
       end
 
@@ -139,12 +147,6 @@ module Snails
             raise ArgumentError, "OTLP metrics data_points entries must be Hashes, got " + data_point.class.name
           end
         end
-      end
-
-      def self.base_entry(name, unit, description)
-        entry = { "name" => name, "unit" => unit }
-        entry["description"] = description unless description.nil?
-        entry
       end
 
       def self.temporality_code(temporality)
@@ -209,7 +211,7 @@ module Snails
         end
       end
 
-      private_class_method :validate_entry, :base_entry, :temporality_code,
+      private_class_method :validate_entry, :temporality_code,
                            :time_unix_nano, :attributes_value, :attributes, :any_value
     end
   end
