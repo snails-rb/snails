@@ -21,6 +21,8 @@ export_native_library_paths
 source "$ENGINE_DIR/generators.sh"
 # shellcheck source=targets.sh
 source "$ENGINE_DIR/targets.sh"
+# shellcheck source=toolchain.sh
+source "$ENGINE_DIR/toolchain.sh"
 
 if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
   echo "usage: snails build-binary [<repo_root>]"
@@ -64,7 +66,12 @@ APP_NAME="$(pins_get "$pins_file" APP_NAME "[snails]")" || exit 1
 "$SNAILS_CLI" sync "$APP_ROOT" >/dev/null
 run_generators "$SNAILS_CLI" "$APP_ROOT"
 
-(cd "$APP_ROOT" && "$SNAILS_CLI" exec spin build)
+# The pinned toolchain goes on PATH before anything compiles (toolchain.sh) —
+# the same resolution the harness engines use.
+spinel_toolchain_env "$APP_ROOT"
+require_spin "$APP_ROOT" || exit 1
+
+bash "$ENGINE_DIR/spin-build.sh" "$APP_ROOT"
 [[ -x "$APP_ROOT/build/bin/$APP_NAME" ]] || {
   echo "[snails] spin build did not produce build/bin/$APP_NAME — check the build output and APP_NAME in $pins_file" >&2
   exit 1

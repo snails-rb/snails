@@ -465,6 +465,8 @@ source "$ROOT/cli/image-context.sh"
 stage_image_context "$WORK/app"
 [[ -x "$WORK/app/build/image-context/snails/bin/snails" && ! -e "$WORK/app/$SNAILS_VENDOR_DIR/deploy" ]]
 chk "the image context stages outside the vendored core" $? 0
+[[ -x "$WORK/app/build/image-context/snails/cli/spin-build.sh" ]]
+chk "the image context stages the parallel spin build engine" $? 0
 bash "$CLI" sync app --check >/dev/null 2>&1
 chk "a staged image context is not core drift" $? 0
 grep -q '^!build/image-context' "$ROOT/scaffold/new/.dockerignore"
@@ -796,8 +798,10 @@ chk "new creates the sqlite storage directory" $? 0
 chk "new stamps the image build and deploy assets (no entrypoint shim)" $? 0
 [[ -x newapp/bin/build-image && -x newapp/bin/build-binary && -x newapp/bin/compose ]]
 chk "the image and deploy wrappers are executable" $? 0
-grep -q 'FROM ghcr.io/snails-rb/spinel:${SPINEL_REV}' newapp/Dockerfile && grep -Fq '      sqlite3 \' newapp/Dockerfile && grep -q 'VOLUME /snails/storage' newapp/Dockerfile && grep -q 'DATABASE_PATH=/snails/storage/production.sqlite3' newapp/Dockerfile && grep -Fq 'COPY --from=app-build /app/build/image-context/snails' newapp/Dockerfile && grep -Fq 'RUN ln -s /usr/local/lib/snails/bin/snails /usr/local/bin/snails' newapp/Dockerfile && grep -Fq 'CMD ["/usr/local/bin/app"]' newapp/Dockerfile && ! grep -q 'ENTRYPOINT' newapp/Dockerfile
+grep -q 'FROM ghcr.io/snails-rb/spinel:${SPINEL_REV}' newapp/Dockerfile && grep -Fq '      sqlite3 \' newapp/Dockerfile && grep -q 'VOLUME /snails/storage' newapp/Dockerfile && grep -q 'DATABASE_PATH=/snails/storage/production.sqlite3' newapp/Dockerfile && grep -Fq 'COPY --from=app-build /app/build/image-context/snails' newapp/Dockerfile && grep -Fq 'RUN ln -s /usr/local/lib/snails/bin/snails /usr/local/bin/snails' newapp/Dockerfile && grep -Fq 'bash build/image-context/snails/cli/spin-build.sh /app' newapp/Dockerfile && grep -Fq 'CMD ["/usr/local/bin/app"]' newapp/Dockerfile && ! grep -q 'ENTRYPOINT' newapp/Dockerfile
 chk "the sqlite image template stamps the client package, storage, and the runner on PATH" $? 0
+grep -q 'spin-build.sh' "$ROOT/cli/build-binary.sh" && grep -q 'spin-build.sh' "$ROOT/cli/harness-dev.sh" && grep -q 'spin-build.sh' "$ROOT/cli/harness-test.sh"
+chk "every app build path uses the shared multi-target engine" $? 0
 grep -q 'stage_image_context "$APP_ROOT"' "$ROOT/cli/build-image.sh" && grep -q 'stage_image_context "$APP_ROOT"' "$ROOT/cli/compose.sh" && grep -q 'build/image-context/snails' "$ROOT/cli/image-context.sh"
 chk "the image engines stage the CLI build context" $? 0
 grep -Fq 'SNAILS_MIGRATE_REPAIR="bin/compose run --rm app snails migrate apply"' newapp/Dockerfile && grep -q 'SNAILS_MIGRATE_REPAIR' "$ROOT/cli/migrate.sh" && ! grep -q 'SNAILS_MIGRATE_IN_CONTAINER' "$ROOT/cli/migrate.sh"
