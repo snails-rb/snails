@@ -303,6 +303,7 @@ jobs:
           /bin/bash scripts/test-migrate.sh
           /bin/bash scripts/test-cli.sh
           /bin/bash scripts/test-dist.sh
+          /bin/bash scripts/test-spin-build.sh
 
   macos-core:
     name: macos (core harness)

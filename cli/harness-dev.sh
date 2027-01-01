@@ -256,7 +256,7 @@ if [[ $BOOT_PROFILE == oneshot ]]; then
   BIN="$SPIN_ROOT/build/bin/$NAME"
   if ((SKIP_BUILD == 0)); then
     run_generators "$CLI" "$SPIN_ROOT" >&2
-    ( cd "$SPIN_ROOT" && spin build ) >&2
+    bash "$ENGINE_DIR/spin-build.sh" "$SPIN_ROOT" >&2
   fi
   [[ -x $BIN ]] || { echo "[snails] binary not found: $BIN (drop --skip-build or run spin build)" >&2; exit 1; }
   if [[ -f "$DEV_ENV_FILE" ]]; then
@@ -385,7 +385,7 @@ NAME="$(basename "${BINS[0]}" .rb)"
 BIN="$SPIN_ROOT/build/bin/$NAME"
 if ((SKIP_BUILD == 0)); then
   run_generators "$CLI" "$SPIN_ROOT" >&2
-  ( cd "$SPIN_ROOT" && spin build ) >&2
+  bash "$ENGINE_DIR/spin-build.sh" "$SPIN_ROOT" >&2
 fi
 [[ -x $BIN ]] || { echo "[snails] binary not found: $BIN (drop --skip-build or run spin build)" >&2; exit 1; }
 

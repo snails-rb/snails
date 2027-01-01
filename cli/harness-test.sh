@@ -282,7 +282,7 @@ BOOT_PROFILE="$(boot_profile_for "$SPIN_ROOT")" || exit 1
 if [[ $BOOT_PROFILE == oneshot ]]; then
   run_generators "$CLI" "$SPIN_ROOT" >&2
   APP_NAME_VAL="$(pins_get "$(pins_discover "$SPIN_ROOT")" APP_NAME "[snails]")" || exit 1
-  ( cd "$SPIN_ROOT" && spin build ) >&2 || exit 1
+  bash "$ENGINE_DIR/spin-build.sh" "$SPIN_ROOT" >&2 || exit 1
   ONESHOT_BIN_PATH="$SPIN_ROOT/build/bin/$APP_NAME_VAL"
   [[ -x $ONESHOT_BIN_PATH ]] || { echo "[snails] oneshot binary not found: $ONESHOT_BIN_PATH" >&2; exit 1; }
   export ONESHOT_BIN="$ONESHOT_BIN_PATH"
