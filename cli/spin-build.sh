@@ -9,11 +9,14 @@
 # target's single-core phase overlap the others, so multi-target apps
 # (server + worker) finish sooner without changing what spin produces.
 #
-# The host CPU count is split across targets as `--jobs` (spinel's C compile
-# worker count) so the builds share the machine instead of each claiming
-# every core. The native package cache is warmed once with `spin flags`
-# before the builds start: two cold `spin build` processes would otherwise
-# compile the same package objects into the shared cache at the same time.
+# Each target keeps spin's own C compile worker count (spinel auto-splits a
+# large generated C unit across the host's CPUs). Lowering `--jobs` per
+# target to divide cores made each target's C compile slower than the
+# contention it avoided, so the engine leaves the default and lets the OS
+# schedule the targets. The native package cache is warmed once with
+# `spin flags` before the builds start: two cold `spin build` processes
+# would otherwise compile the same package objects into the shared cache at
+# the same time.
 #
 # Assumes `spin` is on PATH with the project's pinned toolchain (the callers
 # resolve it before invoking this engine).
@@ -66,9 +69,6 @@ if (( target_count < 2 || CPU < 2 )); then
   exec spin build
 fi
 
-jobs=$((CPU / target_count))
-(( jobs < 1 )) && jobs=1
-
 # Warm the shared native package cache in one process before the parallel
 # builds can race on the same object files. stdout is the compiler-flag
 # string for external builds; stderr carries any native build progress.
@@ -101,7 +101,7 @@ trap 'exit 143' TERM
 for target in ${targets[@]+"${targets[@]}"}; do
   names+=("$target")
   (
-    cd "$ROOT" && spin build "$target" -- --jobs="$jobs"
+    cd "$ROOT" && spin build "$target"
   ) >"$work/$target.out" 2>"$work/$target.err" &
   pids+=("$!")
   launched=$((launched + 1))
