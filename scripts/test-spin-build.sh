@@ -121,8 +121,8 @@ chk "single target exits 0" $? 0
 chk "single target calls spin build only" "$(cat "$log")" "build"
 chk "single target produces the binary" "$([[ -f $solo/build/bin/solo ]] && echo yes || echo no)" "yes"
 
-# Two targets on four CPUs run at the same time, after one `spin flags`
-# warmup, with the C compile budget split across targets.
+# Two targets run at the same time, after one `spin flags` warmup, keeping
+# spin's own C compile worker count (no `--jobs` override).
 dual="$(make_root dual server server-worker)"
 log="$WORK/dual.log"
 markers="$WORK/dual-markers"
@@ -135,18 +135,23 @@ chk "the shared build directory exists before the builds start" \
 chk "both targets started before either finished" \
   "$(find "$markers" -maxdepth 1 -name 'started-*' | wc -l | tr -d ' ')" "2"
 chk "one warmup call runs before the builds" "$(head -n 1 "$log")" "flags"
-chk "each target gets half the CPUs" \
-  "$(grep -cE '^build (server|server-worker) -- --jobs=2$' "$log")" "2"
+chk "each target keeps spin's default C compile jobs" \
+  "$(grep -cE '^build (server|server-worker)$' "$log")" "2"
 chk "both target logs are replayed" \
   "$(grep -c '^fake build .* done$' "$WORK/dual.out")" "2"
 
-# A two-core host gives each target one C compile worker.
+# Two targets on a two-core host still run at the same time and keep the
+# default C compile jobs.
 log="$WORK/dual-low.log"
+lowmarkers="$WORK/dual-low-markers"
+mkdir -p "$lowmarkers"
 run_build "$dual" "$log" "$WORK/dual-low.out" "$WORK/dual-low.err" \
-  FAKE_NPROC=2 SPIN_MARKERS="$markers" SPIN_WAIT_COUNT=2
+  FAKE_NPROC=2 SPIN_MARKERS="$lowmarkers" SPIN_WAIT_COUNT=2
 chk "two targets on two CPUs exit 0" $? 0
-chk "a two-core host gives each target one job" \
-  "$(grep -cE '^build (server|server-worker) -- --jobs=1$' "$log")" "2"
+chk "both targets started before either finished on two CPUs" \
+  "$(find "$lowmarkers" -maxdepth 1 -name 'started-*' | wc -l | tr -d ' ')" "2"
+chk "a two-core host also keeps spin's default jobs" \
+  "$(grep -cE '^build (server|server-worker)$' "$log")" "2"
 
 # A one-core host keeps the sequential `spin build` path.
 log="$WORK/dual-one.log"
